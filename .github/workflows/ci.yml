@@ -39,11 +39,17 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: npm install -g nativescript
       - run: ns package-manager set bun
+      - name: Install Android SDK packages the NativeScript doctor requires
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" > /dev/null
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
       - name: Build debug APK
         working-directory: apps/mobile
         run: |
           mkdir -p "$GITHUB_WORKSPACE/android-apk"
-          ns build android --copy-to "$GITHUB_WORKSPACE/android-apk/app.apk"
+          ns build android --copy-to "$GITHUB_WORKSPACE/android-apk/app.apk" --log trace
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android-apk
