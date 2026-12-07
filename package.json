@@ -18,15 +18,14 @@
     "android": "bun --filter @ns-effect-ui/mobile android",
     "macos": "bun --filter @ns-effect-ui/macos start",
     "windows": "bun --filter @ns-effect-ui/windows start",
-    "linux": "bun --filter @ns-effect-ui/linux start"
+    "linux": "bun --filter @ns-effect-ui/linux start",
+    "bench:android": "bun scripts/bench-android.ts"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@5cb34b2",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@5cb34b2",
-    "effect": "^4.1.6"
+    "effect": "^4.2.1"
   },
   "devDependencies": {
-    "@effect/vitest": "^4.1.6",
+    "@effect/vitest": "^4.2.1",
     "@types/node": "^24.0.0",
     "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
