@@ -65,7 +65,7 @@ Consequence for THIS repo:
   be re-verified after any layout change. `inferred` — no device build has been
   run in this checkout.
 
-## 2. Android on Linux — JDK, and why not on this machine
+## 2. Android on Linux — JDK, and building without one
 
 NativeScript Linux setup: "A JDK version 8 or greater is required", example
 installs OpenJDK 17 (https://docs.nativescript.org/setup/linux). The macOS setup

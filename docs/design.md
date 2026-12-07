@@ -43,7 +43,7 @@ flowchart TD
 
 ### Held
 
-- `ns run android` needs Gradle, which runs on the JVM, and a machine without a JDK cannot build. CI builds the APK, and the local step uses only `adb`. A developer with a JDK can still run `bun run android`.
+- `ns run android` needs Gradle and a JDK. For machines without a JDK, CI builds the APK and the local step uses only `adb`. A developer with a JDK can still run `bun run android`.
 - iOS needs macOS. CI uses a `macos-latest` runner. Nobody here builds iOS locally.
 - The mistake: running `bun run android` with no JDK. The `ns` CLI reports the missing JDK itself. The README states the CI path first.
 

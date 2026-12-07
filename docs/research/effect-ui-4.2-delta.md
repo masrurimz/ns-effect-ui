@@ -1,6 +1,6 @@
 # Effect UI: snapshot `5cb34b2` → `effect@4.2.x` (`effect/ui`) delta
 
-Date: 2026-12-07. Sources: the `5cb34b2...9a74c82` compare, https://effect-ui.com/latest, Effect-TS/effect PRs, and local code under `packages/effect-ui/src`.
+Date: 2026-12-07. Sources: the `5cb34b2...9a74c82` compare, https://effect-ui.com/latest, Effect-TS/effect PRs, and the pre-migration local host code in `packages/effect-ui/src` (since deleted).
 
 ## 1. What changed, in one paragraph
 
