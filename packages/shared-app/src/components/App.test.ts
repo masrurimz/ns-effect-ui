@@ -43,7 +43,7 @@ const makeAppTestLayer = (hapticsLog: Array<HapticStyle>) => {
 };
 
 describe('Shared PulseApp (portable across BrowserHost & MasonHost)', () => {
-  it('filters tasks, toggles @effect/ui-kit Switch, creates a task via <dialog>, and dispatches Haptics', async () => {
+  it('filters tasks, toggles effect/ui/kit Switch, creates a task via <dialog>, and dispatches Haptics', async () => {
     const hapticsLog: Array<HapticStyle> = [];
 
     await Effect.runPromise(
@@ -59,7 +59,7 @@ describe('Shared PulseApp (portable across BrowserHost & MasonHost)', () => {
           yield* play.click(byId('filter-active'));
           yield* play.expect(Locator.text('3 shown')).toExist();
 
-          // Toggle "@effect/ui-kit" Compact Density Switch.
+          // Toggle "effect/ui/kit" Compact Density Switch.
           yield* play.click(byId('switch-compact'));
           yield* play.expect(byId('switch-compact')).toHaveAttribute('aria-checked', 'true');
 
@@ -90,7 +90,7 @@ describe('Shared PulseApp (portable across BrowserHost & MasonHost)', () => {
     expect(hapticsLog).toEqual(['tick', 'tick', 'tap', 'success']);
   });
 
-  it('silences Haptics when the @effect/ui-kit Haptics Switch is turned off', async () => {
+  it('silences Haptics when the effect/ui/kit Haptics Switch is turned off', async () => {
     const hapticsLog: Array<HapticStyle> = [];
 
     await Effect.runPromise(
@@ -98,7 +98,7 @@ describe('Shared PulseApp (portable across BrowserHost & MasonHost)', () => {
         Effect.gen(function* () {
           const play = yield* Play.make(PulseApp, {});
 
-          // Disable haptics via @effect/ui-kit Switch.
+          // Disable haptics via effect/ui/kit Switch.
           yield* play.click(byId('switch-haptics'));
           yield* play.expect(byId('switch-haptics')).toHaveAttribute('aria-checked', 'false');
 

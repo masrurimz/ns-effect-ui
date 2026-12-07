@@ -343,7 +343,7 @@ export const PulseApp = Html.component({
                 ),
           ),
 
-        // 5. @effect/ui-kit Headless Switch Controls Card
+        // 5. effect/ui/kit Headless Switch Controls Card
         h.section
           .class('flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border')
           .children(
@@ -378,7 +378,7 @@ export const PulseApp = Html.component({
                 h.p.class('text-sm font-semibold text-foreground').children('Compact Density'),
                 h.p
                   .class('text-xs text-muted-foreground')
-                  .children('Powered by @effect/ui-kit headless Switch state'),
+                  .children('Powered by effect/ui/kit headless Switch state'),
               ),
               Switch(h, {
                 props: { checked: model.compactMode, name: 'compact' },
