@@ -4,20 +4,21 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "description": "Host-agnostic Effect UI on NativeScript across Web, iOS, Android, macOS, Windows, and Linux",
-  "packageManager": "pnpm@10.33.4",
+  "description": "One Effect UI codebase on Web, iOS and Android through NativeScript and MasonKit",
+  "packageManager": "bun@1.4.4",
+  "workspaces": ["packages/*", "apps/*"],
   "scripts": {
-    "check": "pnpm --filter @nstudio/nativescript-effect-ui check && pnpm --filter @ns-effect-ui/shared check && pnpm --filter @ns-effect-ui/web check && pnpm --filter @ns-effect-ui/mobile check && pnpm --filter @ns-effect-ui/macos check && pnpm --filter @ns-effect-ui/windows check && pnpm --filter @ns-effect-ui/linux check",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "dev:web": "pnpm --filter @ns-effect-ui/web dev",
-    "build:web": "pnpm --filter @ns-effect-ui/web build",
-    "preview:web": "pnpm --filter @ns-effect-ui/web preview",
-    "ios": "pnpm --filter @ns-effect-ui/mobile ios",
-    "android": "pnpm --filter @ns-effect-ui/mobile android",
-    "macos": "pnpm --filter @ns-effect-ui/macos start",
-    "windows": "pnpm --filter @ns-effect-ui/windows start",
-    "linux": "pnpm --filter @ns-effect-ui/linux start"
+    "check": "bun --filter '*' check",
+    "test": "vitest run --maxWorkers=2",
+    "test:watch": "vitest --maxWorkers=2",
+    "dev:web": "bun --filter @ns-effect-ui/web dev",
+    "build:web": "bun --filter @ns-effect-ui/web build",
+    "preview:web": "bun --filter @ns-effect-ui/web preview",
+    "ios": "bun --filter @ns-effect-ui/mobile ios",
+    "android": "bun --filter @ns-effect-ui/mobile android",
+    "macos": "bun --filter @ns-effect-ui/macos start",
+    "windows": "bun --filter @ns-effect-ui/windows start",
+    "linux": "bun --filter @ns-effect-ui/linux start"
   },
   "dependencies": {
     "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@5cb34b2",
@@ -31,10 +32,5 @@
     "typescript": "^5.9.3",
     "vitest": "^4.0.8"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@tailwindcss/oxide",
-      "esbuild"
-    ]
-  }
+  "trustedDependencies": ["@tailwindcss/oxide", "esbuild"]
 }
