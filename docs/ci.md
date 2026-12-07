@@ -1,0 +1,60 @@
+# CI and Android benchmark
+
+This guide covers the GitHub Actions builds and the Android benchmark. Use it when you push code, need a native build, or need a new `bench.json`.
+
+## CI jobs
+
+`ci.yml` runs on pushes and pull requests that target `main`.
+
+| Job | What it does | Artifact |
+| --- | --- | --- |
+| `check` | Installs with `bun install --frozen-lockfile`, then runs `bun run check`, the test suite, and `bun run build:web`. | None |
+| `android` | Sets up JDK 21, Node 24, and Bun 1.4.4. It installs the NativeScript CLI with npm, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
+| `ios` | Sets up Node 24 and Bun 1.4.4 on a macOS runner. It installs the NativeScript CLI with npm, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
+
+The Android command uses `--copy-to` only to write the debug APK to a named file for upload. The iOS job archives the result from `apps/mobile/platforms/ios/build/Debug-iphonesimulator`.
+
+## Android benchmark
+
+`bench.yml` runs in two ways.
+
+1. After a successful `ci.yml` run on `main`.
+2. When you start it manually. A manual run selects the latest successful `ci.yml` run on `main`.
+
+The benchmark checks out the selected CI commit, downloads its `android-apk` artifact, enables KVM, starts an API 35 x86_64 emulator, and runs:
+
+```sh
+bun scripts/bench-android.ts --apk android-apk/app.apk --runs 5 --out bench.json
+```
+
+The workflow uploads `bench.json` as the `bench-results` artifact.
+
+## Run the benchmark locally
+
+Start an Android emulator before you run the next command. The benchmark script installs the APK through `adb`. It does not build an APK, so you do not need a local JDK for this step.
+
+1. Find the latest successful CI run on `main`:
+
+   ```sh
+   run_id=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+   ```
+
+2. Download `android-apk` from that run:
+
+   ```sh
+   gh run download "$run_id" --name android-apk --dir android-apk
+   ```
+
+3. Confirm that `adb` sees the emulator:
+
+   ```sh
+   adb devices
+   ```
+
+4. Run the benchmark:
+
+   ```sh
+   bun scripts/bench-android.ts --apk android-apk/app.apk --runs 5 --out bench.json
+   ```
+
+The script exits without a result when no device is available. Fix the emulator or `adb` connection, then run the command again.
