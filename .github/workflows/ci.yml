@@ -50,7 +50,7 @@ jobs:
         working-directory: apps/mobile
         run: |
           mkdir -p "$GITHUB_WORKSPACE/android-apk"
-          ns build android --copy-to "$GITHUB_WORKSPACE/android-apk/app.apk" --log trace
+          ns build android --copy-to "$GITHUB_WORKSPACE/android-apk/app.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android-apk
