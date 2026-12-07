@@ -10,11 +10,9 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@5cb34b2",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@5cb34b2",
-    "@nstudio/nativescript-effect-ui": "workspace:*",
+    "@effect/ui-nativescript": "workspace:*",
     "@ns-effect-ui/shared": "workspace:*",
-    "effect": "^4.1.6"
+    "effect": "^4.2.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",

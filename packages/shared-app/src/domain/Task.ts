@@ -2,8 +2,8 @@
  * Domain Schemas, Commands, and async Queries for the shared Effect Pulse app.
  * 100% host-agnostic: zero platform or browser imports.
  */
-import { Command, Query } from '@effect/ui';
-import { DeviceInfo, Haptics, type HapticStyle } from '@nstudio/nativescript-effect-ui/platform';
+import { Command, Query } from 'effect/ui';
+import { DeviceInfo, Haptics, type HapticStyle } from '@effect/ui-nativescript/Platform';
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 

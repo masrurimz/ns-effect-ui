@@ -6,9 +6,9 @@
  *   3. Android (`MasonHost` + MasonKit Rust/Taffy native views)
  *   4. Node Vitest (`HtmlScene` + deterministic `Haptics.testLayer`)
  */
-import { Head, UiSchema } from '@effect/ui';
-import { Html } from '@effect/ui/html';
-import { Switch } from '@effect/ui-kit';
+import { Head, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
+import { Switch } from 'effect/ui/kit';
 import * as AsyncResult from 'effect/reactivity/AsyncResult';
 import * as Schema from 'effect/Schema';
 import {

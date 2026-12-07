@@ -4,11 +4,9 @@
  * <dialog> composer, and Haptics Effect Layer are 100% deterministically
  * testable in Node without a browser or simulator.
  */
-import { Locator, Play, TestHost } from '@effect/ui/testing';
-import {
-  type HapticStyle,
-  makeTestPlatformLayer,
-} from '@nstudio/nativescript-effect-ui/platform';
+import { Locator, Play, TestHost } from 'effect/ui/testing';
+import { type HapticStyle } from '@effect/ui-nativescript/Platform';
+import { TestPlatform } from '@effect/ui-nativescript/testing';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import { describe, expect, it } from 'vitest';
@@ -18,7 +16,7 @@ import { FetchPulseSnapshot, TriggerHaptic } from '../domain/Task.ts';
 const byId = (id: string) => Locator.attr('id', id);
 
 const makeAppTestLayer = (hapticsLog: Array<HapticStyle>) => {
-  const platform = makeTestPlatformLayer({
+  const platform = TestPlatform.layer({
     haptics: hapticsLog,
     device: {
       platform: 'ios',

@@ -1,5 +1,5 @@
 import { typescriptConfig } from '@nativescript/vite/typescript';
-import { masonPostcssPlugins } from '@nstudio/nativescript-effect-ui/postcss';
+import { MasonPostcss } from '@effect/ui-nativescript/node';
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defineConfig, mergeConfig, type UserConfig } from 'vite';
@@ -31,14 +31,14 @@ export default defineConfig(({ mode }): UserConfig => {
           cfg.css = {
             ...cfg.css,
             postcss: {
-              plugins: masonPostcssPlugins({ projectRoot: appDir }),
+              plugins: MasonPostcss.plugins({ projectRoot: appDir }),
             },
           };
         },
       },
     ],
     resolve: {
-      dedupe: ['@nativescript/core', '@triniwiz/nativescript-masonkit', 'effect', '@effect/ui'],
+      dedupe: ['@nativescript/core', '@triniwiz/nativescript-masonkit', 'effect', '@effect/ui-nativescript'],
     },
     server: {
       fs: {

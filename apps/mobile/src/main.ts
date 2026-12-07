@@ -6,25 +6,15 @@ import {
   Utils,
   type View as NSView,
 } from '@nativescript/core';
-import { makeHtmlCrashFallback } from '@nstudio/nativescript-effect-ui/crash';
 import {
-  makeBridge,
-  resolveDevToolsUrl,
-} from '@nstudio/nativescript-effect-ui/devtools';
-import {
-  DismissKeyboard,
-  KeyboardNativeLayer,
-} from '@nstudio/nativescript-effect-ui/keyboard';
-import {
-  ensureRuntimeGlobals,
   MasonHost,
-} from '@nstudio/nativescript-effect-ui/mason';
-import { NativeMotionLayer } from '@nstudio/nativescript-effect-ui/motion';
-import {
-  ClipboardNativeLayer,
-  NativePlatformLayer,
-} from '@nstudio/nativescript-effect-ui/platform/native';
-import { Clipboard } from '@nstudio/nativescript-effect-ui/platform';
+  NativeScriptCrash,
+  NativeScriptDevTools,
+  NativeScriptKeyboard,
+  NativeScriptMotion,
+  NativeScriptPlatform,
+  Platform,
+} from '@effect/ui-nativescript';
 import { PulseApp, SharedDomainLayer } from '@ns-effect-ui/shared';
 import {
   Scroll,
@@ -33,31 +23,32 @@ import {
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 
-ensureRuntimeGlobals();
 MasonView.preflight = true;
 TouchManager.enableGlobalTapAnimations = true;
 
-const devToolsUrl = resolveDevToolsUrl(4774);
-const devTools = makeBridge({ serverUrl: devToolsUrl, bufferSize: 500 });
+const devTools = NativeScriptDevTools.layer({
+  server: NativeScriptDevTools.defaultServer(4774),
+  size: 500,
+});
 
 const copyToNativeClipboard = (text: string) => {
   Effect.runFork(
     Effect.gen(function* () {
-      const cb = yield* Clipboard;
+      const cb = yield* Platform.Clipboard;
       yield* cb.copy(text);
-    }).pipe(Effect.provide(ClipboardNativeLayer)),
+    }).pipe(Effect.provide(NativeScriptPlatform.layerClipboard)),
   );
 };
 
 const KeyboardLayer = Layer.mergeAll(
-  KeyboardNativeLayer,
-  DismissKeyboard.layer.pipe(Layer.provide(KeyboardNativeLayer)),
+  NativeScriptKeyboard.layer,
+  NativeScriptKeyboard.DismissKeyboard.layer.pipe(Layer.provide(NativeScriptKeyboard.layer)),
 );
 const AppLayer = Layer.mergeAll(
-  SharedDomainLayer.pipe(Layer.provideMerge(NativePlatformLayer)),
-  NativeMotionLayer,
+  SharedDomainLayer.pipe(Layer.provideMerge(NativeScriptPlatform.layer)),
+  NativeScriptMotion.layer,
   KeyboardLayer,
-  devTools.layer,
+  devTools,
 );
 
 Application.run({
@@ -106,7 +97,7 @@ Application.run({
                 if (page.actionBar) page.actionBar.title = title;
               },
             },
-            fallback: makeHtmlCrashFallback({
+            fallback: NativeScriptCrash.makeHtmlCrashFallback({
               componentName: 'Effect Pulse',
               onCopy: copyToNativeClipboard,
               onRestart: () => mountShared(),
