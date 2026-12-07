@@ -1,4 +1,4 @@
-# `@nstudio/nativescript-effect-ui`
+# ns-effect-ui
 
 First-class **NativeScript 9.1** & **MasonKit** rendering hosts, native element vocabulary, and platform Effect `Layer`s for **[Effect UI](https://github.com/Effect-TS/ui)** (`@effect/ui`).
 
@@ -119,7 +119,7 @@ yield* play.click(Locator.attr('id', 'new-task-btn'));
 
 Because **both NativeScript and MasonKit target far more than iOS and Android** — including **macOS**, **Windows (WinUI / DirectWrite)**, **Linux (GTK)**, and **visionOS** — this same architecture opens up an unusually broad surface area from one Effect UI codebase:
 
-| Target / Capability | What NativeScript + MasonKit + Effect UI Unlocks |
+| Target / Capability | What NativeScript + MasonKit + Effect UI unlocks |
 |---|---|
 | **macOS Desktop (AppKit / Mac Catalyst)** | Run the exact same `MasonHost` Effect UI app natively on macOS without Electron — with native menu bars, Touch ID / Keychain, multi-window (`Application.openWindow` in NativeScript 9.1), and tiny memory footprint. |
 | **Windows Desktop (WinUI 3 / NativeScript Windows)** | MasonKit already ships a native Windows backend (`@triniwiz/nativescript-masonkit` includes `index.windows.js` + native Taffy layout). Same `Html.component` + Tailwind CSS + Effect `Layer`s for Windows Hello, native file pickers, and system tray. |
@@ -137,21 +137,21 @@ Because **both NativeScript and MasonKit target far more than iOS and Android** 
 
 [`goetzrobin/foldkit-native`](https://github.com/goetzrobin/foldkit-native) (`packages/effect-ui-native`) is another thoughtful community exploration running Effect UI on native mobile views without React's reconciler, using `@ng-native/fabric` over React Native Fabric and Expo. For anyone curious how different native host architectures compare, here is a side-by-side overview of the two approaches:
 
-| Dimension | `@nstudio/nativescript-effect-ui` (NativeScript + MasonKit) | `foldkit-native` (`@ng-native/fabric` + RN Fabric / Expo) |
+| Dimension | `@effect/ui-nativescript` (NativeScript + MasonKit) | `foldkit-native` (`@ng-native/fabric` + RN Fabric / Expo) |
 |---|---|---|
 | **Rendering Stack** | NativeScript + MasonKit (Rust/Taffy) hosting UIKit, Android Views, AppKit, WinUI/WinRT, and GTK4 directly. No React, Metro, or Expo runtime. | React Native Fabric (C++ / Yoga) driven through `@ng-native/fabric` inside an Expo / Metro app (skips React's reconciler while reusing RN Fabric views). |
-| **View Model (Web and Native)** | Supports both `MasonHost` (unmodified `Html.component(...)` markup and `@effect/ui-kit` headless components) and `NativeHost` (typed NativeScript widget vocabulary). | Uses a dedicated RN-shaped vocabulary (`h.view`, `h.text`, `h.pressable`, `h.scrollView`), keeping domain logic shared while authoring native views separately. |
+| **View Model (Web and Native)** | Supports `MasonHost` (unmodified `Html.component(...)` markup and `effect/ui/kit` headless components) and the typed NativeScript widget vocabulary. | Uses a dedicated RN-shaped vocabulary (`h.view`, `h.text`, `h.pressable`, `h.scrollView`), keeping domain logic shared while authoring native views separately. |
 | **Layout & Styling** | Rust / Taffy supporting CSS Grid (`grid-cols-*`, `gap-*`), Flexbox, block/inline flow, standard Tailwind v4, and `<dialog>` mapped to native modals/sheets. | Yoga Flexbox layout with RN style objects and `@ng-native/fabric`'s CSS subset. |
 | **Native OS API Access** | Direct from TypeScript via generated native `.d.ts` typings (`UIImpactFeedbackGenerator`, `VibrationEffect`, `CoreLocation`, `SceneKit`, WinRT, GTK4) with no bridge modules. | Uses the Expo / React Native native module ecosystem (`expo-haptics`, `expo-clipboard`, `expo-audio`, or custom Swift/Kotlin Expo Modules). |
 | **Bundler & JS Engine** | Vite (`@nativescript/vite`) + V8 (mobile/desktop runtimes) or Node-API (Node/Bun/Deno on desktop). | Metro + Hermes. |
 | **Platform Reach** | Web, iOS, Android, macOS, Windows, and Linux. | iOS and Android (React Native / Expo). |
-| **UI-Thread Motion** | CoreAnimation (iOS) and `ViewPropertyAnimator` (Android) driven from TypeScript (`@nstudio/nativescript-effect-ui/motion`). | `Motion.animate` built on `react-native-worklets` and `react-native-reanimated`. |
-| **Native Mobile Primitives** | Pure-TypeScript subpaths for detent sheets (`/sheet`), recycled virtual lists (`/list`), IME keyboard subscriptions (`/keyboard`), crash recovery (`/crash`), and devtools Wire bridge (`/devtools`). | Includes mobile-focused primitives such as `VirtualList`, `AnchoredList` for streaming chat transcripts, `KeyboardBar`, `react-native-screens` navigation/sheets, `NativeCrash`, and `NativeDevTools`. |
+| **UI-Thread Motion** | CoreAnimation (iOS) and `ViewPropertyAnimator` (Android) driven from TypeScript. | `Motion.animate` built on `react-native-worklets` and `react-native-reanimated`. |
+| **Native Mobile Primitives** | Pure-TypeScript subpaths for detent sheets, recycled virtual lists, IME keyboard subscriptions, and crash recovery. | Includes mobile-focused primitives such as `VirtualList`, `AnchoredList` for streaming chat transcripts, `KeyboardBar`, `react-native-screens` navigation/sheets, `NativeCrash`, and `NativeDevTools`. |
 
 ### Different Trade-offs
 
 - **Where `foldkit-native` (`@ng-native/fabric`) is a natural fit:** Apps already anchored in the Expo / React Native ecosystem that want to reuse specialized RN native views (such as `react-native-enriched-markdown`, `expo-audio`, or `@shopify/react-native-skia`), or mobile-focused teams adopting its `AnchoredList` streaming-chat patterns and simulated-phone test suite.
-- **Where `@nstudio/nativescript-effect-ui` is a natural fit:** Teams that want to share `Html.component(...)` views, Tailwind CSS Grid layouts, and `@effect/ui-kit` headless components directly across web and native, prefer calling OS SDKs straight from TypeScript without authoring Swift/Kotlin/C++ bridge modules, or want one Effect UI host architecture extending to macOS, Windows, and Linux alongside iOS and Android.
+- **Where `@effect/ui-nativescript` is a natural fit:** Teams that want to share `Html.component(...)` views, Tailwind CSS Grid layouts, and `effect/ui/kit` headless components directly across web and native, prefer calling OS SDKs straight from TypeScript without authoring Swift/Kotlin/C++ bridge modules, or want one Effect UI host architecture extending to macOS, Windows, and Linux alongside iOS and Android.
 
 ---
 
@@ -160,29 +160,15 @@ Because **both NativeScript and MasonKit target far more than iOS and Android** 
 ```text
 ns-effect-ui/
 ├── packages/
-│   ├── effect-ui/                # @nstudio/nativescript-effect-ui
-│   │   └── src/
-│   │       ├── mason/            # Strategy B: MasonHost, elements, styles, events, native <dialog>/sheet, services, tests
-│   │       ├── desktop/          # Shared desktop HTML services, color/text helpers for macOS, Windows, and Linux
-│   │       ├── macos/            # Native macOS AppKit host (MacosHost, MacosPlatformLayer, layout, monochrome styles)
-│   │       ├── windows/          # Native Windows host (WindowsHost for WinUI 3 / XAML Islands / Composition, WindowsPlatformLayer)
-│   │       ├── linux/            # Native Linux GTK4 host (LinuxHost, LinuxPlatformLayer)
-│   │       ├── native/           # Strategy A: Native.component vocabulary, NativeHost, NativeCommand
-│   │       ├── platform/         # Effect Services (Haptics, DeviceInfo, AppLifecycle, Clipboard) + Web/Native/Test Layers
-│   │       ├── motion/           # UI-thread CoreAnimation (iOS) & RenderThread ViewPropertyAnimator (Android)
-│   │       ├── sheet/            # Native UISheetPresentationController (iOS 26+ Liquid Glass) & Android bottom sheet
-│   │       ├── list/             # 1,000+ row slot-recycled VirtualList windowing engine
-│   │       ├── keyboard/         # Direct iOS NSNotificationCenter & Android WindowInsetsCompat IME Subscription
-│   │       ├── crash/            # Interactive CrashReport & fallback recovery boundary for MasonHost / NativeHost
-│   │       ├── devtools/         # MessageLog Wire encoding & WebSocket bridge for @effect/ui-devtools
-│   │       └── testing/          # MockMasonHost for fast Node Vitest verification
-│   └── shared-app/               # @ns-effect-ui/shared ("Effect Pulse", 100% shared app + CSS + Play tests)
+│   ├── ui-nativescript/           # vendored @effect/ui-nativescript (mobile MasonHost)
+│   ├── ui-nativescript-desktop/   # vendored @effect/ui-nativescript-desktop (macOS, Windows, Linux)
+│   └── shared-app/               # @ns-effect-ui/shared (shared app + CSS + Play tests)
 └── apps/
     ├── web/                      # Vite 8 + Tailwind v4 web app (BrowserHost.mount)
-    ├── mobile/                   # NativeScript 9.1 + @nativescript/vite + MasonKit app (iOS, Android, Windows, Linux)
+    ├── mobile/                   # NativeScript 9.1 + @nativescript/vite + MasonKit app (iOS, Android)
     ├── macos/                    # Native macOS AppKit desktop app (@nativescript/macos-node-api + MacosHost.run)
-    ├── windows/                  # Native Windows desktop app (@nativescript/windows / windows-napi + WindowsHost.run)
-    └── linux/                    # Native Linux GTK4 desktop app (@nativescript/linux / linux-napi + LinuxHost.run)
+    ├── windows/                  # Native Windows desktop app (@nativescript/windows-napi + WindowsHost.run)
+    └── linux/                    # Native Linux GTK4 desktop app (@nativescript/linux-napi + LinuxHost.run)
 ```
 
 ---
@@ -190,34 +176,34 @@ ns-effect-ui/
 ## Quick Start
 
 ```bash
-pnpm install
+bun install
 
-# Type-check all 7 workspaces (strict + exactOptionalPropertyTypes)
-pnpm check
+# Type-check all workspaces (strict + exactOptionalPropertyTypes)
+bun run check
 
-# Run host unit tests + portable Effect UI Play tests in Node Vitest (18 specs)
-pnpm test
+# Run host unit tests + portable Effect UI Play tests in Node Vitest
+bun run test
 
 # Run the Web app (BrowserHost)
-pnpm dev:web
+bun run dev:web
 
 # Build the Web production bundle
-pnpm build:web
+bun run build:web
 
-# Run the NativeScript iOS / Android app (MasonHost + NativeHost)
-pnpm ios
-pnpm android
+# Run the NativeScript iOS / Android app (MasonHost)
+bun run ios
+bun run android
 
 # Run the native desktop apps (macOS AppKit, Windows WinUI/WinRT, Linux GTK4)
-pnpm macos
-pnpm windows
-pnpm linux
+bun run macos
+bun run windows
+bun run linux
 ```
 
 ---
 
 ## Requirements
 
-- **Node.js** 22+ and **pnpm** 10+
-- **TypeScript** with `strict: true` and `exactOptionalPropertyTypes: true` (required by `@effect/ui`)
+- **Bun** 1.4.4
+- **TypeScript** with `strict: true` and `exactOptionalPropertyTypes: true` (required by `effect/ui`)
 - **NativeScript CLI** (`npm i -g nativescript`) + Xcode (for iOS/macOS) or Android SDK (for Android) to run the native app

@@ -7,10 +7,10 @@ Runs the shared `PulseApp` (`@ns-effect-ui/shared`) natively on Windows with zer
 Runs directly under Node.js 18+ or Bun on Windows x64/arm64 using `WindowsHost` (XAML Islands / WinRT Composition):
 
 ```powershell
-pnpm install
-pnpm windows
-# or with Node:
-pnpm --filter @ns-effect-ui/windows start:node
+ bun install
+ bun run windows
+ # or with Node:
+ bun run --filter @ns-effect-ui/windows start:node
 ```
 
 ## Option 2: Full NativeScript WinUI 3 App (`@nativescript/windows` + MasonKit)

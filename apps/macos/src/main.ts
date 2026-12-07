@@ -1,17 +1,17 @@
 /**
  * Native macOS Desktop demo running the EXACT SAME `PulseApp` component
  * (`packages/shared-app/src/components/App.ts`) on real AppKit views via
- * `@nstudio/nativescript-effect-ui/macos` and `@nativescript/macos-node-api`
+ * `@effect/ui-nativescript-desktop` and `@nativescript/macos-node-api`
  * with zero WebViews, zero Electron, and zero Xcode build step.
  *
- * Run with: `pnpm macos`
- * Capture screenshot: `pnpm macos -- --capture=/path/to/macos.png`
+ * Run with: `bun run macos`
+ * Capture screenshot: `bun run macos --capture=/path/to/macos.png`
  */
-import { MacosHost, MacosPlatformLayer } from '@nstudio/nativescript-effect-ui/macos';
+import { MacosHost, MacosPlatform } from '@effect/ui-nativescript-desktop';
 import { PulseApp, SharedDomainLayer } from '@ns-effect-ui/shared';
 import * as Layer from 'effect/Layer';
 
-const AppLayer = SharedDomainLayer.pipe(Layer.provideMerge(MacosPlatformLayer));
+const AppLayer = SharedDomainLayer.pipe(Layer.provideMerge(MacosPlatform.layer));
 
 const captureArg = process.argv.find((a) => a.startsWith('--capture='));
 const capturePath = captureArg ? captureArg.slice('--capture='.length) : undefined;
@@ -23,6 +23,10 @@ await MacosHost.run(PulseApp, {}, {
   height: 820,
   appearance: darkArg ? 'dark' : 'light',
   layer: AppLayer,
-  capturePath,
-  captureDelayMs: 900,
+  onReady: capturePath ? (context) => {
+    setTimeout(() => {
+      context.capture(capturePath);
+      context.exit();
+    }, 900);
+  } : undefined,
 });

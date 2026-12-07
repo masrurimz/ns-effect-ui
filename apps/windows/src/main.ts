@@ -1,18 +1,18 @@
 /**
  * Native Windows Desktop demo running the exact same `PulseApp` component
  * (`packages/shared-app/src/components/App.ts`) on native Windows views via
- * `@nstudio/nativescript-effect-ui/windows` (`@nativescript/windows` WinUI 3
+ * `@effect/ui-nativescript-desktop` (`@nativescript/windows` WinUI 3
  * or `@nativescript/windows-napi` XAML Islands / WinRT Composition) with zero
  * WebViews and zero Electron.
  *
- * Run on Windows with: `pnpm windows` (Bun) or `pnpm --filter @ns-effect-ui/windows start:node`
+ * Run on Windows with: `bun run windows` or `bun run --filter @ns-effect-ui/windows start:node`
  * Or run the full MasonKit WinUI 3 app with: `ns run windows` (from `apps/mobile`)
  */
-import { WindowsHost, WindowsPlatformLayer } from '@nstudio/nativescript-effect-ui/windows';
+import { WindowsHost, WindowsPlatform } from '@effect/ui-nativescript-desktop';
 import { PulseApp, SharedDomainLayer } from '@ns-effect-ui/shared';
 import * as Layer from 'effect/Layer';
 
-const AppLayer = SharedDomainLayer.pipe(Layer.provideMerge(WindowsPlatformLayer));
+const AppLayer = SharedDomainLayer.pipe(Layer.provideMerge(WindowsPlatform.layer));
 
 const darkArg = process.argv.includes('--dark');
 const closeArg = process.argv.find((a) => a.startsWith('--auto-close='));

@@ -9,11 +9,9 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@effect/ui": "https://pkg.pr.new/Effect-TS/ui/@effect/ui@5cb34b2",
-    "@effect/ui-kit": "https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@5cb34b2",
+    "@effect/ui-nativescript-desktop": "workspace:*",
     "@nativescript/macos-node-api": "0.5.0-beta.0",
     "@ns-effect-ui/shared": "workspace:*",
-    "@nstudio/nativescript-effect-ui": "workspace:*",
-    "effect": "^4.1.6"
+    "effect": "^4.2.1"
   }
 }

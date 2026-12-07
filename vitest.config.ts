@@ -8,6 +8,10 @@ export default defineConfig({
         find: /^@effect\/ui-nativescript\/internal\/(.*)$/,
         replacement: fileURLToPath(new URL('./packages/ui-nativescript/src/internal/$1', import.meta.url)),
       },
+      {
+        find: /^@effect\/ui-nativescript-desktop\/internal\/(.*)$/,
+        replacement: fileURLToPath(new URL('./packages/ui-nativescript-desktop/src/internal/$1', import.meta.url)),
+      },
     ],
   },
   test: {
