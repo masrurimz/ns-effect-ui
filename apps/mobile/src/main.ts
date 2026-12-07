@@ -16,6 +16,7 @@ import {
   Platform,
 } from '@effect/ui-nativescript';
 import { PulseApp, SharedDomainLayer } from '@ns-effect-ui/shared';
+import { parseBenchMode, runBenchMount, type BenchMode } from './bench.ts';
 import {
   Scroll,
   View as MasonView,
@@ -107,7 +108,18 @@ Application.run({
           Effect.runFork(Layer.launch(sharedMount));
         };
 
-        mountShared();
+        let benchMode: BenchMode | null = null;
+        try {
+          benchMode = parseBenchMode(Utils.android.getCurrentActivity()?.getIntent()?.getStringExtra('benchMode'));
+        } catch {
+          benchMode = null;
+        }
+
+        if (benchMode) {
+          runBenchMount(benchMode, masonRoot);
+        } else {
+          mountShared();
+        }
         return page;
       },
       animated: false,
