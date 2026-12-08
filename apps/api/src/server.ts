@@ -1,23 +1,32 @@
-import { BunHttpServer } from "@effect/platform-bun";
+import {
+  BunHttpPlatform,
+  BunHttpServer,
+  BunServices,
+} from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
-import { CurrentUserProviderLive, makeAuth } from "@ns-effect-ui/auth";
-import type { Auth } from "@ns-effect-ui/auth";
+import { BetterAuth, CurrentUserProviderLive } from "@ns-effect-ui/auth";
 import {
   Api,
   CurrentUserHttpLive,
   CurrentUserRpcLive,
   TasksRpc,
 } from "@ns-effect-ui/contracts";
-import { Database } from "@ns-effect-ui/db";
-import { Effect, Layer, Redacted } from "effect";
+import { Database, TasksRepo } from "@ns-effect-ui/db";
+import { AuthBackendError } from "@ns-effect-ui/domain";
+import { Config, Effect, Layer, Option, Predicate } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
+import {
+  Etag,
+  FetchHttpClient,
+  HttpRouter,
+  HttpServerRequest,
+  HttpServerResponse,
+} from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
+import { OtlpSerialization, OtlpTracer } from "effect/observability";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { AuthDb, AuthDbLive } from "./auth-db.ts";
-import { config } from "./config.ts";
-import type { AppConfig } from "./config.ts";
 import {
   createHandler,
   deleteHandler,
@@ -26,47 +35,108 @@ import {
 } from "./handlers.ts";
 import { McpLive } from "./mcp.ts";
 
-const tasksRpcLive = TasksRpc.toLayer({
-  "tasks.create": (payload) => createHandler(payload),
-  "tasks.delete": (payload) => deleteHandler(payload.id),
-  "tasks.list": () => listHandler(),
-  "tasks.toggle": (payload) => toggleHandler(payload.id),
+const logAuthBackendError = (error: AuthBackendError) =>
+  Effect.logError("Auth backend failed", { cause: error.cause });
+
+const authBackendResponse = () =>
+  Effect.succeed(HttpServerResponse.empty({ status: 500 }));
+
+const toAuthBackendError = <E>(error: E) =>
+  Predicate.isTagged(error, "AuthBackendError")
+    ? error
+    : new AuthBackendError({ cause: error });
+
+const PgLive = PgClient.layerConfig({
+  url: Config.Redacted("DATABASE_URL"),
 });
+
+const TasksRepoLive = TasksRepo.layer.pipe(
+  Layer.provide(Database.layer),
+  Layer.provide(SecureRandom.layerWebCrypto)
+);
+
+const BetterAuthLive = Layer.unwrap(
+  AuthDb.pipe(Effect.map(({ db }) => BetterAuth.layer(db)))
+);
+
+const AuthDbFull = AuthDbLive.pipe(Layer.provide(PgLive));
+
+const BetterAuthFull = BetterAuthLive.pipe(Layer.provide(AuthDbFull));
+
+const CurrentUserProviderFull = CurrentUserProviderLive.pipe(
+  Layer.provide(BetterAuthFull)
+);
+
+const tasksRpcLive = Layer.unwrap(
+  Effect.gen(function* buildTasksRpc() {
+    const repo = yield* TasksRepo;
+
+    return TasksRpc.toLayer({
+      "tasks.create": (payload) =>
+        Effect.provideService(createHandler(payload), TasksRepo, repo),
+      "tasks.delete": (payload) =>
+        Effect.provideService(deleteHandler(payload.id), TasksRepo, repo),
+      "tasks.list": () => Effect.provideService(listHandler(), TasksRepo, repo),
+      "tasks.toggle": (payload) =>
+        Effect.provideService(toggleHandler(payload.id), TasksRepo, repo),
+    });
+  })
+).pipe(Layer.provide(TasksRepoLive));
 
 const healthLive = HttpApiBuilder.group(Api, "health", (endpoints) =>
   endpoints.handle("health", () => Effect.succeed({ status: "ok" as const }))
 );
 
-const tasksApiLive = HttpApiBuilder.group(Api, "tasks", (endpoints) =>
-  endpoints
-    .handle("list", () => listHandler())
-    .handle("create", (request) => createHandler(request.payload))
-    .handle("toggle", (request) => toggleHandler(request.params.id))
-    .handle("remove", (request) => deleteHandler(request.params.id))
+const tasksApiLive = HttpApiBuilder.group(
+  Api,
+  "tasks",
+  Effect.fn(function* buildTasksHandlers(handlers) {
+    const repo = yield* TasksRepo;
+
+    return handlers.handleAll({
+      create: ({ payload }) =>
+        Effect.provideService(createHandler(payload), TasksRepo, repo),
+      list: () => Effect.provideService(listHandler(), TasksRepo, repo),
+      remove: ({ params }) =>
+        Effect.provideService(deleteHandler(params.id), TasksRepo, repo),
+      toggle: ({ params }) =>
+        Effect.provideService(toggleHandler(params.id), TasksRepo, repo),
+    });
+  })
 );
 
-const authRoute = (auth: Auth) =>
-  HttpRouter.use((router) =>
-    router.add(
-      "*",
-      "/api/auth/*",
-      Effect.gen(function* routeAuth() {
-        const request = yield* HttpServerRequest.HttpServerRequest;
-        const webRequest = yield* HttpServerRequest.toWeb(request);
+const authRoute = Layer.unwrap(
+  Effect.gen(function* buildAuthRoute() {
+    const { auth } = yield* BetterAuth;
 
-        const webResponse = yield* Effect.promise(() =>
-          auth.handler(webRequest)
-        );
+    return HttpRouter.use((router) =>
+      router.add("*", "/api/auth/*", (request) =>
+        Effect.gen(function* routeAuth() {
+          const webRequest = yield* HttpServerRequest.toWeb(request);
 
-        return HttpServerResponse.fromWeb(webResponse);
-      })
-    )
-  );
+          const response = yield* Effect.tryPromise({
+            catch: (cause) => new AuthBackendError({ cause }),
+            try: () => auth.handler(webRequest),
+          });
+
+          return HttpServerResponse.fromWeb(response);
+        }).pipe(
+          Effect.mapError(toAuthBackendError),
+          Effect.tapErrorTag("AuthBackendError", logAuthBackendError),
+          Effect.catchTag("AuthBackendError", authBackendResponse)
+        )
+      )
+    );
+  })
+).pipe(Layer.provide(BetterAuthFull));
 
 const apiLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(healthLive),
   Layer.provide(tasksApiLive),
-  Layer.provide(CurrentUserHttpLive)
+  Layer.provide(CurrentUserHttpLive),
+  Layer.provide(
+    Layer.mergeAll(BunServices.layer, BunHttpPlatform.layer, Etag.layer)
+  )
 );
 
 const rpcLive = RpcServer.layerHttp({
@@ -81,44 +151,43 @@ const rpcLive = RpcServer.layerHttp({
   )
 );
 
-export const makeApp = (cfg: AppConfig) =>
-  Layer.unwrap(
-    Effect.gen(function* buildAuth() {
-      const { db } = yield* AuthDb;
+export const AppLive = Layer.mergeAll(
+  rpcLive,
+  apiLive,
+  McpLive,
+  authRoute
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(CurrentUserProviderFull, BetterAuthFull, TasksRepoLive)
+  )
+);
 
-      const auth = makeAuth({
-        baseURL: `http://localhost:${cfg.port}`,
-        db,
-        secret: cfg.authSecret,
-        trustedOrigins: cfg.trustedOrigins
-          .split(",")
-          .map((origin) => origin.trim())
-          .filter((origin) => origin.length > 0),
-      });
+const ObservabilityLive = Layer.unwrap(
+  Effect.gen(function* buildObservability() {
+    const url = yield* Config.URL("OTLP_TRACES_URL").pipe(Config.option);
 
-      return Layer.mergeAll(rpcLive, apiLive, McpLive, authRoute(auth)).pipe(
-        Layer.provide(CurrentUserProviderLive(auth))
-      );
-    })
-  ).pipe(Layer.provideMerge(AuthDbLive));
+    if (Option.isNone(url)) {
+      return Layer.empty;
+    }
+
+    return OtlpTracer.layer({
+      resource: { serviceName: "ns-effect-ui-api" },
+      url: url.value.toString(),
+    }).pipe(
+      Layer.provide(OtlpSerialization.layerJson),
+      Layer.provide(FetchHttpClient.layer)
+    );
+  })
+);
 
 export const main = Effect.gen(function* main() {
-  const cfg = yield* config;
-
-  yield* Effect.logInfo(`API listening on port ${cfg.port}`);
-
-  const pgLayer = PgClient.layer({ url: Redacted.make(cfg.databaseUrl) });
+  const port = yield* Config.Port("PORT").pipe(Config.withDefault(3000));
 
   return yield* Layer.launch(
-    HttpRouter.serve(makeApp(cfg)).pipe(
-      Layer.provide(
-        Layer.mergeAll(
-          Database.layer.pipe(Layer.provide(pgLayer)),
-          pgLayer,
-          SecureRandom.layerWebCrypto
-        )
-      ),
-      Layer.provide(BunHttpServer.layer({ port: cfg.port }))
+    HttpRouter.serve(AppLive).pipe(
+      Layer.provide(ObservabilityLive),
+      Layer.provide(BunHttpServer.layer({ port })),
+      Layer.tap(() => Effect.logInfo(`API listening on port ${port}`))
     )
   );
 });

@@ -1,14 +1,28 @@
 import { expect, it } from "@effect/vitest";
-import { Effect, Layer, Stream } from "effect";
+import { ConfigProvider, Effect, Layer, Stream } from "effect";
 import { FetchHttpClient } from "effect/http";
 
-import { LlmError, LlmProvider } from "../src/index.ts";
+import { LlmHttpError, LlmProvider } from "../src/index.ts";
 
 const complete = Effect.fn("complete")(function* complete(prompt: string) {
   const provider = yield* LlmProvider;
 
   return yield* Stream.runCollect(provider.complete(prompt));
 });
+
+const httpLayer = (fetchValue: typeof fetch) =>
+  LlmProvider.layer.pipe(
+    Layer.provide(
+      FetchHttpClient.layer.pipe(
+        Layer.provide(Layer.succeed(FetchHttpClient.Fetch, fetchValue))
+      )
+    ),
+    Layer.provide(
+      ConfigProvider.layer(
+        ConfigProvider.fromUnknown({ LLM_BASE_URL: "http://llm.test" })
+      )
+    )
+  );
 
 it.effect("simulated layer returns deterministic chunks", () =>
   Effect.gen(function* simulated() {
@@ -33,7 +47,7 @@ it.effect("http layer decodes an OpenAI-compatible stream", () =>
       { choices: [{ delta: {}, finish_reason: "stop" }], id: "chatcmpl-1" },
     ];
 
-    const fetch = () =>
+    const fetchValue = () =>
       Promise.resolve(
         new Response(
           `${frames.map((frame) => `data: ${JSON.stringify(frame)}\n\n`).join("")}data: [DONE]\n\n`,
@@ -42,13 +56,7 @@ it.effect("http layer decodes an OpenAI-compatible stream", () =>
       );
 
     const chunks = yield* complete("hello").pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          LlmProvider.layerHttp("http://llm.test"),
-          FetchHttpClient.layer,
-          Layer.succeed(FetchHttpClient.Fetch, fetch)
-        )
-      )
+      Effect.provide(httpLayer(fetchValue))
     );
 
     expect([...chunks]).toEqual([
@@ -58,21 +66,18 @@ it.effect("http layer decodes an OpenAI-compatible stream", () =>
   })
 );
 
-it.effect("http layer maps an HTTP failure to LlmError", () =>
+it.effect("http layer maps an HTTP failure to LlmHttpError", () =>
   Effect.gen(function* httpFailure() {
     const failure = yield* complete("hello").pipe(
       Effect.provide(
-        Layer.mergeAll(
-          LlmProvider.layerHttp("http://llm.test"),
-          FetchHttpClient.layer,
-          Layer.succeed(FetchHttpClient.Fetch, () =>
-            Promise.resolve(new Response("failed", { status: 500 }))
-          )
+        httpLayer(() =>
+          Promise.resolve(new Response("failed", { status: 500 }))
         )
       ),
       Effect.flip
     );
 
-    expect(failure).toBeInstanceOf(LlmError);
+    expect(failure).toBeInstanceOf(LlmHttpError);
+    expect(failure).toMatchObject({ status: 500 });
   })
 );

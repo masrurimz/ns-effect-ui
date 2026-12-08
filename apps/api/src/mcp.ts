@@ -1,14 +1,13 @@
 import { CreateTask, CurrentUserProvider } from "@ns-effect-ui/contracts";
-import { Database } from "@ns-effect-ui/db";
+import { TasksRepo } from "@ns-effect-ui/db";
 import {
   CurrentUser,
   Forbidden,
   TaskNotFound,
   TaskSchema,
 } from "@ns-effect-ui/domain";
-import { Effect, Layer, Schema } from "effect";
+import { Effect, Layer, Predicate, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { SecureRandom } from "effect/crypto";
 
 import {
   createHandler,
@@ -69,9 +68,8 @@ const TasksToolkit = Toolkit.make(
 
 const Registrations = Layer.unwrap(
   Effect.gen(function* buildRegistrations() {
-    const database = yield* Database;
+    const repo = yield* TasksRepo;
     const provider = yield* CurrentUserProvider;
-    const random = yield* SecureRandom.SecureRandom;
 
     const Auth = McpServer.middleware<{ provides: CurrentUser }>()(
       (effect, { headers }) =>
@@ -79,8 +77,10 @@ const Registrations = Layer.unwrap(
           const subject = yield* provider
             .get(headers)
             .pipe(
-              Effect.mapError(
-                () => new McpUnauthorized({ message: "Unauthorized" })
+              Effect.mapError((error) =>
+                Predicate.isTagged(error, "Unauthorized")
+                  ? new McpUnauthorized({ message: "Unauthorized" })
+                  : new McpSchema.InternalError({ message: "Internal error" })
               )
             );
 
@@ -93,20 +93,16 @@ const Registrations = Layer.unwrap(
       Layer.provide(
         TasksToolkit.toLayer({
           "tasks.create": (input) =>
-            Effect.provideService(
-              Effect.provideService(createHandler(input), Database, database),
-              SecureRandom.SecureRandom,
-              random
-            ),
+            Effect.provideService(createHandler(input), TasksRepo, repo),
           "tasks.delete": (input) =>
-            Effect.provideService(deleteHandler(input.id), Database, database),
+            Effect.provideService(deleteHandler(input.id), TasksRepo, repo),
           "tasks.list": () =>
             Effect.map(
-              Effect.provideService(listHandler(), Database, database),
+              Effect.provideService(listHandler(), TasksRepo, repo),
               (tasks) => ({ tasks })
             ),
           "tasks.toggle": (input) =>
-            Effect.provideService(toggleHandler(input.id), Database, database),
+            Effect.provideService(toggleHandler(input.id), TasksRepo, repo),
         })
       )
     );

@@ -1,13 +1,17 @@
 import { CurrentUserProvider } from "@ns-effect-ui/contracts";
 import { account, session, user, verification } from "@ns-effect-ui/db";
-import { RoleSchema, Unauthorized } from "@ns-effect-ui/domain";
+import {
+  AuthBackendError,
+  RoleSchema,
+  Unauthorized,
+} from "@ns-effect-ui/domain";
 import type { Subject } from "@ns-effect-ui/domain";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins/admin";
 import { bearer } from "better-auth/plugins/bearer";
 import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
-import { Effect, Layer, Option, Schema } from "effect";
+import { Config, Context, Effect, Layer, Redacted, Schema } from "effect";
 
 export const makeAuth = (config: {
   readonly db: PgRemoteDatabase;
@@ -36,37 +40,81 @@ export const makeAuth = (config: {
 
 export type Auth = ReturnType<typeof makeAuth>;
 
-export const CurrentUserProviderLive = (auth: Auth) =>
-  Layer.succeed(
-    CurrentUserProvider,
-    CurrentUserProvider.of({
-      get: (headers) =>
-        Effect.gen(function* getCurrentUser() {
-          const requestHeaders = new Headers(Object.entries(headers));
+export class BetterAuth extends Context.Service<
+  BetterAuth,
+  { readonly auth: Auth }
+>()("auth/BetterAuth") {
+  static readonly layer = (db: PgRemoteDatabase) =>
+    Layer.effect(
+      BetterAuth,
+      Effect.gen(function* makeBetterAuth() {
+        const secret = yield* Config.Redacted("BETTER_AUTH_SECRET");
+        const baseURL = yield* Config.URL("BETTER_AUTH_URL");
 
-          const result = yield* Effect.tryPromise({
-            catch: () => new Unauthorized({ message: "Unauthorized" }),
-            try: () => auth.api.getSession({ headers: requestHeaders }),
-          });
+        const trustedOrigins = yield* Config.String(
+          "BETTER_AUTH_TRUSTED_ORIGINS"
+        ).pipe(
+          Config.withDefault(""),
+          Config.map((value) =>
+            value
+              .split(",")
+              .map((origin) => origin.trim())
+              .filter((origin) => origin.length > 0)
+          )
+        );
 
-          const sessionUser = result?.user;
+        return BetterAuth.of({
+          auth: makeAuth({
+            baseURL: baseURL.toString(),
+            db,
+            secret: Redacted.value(secret),
+            trustedOrigins,
+          }),
+        });
+      })
+    );
+}
 
-          if (!sessionUser) {
-            return yield* new Unauthorized({ message: "Unauthorized" });
-          }
+const SessionUser = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  role: RoleSchema,
+});
 
-          const role = Option.getOrElse(
-            Schema.decodeUnknownOption(RoleSchema)(sessionUser.role),
-            () => "viewer" as const
-          );
+export const CurrentUserProviderLive = Layer.effect(
+  CurrentUserProvider,
+  Effect.gen(function* makeCurrentUserProvider() {
+    const { auth } = yield* BetterAuth;
 
-          const subject: Subject = {
-            id: sessionUser.id,
-            name: sessionUser.name,
-            role,
-          };
+    const get = Effect.fn("auth.getCurrentUser")(function* getCurrentUser(
+      headers: Record<string, string>
+    ) {
+      const requestHeaders = new Headers(Object.entries(headers));
 
-          return subject;
-        }),
-    })
-  );
+      const result = yield* Effect.tryPromise({
+        catch: (cause) => new AuthBackendError({ cause }),
+        try: () => auth.api.getSession({ headers: requestHeaders }),
+      });
+
+      const sessionUser = result?.user;
+
+      if (!sessionUser) {
+        return yield* new Unauthorized({ message: "Unauthorized" });
+      }
+
+      const decodedUser = yield* Schema.decodeUnknownEffect(SessionUser)(
+        sessionUser
+      ).pipe(Effect.mapError((cause) => new AuthBackendError({ cause })));
+
+      const subject: Subject = {
+        id: decodedUser.id,
+        name: decodedUser.name,
+        role: decodedUser.role,
+      };
+
+      return subject;
+    });
+
+    return CurrentUserProvider.of({ get });
+  })
+);

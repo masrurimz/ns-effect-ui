@@ -2,7 +2,7 @@ import { PgClient } from "@effect/sql-pg";
 import type { EmptyRelations } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
-import { Context, Effect, Layer, ManagedRuntime } from "effect";
+import { Context, Effect, Layer } from "effect";
 
 import { createSession } from "./auth-session.ts";
 import type { Run } from "./auth-transaction.ts";
@@ -26,21 +26,16 @@ export const createTransactionalDb = (
   );
 };
 
-export const AuthDbLive = Layer.unwrap(
+export const AuthDbLive = Layer.effect(
+  AuthDb,
   Effect.gen(function* buildAuthDb() {
     const pgClient = yield* PgClient.PgClient;
-
-    const runtime = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        ManagedRuntime.make(Layer.succeed(PgClient.PgClient, pgClient))
-      ),
-      (opened) => Effect.promise(() => opened.dispose())
-    );
+    const context = yield* Effect.context();
 
     const db = createTransactionalDb(pgClient, (effect) =>
-      runtime.runPromise(effect)
+      Effect.runPromiseWith(context)(effect)
     );
 
-    return Layer.succeed(AuthDb, { db });
+    return AuthDb.of({ db });
   })
 );

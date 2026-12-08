@@ -1,16 +1,32 @@
-import { Context, Effect, Layer, Schema, Stream } from "effect";
+import {
+  Config,
+  Context,
+  Effect,
+  Layer,
+  Predicate,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect";
 import { Sse } from "effect/encoding";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClient, HttpClientError, HttpClientRequest } from "effect/http";
 
-import { LlmError } from "./errors.ts";
+import type { LlmError } from "./errors.ts";
+import { LlmDecodeError } from "./llm-decode-error.ts";
+import { LlmHttpError } from "./llm-http-error.ts";
+import { LlmNetworkError } from "./llm-network-error.ts";
 
-export { LlmError } from "./errors.ts";
+export { LlmDecodeError, LlmHttpError, LlmNetworkError } from "./errors.ts";
 
-export interface LlmChunk {
-  readonly delta: string;
-  readonly done: boolean;
-  readonly id: string;
-}
+export type { LlmError } from "./errors.ts";
+
+export const LlmChunkSchema = Schema.Struct({
+  delta: Schema.String,
+  done: Schema.Boolean,
+  id: Schema.String,
+});
+
+export type LlmChunk = typeof LlmChunkSchema.Type;
 
 const Frame = Schema.Struct({
   choices: Schema.Array(
@@ -46,56 +62,80 @@ export class LlmProvider extends Context.Service<
     })
   );
 
-  static readonly layerHttp = (baseUrl: string) =>
-    Layer.effect(
-      LlmProvider,
-      Effect.gen(function* makeProvider() {
-        const client = (yield* HttpClient.HttpClient).pipe(
-          HttpClient.mapRequest(HttpClientRequest.prependUrl(baseUrl)),
-          HttpClient.filterStatusOk
-        );
+  static readonly layer = Layer.effect(
+    LlmProvider,
+    Effect.gen(function* makeProvider() {
+      const baseUrl = yield* Config.URL("LLM_BASE_URL");
 
-        const complete = (prompt: string): Stream.Stream<LlmChunk, LlmError> =>
-          Stream.unwrap(
-            Effect.gen(function* requestCompletion() {
-              const response = yield* client.execute(
-                HttpClientRequest.post("/v1/chat/completions").pipe(
-                  HttpClientRequest.bodyJsonUnsafe({
-                    messages: [{ content: prompt, role: "user" }],
-                    model: "deterministic",
-                    stream: true,
-                  })
-                )
-              );
+      const model = yield* Config.String("LLM_MODEL").pipe(
+        Config.withDefault("deterministic")
+      );
 
-              return response.stream.pipe(
-                Stream.decodeText(),
-                Stream.pipeThroughChannel(Sse.decode()),
-                Stream.filter((event) => event.data.trim() !== "[DONE]"),
-                Stream.mapEffect((event) =>
-                  Schema.decodeEffect(Schema.fromJsonString(Frame))(
-                    event.data
-                  ).pipe(
-                    Effect.map((frame) => {
-                      const [choice] = frame.choices;
+      const client = (yield* HttpClient.HttpClient).pipe(
+        HttpClient.mapRequest(HttpClientRequest.prependUrl(baseUrl.toString())),
+        HttpClient.filterStatusOk
+      );
 
-                      return {
-                        delta: choice?.delta.content ?? "",
-                        done:
-                          choice?.finish_reason !== null &&
-                          choice?.finish_reason !== undefined,
-                        id: frame.id,
-                      };
-                    })
-                  )
-                ),
-                Stream.takeUntil((chunk) => chunk.done),
-                Stream.mapError((cause) => new LlmError({ cause }))
-              );
-            }).pipe(Effect.mapError((cause) => new LlmError({ cause })))
+      const requestCompletion = (prompt: string) =>
+        Effect.gen(function* fetchCompletion() {
+          const response = yield* client.execute(
+            HttpClientRequest.post("/v1/chat/completions").pipe(
+              HttpClientRequest.bodyJsonUnsafe({
+                messages: [{ content: prompt, role: "user" }],
+                model,
+                stream: true,
+              })
+            )
           );
 
-        return LlmProvider.of({ complete });
-      })
-    ).pipe(Layer.provide(FetchHttpClient.layer));
+          return response.stream.pipe(
+            Stream.decodeText(),
+            Stream.pipeThroughChannel(Sse.decode()),
+            Stream.filter((event) => event.data.trim() !== "[DONE]"),
+            Stream.mapEffect((event) =>
+              Schema.decodeEffect(Schema.fromJsonString(Frame))(
+                event.data
+              ).pipe(
+                Effect.map((frame) => {
+                  const [choice] = frame.choices;
+
+                  return {
+                    delta: choice?.delta.content ?? "",
+                    done:
+                      choice?.finish_reason !== null &&
+                      choice?.finish_reason !== undefined,
+                    id: frame.id,
+                  };
+                })
+              )
+            ),
+            Stream.takeUntil((chunk) => chunk.done),
+            Stream.mapError((cause) => new LlmDecodeError({ cause }))
+          );
+        });
+
+      const complete = (prompt: string): Stream.Stream<LlmChunk, LlmError> =>
+        Stream.unwrap(
+          requestCompletion(prompt).pipe(
+            Effect.timeout("30 seconds"),
+            Effect.mapError((cause) =>
+              cause instanceof HttpClientError.HttpClientError &&
+              cause.response !== undefined
+                ? new LlmHttpError({ status: cause.response.status })
+                : new LlmNetworkError({ cause })
+            ),
+            Effect.retry(($) =>
+              $(Schedule.exponential("200 millis")).pipe(
+                Schedule.while(({ input }) =>
+                  Predicate.isTagged(input, "LlmNetworkError")
+                ),
+                Schedule.upTo({ times: 3 })
+              )
+            )
+          )
+        );
+
+      return LlmProvider.of({ complete });
+    })
+  );
 }

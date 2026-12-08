@@ -25,6 +25,7 @@
           "effect/http-api",
           "effect/rpc",
           "effect/sql",
+          "effect/observability",
           "@effect/sql-pg",
           "@effect/vitest",
           "effect/FileSystem",

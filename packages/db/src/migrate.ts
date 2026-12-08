@@ -15,4 +15,3 @@ const program = Effect.gen(function* migrateDatabase() {
 });
 
 BunRuntime.runMain(program.pipe(Effect.provide(Database.layer)));
-
