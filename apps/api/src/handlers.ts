@@ -12,7 +12,11 @@ const ownerFor = Effect.fn("ownerFor")(function* ownerFor(action: Action) {
   const subject = yield* CurrentUser;
 
   if (!can(subject, action)) {
-    return yield* new Forbidden({ message: "Forbidden" });
+    return yield* new Forbidden({
+      decisionId: subject.id,
+      message: "Forbidden",
+      rules: [`role:${subject.role}`],
+    });
   }
 
   return subject.id;

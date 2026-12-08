@@ -4,18 +4,18 @@
 
 - `packages/shared-app/` holds the shared Effect UI app. It has no host code.
 - `apps/web`, `apps/mobile`, `apps/linux`, `apps/macos` and `apps/windows` hold host entry points only. Desktop apps mount the shared app.
-- `packages/domain` holds shared models, tagged errors, and access rules. It has no internal package dependencies.
-- `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies.
+- `packages/access` holds the pure authorization core: model, scopes, conditions, compiler, decision, scope filter, AuthZEN schemas, and the `Access` types. It has no internal package dependencies.
+- `packages/domain` holds the app model, role table, and forbids. It depends on `packages/access` for internal package dependencies.
 - `packages/auth` provides Better Auth. `apps/api` serves the API over HTTP.
 - `packages/ui-nativescript/` and `packages/ui-nativescript-desktop/` are vendored upstream code. See their `VENDORED.md`. Never edit them. Never import them outside the apps that need them.
 - `scripts/` holds the oxlint plugins, the dependency rule test, and the Android bench. `tools/oxlint/anti-slop/` holds vendored lint rules. See `PROVENANCE.md`.
 
 ## Dependency rule
 
-- `packages/shared-app` may import `effect`, `@effect/ui` packages, `@ns-effect-ui/domain`, and `@ns-effect-ui/contracts`. It may not import `@ns-effect-ui/db`, `@ns-effect-ui/auth`, `@ns-effect-ui/api`, host packages, `node:` builtins, or app code.
+- `packages/shared-app` may import `effect`, `@effect/ui` packages, `@ns-effect-ui/domain`, `@ns-effect-ui/access`, and `@ns-effect-ui/contracts`. It may not import `@ns-effect-ui/db`, `@ns-effect-ui/auth`, `@ns-effect-ui/api`, host packages, `node:` builtins, or app code.
 - Host apps import `packages/shared-app` and the vendored UI packages. They may not import each other.
 - Fix violations in code. Do not weaken a rule to make a violation pass.
-- `packages/domain` has no internal package dependencies. `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies. Packages never depend on apps.
+- `packages/access` has no internal package dependencies. `packages/domain` depends only on `packages/access` for internal package dependencies. `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies. Packages never depend on apps.
 - Backend commands are `bun run dev:api`, `bun run db:migrate`, and `bun run test:db`.
 
 ## Tooling

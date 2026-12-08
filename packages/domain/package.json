@@ -10,6 +10,7 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
+    "@ns-effect-ui/access": "workspace:*",
     "effect": "4.2.1"
   }
 }

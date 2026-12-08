@@ -55,8 +55,14 @@ const internalDependencies = Object.fromEntries(
   ])
 );
 
-it("keeps the domain package free of workspace dependencies", () => {
-  expect(internalDependencies["@ns-effect-ui/domain"]).toEqual([]);
+it("keeps the access package free of workspace dependencies", () => {
+  expect(internalDependencies["@ns-effect-ui/access"]).toEqual([]);
+});
+
+it("lets domain depend only on access", () => {
+  expect(internalDependencies["@ns-effect-ui/domain"]).toEqual([
+    "@ns-effect-ui/access",
+  ]);
 });
 
 it("lets contracts and db depend only on domain", () => {
@@ -68,7 +74,7 @@ it("lets contracts and db depend only on domain", () => {
   ]);
 });
 
-it("lets shared-app depend only on domain and contracts from @ns-effect-ui", () => {
+it("lets shared-app depend only on domain, access and contracts from @ns-effect-ui", () => {
   const sharedDependencies = internalDependencies["@ns-effect-ui/shared"] ?? [];
 
   const nsEffectUiDependencies = sharedDependencies.filter((dependency) =>
@@ -76,6 +82,7 @@ it("lets shared-app depend only on domain and contracts from @ns-effect-ui", () 
   );
 
   expect(nsEffectUiDependencies).toEqual([
+    "@ns-effect-ui/access",
     "@ns-effect-ui/contracts",
     "@ns-effect-ui/domain",
   ]);

@@ -30,7 +30,11 @@ const authorize = (action: Action) =>
     const user = yield* CurrentUser;
 
     if (!can(user, action)) {
-      return yield* new Forbidden({ message: "Forbidden" });
+      return yield* new Forbidden({
+        decisionId: "legacy",
+        message: "Forbidden",
+        rules: ["no_grant"],
+      });
     }
 
     return user.id;

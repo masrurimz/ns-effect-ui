@@ -59,7 +59,7 @@ Seven points changed after I worked through the AKH requirements again and measu
 4. **The org path is a `text` column, not `ltree`.** One prefix rule then runs unchanged in SQL and in TypeScript. AKH already had a bug where two places used different containment rules. I measured both forms and found no difference in speed (see Performance).
 5. **A grant's anchor is a tagged union.** Today its only kind is `org`. A later direct share adds the kind `resource`. The grant shape then stays the same. `decide` gains one coverage rule, and `scopeWhere` gains one SQL form.
 6. **A resource has a list of placements.** Today the list has one entry, its org. A later share or a second tree adds entries.
-7. **A write is checked once, inside its transaction.** The earlier draft checked before the transaction and again inside it. `authz.write` now locks the row, decides, runs the write, and records the audit row in one transaction. `authz.writeMany` runs a bulk write as one guarded statement.
+7. **A write is checked once, inside its transaction.** The earlier draft checked before the transaction and again inside it. `access.write` now locks the row, decides, runs the write, and records the audit row in one transaction. `access.writeMany` runs a bulk write as one guarded statement.
 
 A fresh reviewer read the first version of this document and found six holes. The second version closed them. The largest two were an override that could reach above its own org, and a `forbid` that stopped working when the caller left out a context value. The third version added points 5 to 7 and the coverage and performance sections. A second review of it found four unsafe rules and eight unclear ones. This text includes those fixes and has not been reviewed again.
 
@@ -69,7 +69,7 @@ I read `src/gatehouse.ts` (675 lines, commit `275a6c1`). The design reuses five 
 
 | gatehouse-effect | In this design |
 | --- | --- |
-| `policyFactory` infers every type from `Schema` values | `Authz.model` does the same for resources, actions, and context |
+| `policyFactory` infers every type from `Schema` values | `Access.model` does the same for resources, actions, and context |
 | A check returns tagged data with a tree of results (`CombinedResult`) | `decide` returns the rules that decided, and `formatTrace` prints them for logs |
 | A denial is a `Schema.TaggedError` in the error channel (`AccessDenied`) | `Forbidden` and `NotFound` |
 | Policies have names and combine with `and`, `or`, and `not` | Forbids have names, and their conditions combine with the same three operators |
@@ -91,7 +91,7 @@ Rejected:
 | ReBAC (relations) | Partly | Three relations are built in: a user holds a seat in an org, an org is under an org, a user owns a resource. An app cannot add its own relation yet. |
 | Matrix or agile orgs | Partly | A person in a squad and a chapter is two seats, and that works. Three cases do not work yet: access through people, one resource in two places, and moving an org. Points 5 and 6 above keep the grant shape and the fact shape open for them. Each case still needs a new SQL form in `scopeWhere`. See "What to revisit as it grows". |
 
-This engine fits a product where most access comes from a seat in an org tree. A product where most access comes from sharing single resources, such as a document editor, needs a relationship-graph system behind the same `Authz` service. I did not research those systems in this session.
+This engine fits a product where most access comes from a seat in an org tree. A product where most access comes from sharing single resources, such as a document editor, needs a relationship-graph system behind the same `Access` service. I did not research those systems in this session.
 
 ## Product/UX
 
@@ -100,7 +100,7 @@ Four people use this system: the feature author, the org admin, the end user, an
 ### First draft
 
 ```text
-author   adds an action -> writes permit(action).when(fn) per rule -> calls Authz.require in the handler
+author   adds an action -> writes permit(action).when(fn) per rule -> calls Access.require in the handler
 admin    picks an active seat in an org switcher -> edits role overrides in a screen
 user     each screen asks the server which controls to show (AuthZEN batch)
 caller   uses /access/v1/evaluation, /evaluations, and /search/*
@@ -127,8 +127,8 @@ caller   uses /access/v1/evaluation, /evaluations, and /search/*
 This code is a sketch of the proposed API.
 
 ```ts
-// packages/domain/src/authz.ts
-export const model = Authz.model({
+// packages/domain/src/access.ts
+export const model = Access.model({
   resources: {
     Org: { read: "org.read" },
     Task: { read: "task.read", owner: true, facts: ["done"] },
@@ -171,17 +171,17 @@ export const forbids = [
 
 // apps/api write handler
 const toggle = (id: TaskId) =>
-  authz.write("task.toggle", { type: "Task", id }, (task) => toggleTask(task));
+  access.write("task.toggle", { type: "Task", id }, (task) => toggleTask(task));
 
 // apps/api bulk handler
 const toggleMany = (ids: ReadonlyArray<TaskId>) =>
-  authz.writeMany("task.toggle", { type: "Task", ids }, (scope) =>
+  access.writeMany("task.toggle", { type: "Task", ids }, (scope) =>
     toggleTasks(scope)
   );
 
 // apps/api list handler
 const list = Effect.fn("tasks.list")(function* () {
-  return yield* listTasks(yield* authz.filter("task.read"));
+  return yield* listTasks(yield* access.filter("task.read"));
 });
 
 // shared-app view, synchronous
@@ -197,7 +197,7 @@ The compiler enforces eight rules:
 - `require` accepts only `read` actions. `write` accepts `write` and `create` actions. `writeMany` accepts `write` actions.
 - A `read` action cannot declare context.
 - A forbid condition on a resource column that the model does not list under `facts` does not compile.
-- `toggleTask` takes the value that `authz.write` passes to it, and `toggleTasks` takes the scope that `authz.writeMany` passes to it. A handler that skips the check does not compile.
+- `toggleTask` takes the value that `access.write` passes to it, and `toggleTasks` takes the scope that `access.writeMany` passes to it. A handler that skips the check does not compile.
 
 ### Policy table to ratify
 
@@ -236,7 +236,7 @@ Locks:
 ### First draft
 
 ```text
-packages/authz/         model, permit and forbid builders, evaluate, Pdp service
+packages/access/         model, permit and forbid builders, evaluate, Pdp service
                         Pdp.layerCedar (WASM), Pdp.layerAuthZen(url)
 packages/domain/        access.ts keeps can() for the client
 packages/auth/          Better Auth with admin plugin (roles) and organization plugin
@@ -255,7 +255,7 @@ apps/api/               fact loader, middleware, AuthZEN endpoints, policy combi
 - a role-rank rule for seat assignment
 + one assign action per role, as rows in the role table
 - packages/domain/src/access.ts with can() and the Role type
-+ deleted. packages/domain/src/authz.ts holds the model, the role table, and the forbids.
++ deleted. packages/domain/src/access.ts holds the model, the role table, and the forbids.
 - Better Auth admin plugin and organization plugin
 + Better Auth handles identity and sessions only. Orgs and seats are our tables.
 ```
@@ -264,18 +264,18 @@ apps/api/               fact loader, middleware, AuthZEN endpoints, policy combi
 
 | Package | Holds | Depends on |
 | --- | --- | --- |
-| `packages/authz` (new) | `Authz.model`, scopes, the condition builders, `compileGrants`, `decide`, `can`, `formatTrace`, the `Authz` service tag, `Authz.layerTest`, the `Forbidden` and `NotFound` errors, the AuthZEN request and response schemas | `effect` |
-| `packages/domain` | The app's model, role table, and forbids | `authz` |
-| `packages/db` | The `orgs`, `seats`, `role_overrides`, and `authz_decisions` tables. `AuthzLive`, which loads seats and resource facts. `scopeWhere`, which turns a filter into a Drizzle `where`. | `authz`, `domain` |
+| `packages/access` (new) | `Access.model`, scopes, the condition builders, `compileGrants`, `decide`, `can`, `formatTrace`, the `Access` service tag, `Access.layerTest`, the `Forbidden` and `NotFound` errors, the AuthZEN request and response schemas | `effect` |
+| `packages/domain` | The app's model, role table, and forbids | `access` |
+| `packages/db` | The `orgs`, `seats`, `role_overrides`, and `access_decisions` tables. `AccessLive`, which loads seats and resource facts. `scopeWhere`, which turns a filter into a Drizzle `where`. | `access`, `domain` |
 | `packages/auth` | Better Auth with the `bearer` plugin only | `db` |
-| `apps/api` | One middleware that builds `CurrentSubject` and records denials. Handlers that call `authz.require`, `authz.write`, `authz.writeMany`, and `authz.filter`. The AuthZEN endpoints. | all packages above |
-| `packages/shared-app` | A query for the user's grants. Views that call `can`. | `authz`, `domain`, `contracts` |
+| `apps/api` | One middleware that builds `CurrentSubject` and records denials. Handlers that call `access.require`, `access.write`, `access.writeMany`, and `access.filter`. The AuthZEN endpoints. | all packages above |
+| `packages/shared-app` | A query for the user's grants. Views that call `can`. | `access`, `domain`, `contracts` |
 
-`packages/authz` has no IO and no database import. The browser and the phone run the same file as the server.
+`packages/access` has no IO and no database import. The browser and the phone run the same file as the server.
 
 The model, the role table, and the forbids are code in `packages/domain`, and the client bundle includes them. Treat them as public. Only seats and overrides are private data.
 
-### The `Authz` service
+### The `Access` service
 
 | Method | Returns | Use |
 | --- | --- | --- |
@@ -286,11 +286,11 @@ The model, the role table, and the forbids are code in `packages/domain`, and th
 | `check(items)` | `Effect<ReadonlyArray<Decision>>` | Answer questions and grant nothing. Each item has its own action, ref, and context. The AuthZEN endpoints use it. |
 | `grants` | `Effect<Grants>` | Send the subject's own grants to the client |
 
-- `Authz.layerTest` takes fixed grants and fixed resource facts. It runs `decide` on them, and it runs each body without a transaction and without an audit row. Tests of the domain logic then need no database.
+- `Access.layerTest` takes fixed grants and fixed resource facts. It runs `decide` on them, and it runs each body without a transaction and without an audit row. Tests of the domain logic then need no database.
 - `Forbidden` carries a decision id and the names of the rules that decided, such as `no_grant` or `forbid:no-self-seat`. A reason never holds data about another user.
 - `require` and `write` hide resources the subject cannot see. When the decision is deny, they run `decide` a second time with the resource type's `read` action and the same facts. If that answer is also deny, the error is `NotFound`. Otherwise the error is `Forbidden`. The second call does no IO. For `task.create` and `org.create` the resource is an Org, so the `read` action is `org.read`.
 - Grants are a snapshot. The server compiles them once, at the start of the request. A seat that is removed, or that expires, while a request runs can still allow that one request. The next request sees the change.
-- The service keeps a list of denials for the request. `require`, `write`, and `writeMany` add to the list when they fail with `Forbidden`, and when they return `NotFound` for a resource that exists. The middleware in `apps/api` writes the list to `authz_decisions` after the handler and all its transactions end. A denial is therefore recorded even when the handler catches the error. Allowed reads and the answers of `check` are not recorded.
+- The service keeps a list of denials for the request. `require`, `write`, and `writeMany` add to the list when they fail with `Forbidden`, and when they return `NotFound` for a resource that exists. The middleware in `apps/api` writes the list to `access_decisions` after the handler and all its transactions end. A denial is therefore recorded even when the handler catches the error. Allowed reads and the answers of `check` are not recorded.
 
 ## Data/Flow
 
@@ -319,7 +319,7 @@ flowchart TD
 - audit every decision
 + audit every denial and every allowed write
 - client asks AuthZEN batch per screen
-+ client loads GET /api/authz/grants once and calls can()
++ client loads GET /api/access/grants once and calls can()
 - user.role, user.banned, ban_reason, ban_expires, session.impersonated_by
 + dropped with the admin plugin
 - org path can change (move)
@@ -331,7 +331,7 @@ flowchart TD
 ```mermaid
 flowchart TD
   R[Request over HTTP, RPC, or MCP] --> A[Better Auth resolves the session to a user id]
-  A --> G[AuthzLive loads seats and overrides, then compiles Grants]
+  A --> G[AccessLive loads seats and overrides, then compiles Grants]
   G --> Q{Read one, write one, list, or write many?}
   Q -->|read one| F[Load the resource's placements and owner]
   Q -->|write one| T[Begin a transaction and load the same facts with a row lock]
@@ -353,7 +353,7 @@ flowchart TD
 | `orgs` | `id`, `parent_id`, `path`, `kind`, `name`, `ends_at` | `path` is the ids from the root joined with dots, such as `r1.e4.u7`. The column is `text` with the `"C"` collation. `kind` is a label such as `board`, `committee`, or `team`. The engine does not read it. |
 | `seats` | `id`, `user_id`, `org_id`, `role_key`, `valid_from`, `valid_to` | One user can hold many seats. |
 | `role_overrides` | `org_id`, `role_key`, `action`, `scope` | Applies to seats in that org only. Child orgs do not inherit it. |
-| `authz_decisions` | `id`, `at`, `subject_id`, `action`, `resource_type`, `resource_id`, `decision`, `reasons` | `reasons` is JSON. A bulk denial writes one row with a null `resource_id`. Its `reasons` hold the number of ids requested and the number that did not come back. |
+| `access_decisions` | `id`, `at`, `subject_id`, `action`, `resource_type`, `resource_id`, `decision`, `reasons` | `reasons` is JSON. A bulk denial writes one row with a null `resource_id`. Its `reasons` hold the number of ids requested and the number that did not come back. |
 | `tasks` | adds `org_id`, not null | `owner_id` stays. |
 
 Rules for these tables:
@@ -412,7 +412,7 @@ A role key or an action in the database that the model does not know grants noth
 
 ### List queries
 
-`authz.filter("task.read")` returns a `ScopeFilter`. A `ScopeFilter` is data: the subject id, the matching grants, and the forbids for that action. `scopeWhere` in `packages/db` first drops every grant that a wider grant of the same subject already covers. It then joins the SQL form of each remaining grant with `OR`, and excludes the rows that a forbid matches.
+`access.filter("task.read")` returns a `ScopeFilter`. A `ScopeFilter` is data: the subject id, the matching grants, and the forbids for that action. `scopeWhere` in `packages/db` first drops every grant that a wider grant of the same subject already covers. It then joins the SQL form of each remaining grant with `OR`, and excludes the rows that a forbid matches.
 
 Forbid conditions use a closed set of operators: `eq`, `neq`, `in`, `and`, `or`, and `not`. They compare resource columns, subject fields, and context values. A list filter has no context, so `filter` accepts only actions without context, and the compiler rejects the others. Every condition that can reach `scopeWhere` therefore has a SQL form.
 
@@ -422,7 +422,7 @@ Lists page by key on `(created_at, id)`. A list does not return a total count, b
 
 ### Writes and bulk operations
 
-**One row.** `authz.write` runs four steps in one transaction:
+**One row.** `access.write` runs four steps in one transaction:
 
 1. `write` loads the facts with one query. For a `write` action the query locks the resource row: `SELECT t.owner_id, o.path FROM tasks t JOIN orgs o ON o.id = t.org_id WHERE t.id = $1 FOR UPDATE OF t`. A `create` action reads its parent org without a lock. The foreign key on `org_id` stops a create into a deleted org.
 2. `write` calls `decide` with the grants of the request.
@@ -433,7 +433,7 @@ The lock covers the resource facts. The owner and the org of the row cannot chan
 
 A `write` inside another transaction becomes a savepoint. The denial is still recorded, because the list lives outside every transaction.
 
-**Many rows, one action, no context.** `authz.writeMany(action, { type, ids }, body)` runs four steps in one transaction:
+**Many rows, one action, no context.** `access.writeMany(action, { type, ids }, body)` runs four steps in one transaction:
 
 1. `writeMany` removes duplicate ids and builds a `ScopeFilter` that is limited to those ids.
 2. `body` runs one statement with that filter and returns the ids it changed:
@@ -449,9 +449,9 @@ A `write` inside another transaction becomes a savepoint. The denial is still re
 
 The statement checks the resource facts and changes the row in one step, so it needs no lock step. The grants are the snapshot of the request, as for `write`. The audit rows of a bulk write name every grant in the filter. They do not name the one grant that allowed each row.
 
-**Many rows with context per row.** The handler calls `authz.write` once per row inside one transaction. This path sends several statements per row. Version 1 has no shortcut for it.
+**Many rows with context per row.** The handler calls `access.write` once per row inside one transaction. This path sends several statements per row. Version 1 has no shortcut for it.
 
-**Bulk create.** The handler calls `authz.write` once on the parent org and inserts all rows in the body. The audit row records one `task.create` on the parent org. It does not record how many rows the body created.
+**Bulk create.** The handler calls `access.write` once on the parent org and inserts all rows in the body. The audit row records one `task.create` on the parent org. It does not record how many rows the body created.
 
 ### Performance
 
@@ -493,24 +493,24 @@ Limits of this measurement:
 - The host had a load average of 3 to 5 on 16 cores during the runs.
 - One data shape. A tree with far more rows per org will give other plans.
 - The bulk runs changed rows that earlier runs had changed, and the audit table grew during the runs.
-- Not measured: `decide` in TypeScript, the query that loads grants, and the growth of `authz_decisions`.
+- Not measured: `decide` in TypeScript, the query that loads grants, and the growth of `access_decisions`.
 
 Indexes the design needs: a unique B-tree on `orgs(path)`, `(org_id, created_at DESC, id)` and `(created_at DESC, id)` on each listed resource table, and `seats(user_id)`.
 
-The scripts are in `~/pstack-scratch/ns-effect-ui/authzbench`. Unit 2 moves them into `docs/research/authz-bench/` and runs them against the real tables.
+The scripts are in `~/pstack-scratch/ns-effect-ui/accessbench`. Unit 2 moves them into `docs/research/access-bench/` and runs them against the real tables.
 
 ### Client
 
-1. After sign-in, the app calls `GET /api/authz/grants`. The response is the user's `Grants`.
+1. After sign-in, the app calls `GET /api/access/grants`. The response is the user's `Grants`.
 2. Resource responses carry `orgPath`, `ownerId`, and the columns that the model lists as facts.
 3. Views call `can(grants, action, resource, context)`. `can` runs the same `decide` as the server, with the forbids from `packages/domain`.
-4. Every API response carries an `x-authz-version` header. The version is a hash of the compiled grants, and the server computes it on every request. The app loads the grants again when the header differs from the version it holds. A new seat, a removed seat, or an expired seat then shows on the next request.
+4. Every API response carries an `x-access-version` header. The version is a hash of the compiled grants, and the server computes it on every request. The app loads the grants again when the header differs from the version it holds. A new seat, a removed seat, or an expired seat then shows on the next request.
 
 The server checks every request again. The client's answer only shows or hides controls.
 
 ### AuthZEN endpoints
 
-- `POST /access/v1/evaluation` and `POST /access/v1/evaluations` follow the specification. Both call `authz.check`. The response is `{ "decision": true }` with an optional `context` that holds the rule names. `check` answers a ref that does not exist with `decision: false` and the rule name `no_grant`, the same answer as for a hidden resource.
+- `POST /access/v1/evaluation` and `POST /access/v1/evaluations` follow the specification. Both call `access.check`. The response is `{ "decision": true }` with an optional `context` that holds the rule names. `check` answers a ref that does not exist with `decision: false` and the rule name `no_grant`, the same answer as for a hidden resource.
 - `GET /.well-known/authzen-configuration` lists the two endpoints.
 - The `subject` in a request must be the caller. Another subject returns 403.
 - The server decodes `context` with the action's schema. A request with missing context returns 400.
@@ -563,9 +563,9 @@ Two gaps from the transaction work also close here: two transactions that are fo
 
 | # | Unit | Check |
 | --- | --- | --- |
-| 1 | `packages/authz`: model, scopes, conditions, `compileGrants`, `decide`, AuthZEN schemas | Property tests, no database |
-| 2 | `packages/db` and `packages/auth`: tables, migration, `AuthzLive`, `scopeWhere`, the bulk statement, sign-up hook, remove the `admin` plugin. Move the benchmark scripts into the repo. | Postgres tests, including the SQL and `decide` equality property. The benchmark runs against the real tables. |
-| 3 | `apps/api`: middleware that records denials, handlers on `require`, `write`, `writeMany`, and `filter`, `GET /api/authz/grants`, the `x-authz-version` header, AuthZEN endpoints on `check`, MCP. Delete `can()`. | API, RPC, and MCP tests |
+| 1 | `packages/access`: model, scopes, conditions, `compileGrants`, `decide`, AuthZEN schemas | Property tests, no database |
+| 2 | `packages/db` and `packages/auth`: tables, migration, `AccessLive`, `scopeWhere`, the bulk statement, sign-up hook, remove the `admin` plugin. Move the benchmark scripts into the repo. | Postgres tests, including the SQL and `decide` equality property. The benchmark runs against the real tables. |
+| 3 | `apps/api`: middleware that records denials, handlers on `require`, `write`, `writeMany`, and `filter`, `GET /api/access/grants`, the `x-access-version` header, AuthZEN endpoints on `check`, MCP. Delete `can()`. | API, RPC, and MCP tests |
 | 4 | `packages/shared-app`: grants query, `can` in views, org shown on tasks | Play tests and a browser run at 390px and 1280px |
 
 Units 1 to 4 ship as one deliverable. Each unit ends with `bun run check`.
@@ -606,7 +606,7 @@ Alternatives I rejected:
 - **An endpoint that moves an org**, with its own action.
 - **The AuthZEN search endpoints.** `scopeWhere` already answers "which resources".
 - **A Cedar text export**, if a customer asks for formal proof. Grants and forbids are data, so an exporter is possible.
-- **A remote decision point** behind the same `Authz` service, if several services must share one policy.
+- **A remote decision point** behind the same `Access` service, if several services must share one policy.
 
 ## Decisions I need from you
 
@@ -619,6 +619,6 @@ Alternatives I rejected:
 | D5 | Does a hidden resource return 404, not 403? | Yes |
 | D6 | Does the audit table record these and nothing else: every denial from `require`, `write`, and `writeMany`, and every allowed write? Allowed reads and the answers of `check` are not recorded. | Yes |
 | D7 | Is the override ceiling "never wider than the chair's scope for that action"? | Yes |
-| D8 | Are the names `packages/authz`, `Authz`, and `subject` acceptable? | Yes |
+| D8 | Are the names `packages/access`, `Access`, and `subject` acceptable? | Yes |
 | D9 | Does a bulk write with one refused row change no row? | Yes. The other choice is to change the allowed rows and report the count of skipped rows. |
 | D10 | Are grants a snapshot per request? A seat removed during a request can then still allow that one request. | Yes. The other choice locks the subject's seat rows in every write. |

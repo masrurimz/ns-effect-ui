@@ -1,0 +1,140 @@
+import { describe, expect, it } from "@effect/vitest";
+import { Access } from "@ns-effect-ui/contracts";
+import type { FactStore } from "@ns-effect-ui/contracts";
+import { model } from "@ns-effect-ui/domain";
+import { DateTime, Effect } from "effect";
+
+const now = DateTime.makeUnsafe("2026-12-08T00:00:00Z");
+
+const validFrom = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
+
+const memberGrants = model.compileGrants(
+  [
+    {
+      id: "member-ab",
+      orgId: "a",
+      orgPath: "a.b",
+      role: "member",
+      userId: "u2",
+      validFrom,
+    },
+  ],
+  [],
+  now
+);
+
+const chairGrants = model.compileGrants(
+  [
+    {
+      id: "chair-a",
+      orgId: "a",
+      orgPath: "a",
+      role: "chair",
+      userId: "u1",
+      validFrom,
+    },
+  ],
+  [],
+  now
+);
+
+const memberFacts: FactStore = {
+  "Task:t1": { facts: { done: false }, ownerId: "u9", placements: ["a.b"] },
+  "Task:t2": { facts: { done: false }, ownerId: "u9", placements: ["z"] },
+  "Task:t3": { facts: { done: false }, ownerId: "u2", placements: ["a.b"] },
+};
+
+const chairFacts: FactStore = {
+  "Task:t1": { facts: { done: false }, ownerId: "u9", placements: ["a.b"] },
+};
+
+const asMember = Effect.provide(Access.layerTest(memberGrants, memberFacts));
+
+const asChair = Effect.provide(Access.layerTest(chairGrants, chairFacts));
+
+describe("Access service", () => {
+  it.effect("require resolves an allowed resource", () =>
+    Effect.gen(function* requireAllowed() {
+      const access = yield* Access;
+
+      const resource = yield* access.require("task.read", {
+        id: "t1",
+        type: "Task",
+      });
+
+      expect(resource.id).toBe("t1");
+    }).pipe(asMember)
+  );
+
+  it.effect("require fails Forbidden when the read is allowed", () =>
+    Effect.gen(function* requireForbidden() {
+      const access = yield* Access;
+
+      const error = yield* Effect.flip(
+        access.require("task.toggle", { id: "t1", type: "Task" })
+      );
+
+      expect(error._tag).toBe("Forbidden");
+    }).pipe(asMember)
+  );
+
+  it.effect("require fails NotFound when even the read is denied", () =>
+    Effect.gen(function* requireNotFound() {
+      const access = yield* Access;
+
+      const error = yield* Effect.flip(
+        access.require("task.read", { id: "t2", type: "Task" })
+      );
+
+      expect(error._tag).toBe("NotFound");
+    }).pipe(asMember)
+  );
+
+  it.effect("write runs the body with the authorized resource", () =>
+    Effect.gen(function* writeBody() {
+      const access = yield* Access;
+
+      const id = yield* access.write(
+        "task.toggle",
+        { id: "t3", type: "Task" },
+        undefined,
+        (resource) => Effect.succeed(resource.id)
+      );
+
+      expect(id).toBe("t3");
+    }).pipe(asMember)
+  );
+
+  it.effect("check evaluates a batch", () =>
+    Effect.gen(function* checkBatch() {
+      const access = yield* Access;
+
+      const decisions = yield* access.check([
+        { action: "task.read", ref: { id: "t1", type: "Task" } },
+        { action: "task.toggle", ref: { id: "t2", type: "Task" } },
+      ]);
+
+      expect(decisions[0]?.allowed).toBe(true);
+      expect(decisions[1]?.allowed).toBe(false);
+    }).pipe(asMember)
+  );
+
+  it.effect("filter returns the scope and grants", () =>
+    Effect.gen(function* filterScope() {
+      const access = yield* Access;
+      const filter = yield* access.filter("task.read");
+
+      expect(filter.subjectId).toBe("u1");
+      expect(filter.action).toBe("task.read");
+    }).pipe(asChair)
+  );
+
+  it.effect("grants returns the snapshot", () =>
+    Effect.gen(function* grantsSnapshot() {
+      const access = yield* Access;
+      const snapshot = yield* access.grants;
+
+      expect(snapshot.subjectId).toBe("u2");
+    }).pipe(asMember)
+  );
+});
