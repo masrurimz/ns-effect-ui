@@ -2,12 +2,12 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 
+import { TasksQuery, TasksTag } from "../../../shared/api/index.ts";
 import {
   AuthClient,
   AuthFailure,
   SessionQuery,
 } from "../../../shared/auth/index.ts";
-import { TasksQuery, TasksTag } from "../../tasks/index.ts";
 
 export const AuthModeSchema = Schema.Literals(["sign-in", "sign-up"]);
 

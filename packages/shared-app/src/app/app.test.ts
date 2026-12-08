@@ -10,10 +10,9 @@ import { Authenticate } from "../pages/sign-in/index.ts";
 import {
   CreateTaskCommand,
   DeleteTaskCommand,
-  TasksQuery,
   ToggleTaskCommand,
 } from "../pages/tasks/index.ts";
-import { ApiClient } from "../shared/api/index.ts";
+import { ApiClient, TasksQuery } from "../shared/api/index.ts";
 import { AuthClient, SessionQuery, TokenStore } from "../shared/auth/index.ts";
 import { FetchPulseSnapshot, TriggerHaptic } from "../shared/device/index.ts";
 import { PulseApp } from "./app.ts";

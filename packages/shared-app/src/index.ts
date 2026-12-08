@@ -4,9 +4,9 @@ import { Authenticate } from "./pages/sign-in/index.ts";
 import {
   CreateTaskCommand,
   DeleteTaskCommand,
-  TasksQuery,
   ToggleTaskCommand,
 } from "./pages/tasks/index.ts";
+import { TasksQuery } from "./shared/api/index.ts";
 import { SessionQuery } from "./shared/auth/index.ts";
 import { FetchPulseSnapshot, TriggerHaptic } from "./shared/device/index.ts";
 
@@ -44,7 +44,7 @@ export type { AuthMode } from "./pages/sign-in/index.ts";
 
 export { SessionQuery } from "./shared/auth/index.ts";
 
-export { TasksQuery, TasksTag } from "./pages/tasks/index.ts";
+export { TasksQuery, TasksTag } from "./shared/api/index.ts";
 
 export { CreateTaskCommand } from "./pages/tasks/index.ts";
 

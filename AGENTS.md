@@ -3,6 +3,9 @@
 ## Layout
 
 - `packages/shared-app/` holds the shared Effect UI app. It has no host code.
+- `packages/shared-app/src` follows Feature-Sliced Design: `app/` (root component, styles), `pages/<route>/` (one slice per screen), `features/<use-case>/` (only once two pages reuse an action), `shared/{api,auth,device,ui}/` (no product rules). Imports go down only (`app → pages → features → shared`), slices import other slices only through their `index.ts`, pages never import pages, and only `app/` imports `pages/`. A folder in `pages/` or `features/` without `index.ts` is a navigation group and holds only slices. `scripts/slices.test.ts` enforces this.
+- Server packages put each feature in its own folder: `domain/src/<feature>/`, `contracts/src/<feature>/`, `db/src/<feature>/`, `apps/api/src/<feature>/`. Cross-feature code stays at the package root.
+- File names are kebab-case everywhere, enforced by `unicorn/filename-case`. Exported symbols keep PascalCase (`tasks-page.ts` exports `TasksPage`).
 - `apps/web`, `apps/mobile`, `apps/linux`, `apps/macos` and `apps/windows` hold host entry points only. Desktop apps mount the shared app.
 - `packages/access` holds the pure authorization core: model, scopes, conditions, compiler, decision, scope filter, AuthZEN schemas, and the `Access` types. It has no internal package dependencies.
 - `packages/domain` holds the app model, role table, and forbids. It depends on `packages/access` for internal package dependencies.

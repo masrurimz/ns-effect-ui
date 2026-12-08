@@ -73,6 +73,7 @@ export default defineConfig({
     "rat-stack-patterns/acquire-release-constructs-in-acquire-body": "error",
     "rat-stack-patterns/no-module-level-mutable-state": "error",
     "typescript/promise-function-async": "off",
+    "unicorn/filename-case": ["error", { case: "kebabCase" }],
     "unicorn/throw-new-error": "off",
   },
 });

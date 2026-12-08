@@ -7,8 +7,8 @@ import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
 
+import { TasksQuery } from "../../../shared/api/index.ts";
 import { FetchPulseSnapshot } from "../../../shared/device/index.ts";
-import { TasksQuery } from "../api/tasks-query.ts";
 import { CreateTaskCommand } from "./create-task.ts";
 import { DeleteTaskCommand } from "./delete-task.ts";
 import { ToggleTaskCommand } from "./toggle-task.ts";

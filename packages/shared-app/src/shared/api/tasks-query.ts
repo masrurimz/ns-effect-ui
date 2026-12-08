@@ -1,7 +1,7 @@
 import { TasksRpc } from "@ns-effect-ui/contracts";
 import { Query, UiRpc } from "effect/ui";
 
-import { ApiClient } from "../../../shared/api/index.ts";
+import { ApiClient } from "./api-client.ts";
 
 export const TasksTag = Query.Tag("pulse/tasks");
 
