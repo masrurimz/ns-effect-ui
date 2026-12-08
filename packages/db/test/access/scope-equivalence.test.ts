@@ -1,12 +1,14 @@
 import { expect, layer } from "@effect/vitest";
 import type { Override, ResourceValue, Seat } from "@ns-effect-ui/domain";
 import {
+  hierarchy,
   model,
   orgId,
-  path,
+  placement,
   roleName,
   seatId,
   subjectId,
+  userSubject,
 } from "@ns-effect-ui/domain";
 import { and, inArray } from "drizzle-orm";
 import { ConfigProvider, DateTime, Effect } from "effect";
@@ -144,7 +146,7 @@ const domainSeats = (tree: Tree): readonly Seat[] =>
   tree.seatRows.map((seat) => ({
     id: seatId(seat.id),
     orgId: orgId(seat.node.id),
-    orgPath: path(seat.node.path),
+    placements: [placement("ledger", seat.node.path)],
     role: roleName(seat.role),
     userId: subjectId(seat.user),
     validFrom: DateTime.makeUnsafe("2020-01-01T00:00:00Z"),
@@ -152,9 +154,10 @@ const domainSeats = (tree: Tree): readonly Seat[] =>
 
 const resourceOf = (task: Tree["taskRows"][number]): ResourceValue => ({
   facts: { done: task.done },
+  hierarchy: hierarchy("ledger"),
   id: task.id,
   ownerId: subjectId(task.owner),
-  placements: [path(task.node.path)],
+  placements: [placement("ledger", task.node.path)],
   type: "Task",
 });
 
@@ -230,7 +233,7 @@ const checkRun = (run: number) =>
         domainSeats(tree),
         tree.overrides,
         now,
-        userId
+        userSubject(userId)
       );
 
       for (const action of actions) {

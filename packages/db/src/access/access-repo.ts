@@ -1,8 +1,9 @@
 import type { Override, ResourceValue, Seat } from "@ns-effect-ui/domain";
 import {
   DatabaseError,
+  hierarchy,
   orgId,
-  path,
+  placement,
   roleName,
   seatId,
   subjectId,
@@ -18,6 +19,7 @@ import { roleOverrides, seats } from "./schema.ts";
 export interface AccessRef {
   readonly id: string;
   readonly type: string;
+  readonly hierarchy?: string | undefined;
 }
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
@@ -33,7 +35,7 @@ const toSeat = (
       ? undefined
       : DateTime.makeUnsafe(orgEndsAt.toISOString()),
   orgId: orgId(row.orgId),
-  orgPath: path(orgPath),
+  placements: [placement("ledger", orgPath)],
   role: roleName(row.roleKey),
   userId: subjectId(row.userId),
   validFrom: DateTime.makeUnsafe(row.validFrom.toISOString()),
@@ -185,6 +187,14 @@ export class AccessRepo extends Context.Service<
           ref.type === "Org" ? [ref.id] : []
         );
 
+        const hierarchyByOrgId = new Map(
+          refs.flatMap((ref) =>
+            ref.type === "Org"
+              ? [[ref.id, ref.hierarchy ?? "ledger"] as const]
+              : []
+          )
+        );
+
         const values: ResourceValue[] = [];
 
         if (taskIds.length > 0) {
@@ -199,9 +209,10 @@ export class AccessRepo extends Context.Service<
 
             values.push({
               facts: { done: decoded.done },
+              hierarchy: hierarchy("ledger"),
               id: decoded.id,
               ownerId: subjectId(decoded.ownerId),
-              placements: [path(decoded.orgPath)],
+              placements: [placement("ledger", decoded.orgPath)],
               type: "Task",
             });
           }
@@ -217,10 +228,13 @@ export class AccessRepo extends Context.Service<
               row
             ).pipe(Effect.mapError(toDatabaseError));
 
+            const hierarchyName = hierarchyByOrgId.get(decoded.id) ?? "ledger";
+
             values.push({
               facts: {},
+              hierarchy: hierarchy(hierarchyName),
               id: decoded.id,
-              placements: [path(decoded.path)],
+              placements: [placement(hierarchyName, decoded.path)],
               type: "Org",
             });
           }

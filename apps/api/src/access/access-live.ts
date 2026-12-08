@@ -1,5 +1,5 @@
 import { Access } from "@ns-effect-ui/contracts";
-import type { Authorized } from "@ns-effect-ui/contracts";
+import type { Authorized, WriteManyContext } from "@ns-effect-ui/contracts";
 import { AccessRepo, Database, accessDecisions } from "@ns-effect-ui/db";
 import {
   CurrentUser,
@@ -8,6 +8,8 @@ import {
   Forbidden,
   NotFound,
   model,
+  subjectUserId,
+  userSubject,
 } from "@ns-effect-ui/domain";
 import type {
   ActionName,
@@ -36,6 +38,7 @@ interface AuditEntry {
 interface ResourceRef {
   readonly id: string;
   readonly type: string;
+  readonly hierarchy?: string;
 }
 
 class RowsRefused extends Data.TaggedError("RowsRefused")<{
@@ -174,23 +177,28 @@ export const AccessLive = Layer.effect(
       ]);
 
       const overrides = yield* repo.loadOverrides(seats);
-      const compiled = model.compileGrants(seats, overrides, now, userId);
 
-      return {
-        grants: compiled.grants,
-        subjectId: compiled.subjectId,
-        version: compiled.version,
-      } satisfies Grants;
+      const compiled = model.compileGrants(
+        seats,
+        overrides,
+        now,
+        userSubject(userId)
+      );
+
+      return compiled satisfies Grants;
     });
 
     const current = yield* CurrentUser;
     const grants = yield* loadGrants(current.id);
 
-    const writeMany = <A extends WriteAction<Config>, E, R>(
+    const writeMany = <A extends WriteAction<Config>, P, E, R>(
       action: A,
       refs: { readonly ids: readonly string[] },
+      _context: WriteManyContext | undefined,
+      payload: P,
       body: (
-        scope: ScopeFilter<Config, A>
+        scope: ScopeFilter<Config, A>,
+        payload: P
       ) => Effect.Effect<readonly string[], E, R>
     ): Effect.Effect<readonly string[], Forbidden | DatabaseError | E, R> => {
       const ids = [...new Set(refs.ids)];
@@ -200,7 +208,7 @@ export const AccessLive = Layer.effect(
 
       return inTransaction(
         Effect.gen(function* writeRows() {
-          const rows = yield* body({ ...scope, ids });
+          const rows = yield* body({ ...scope, ids }, payload);
           const changed = new Set(rows);
           const missing = ids.filter((id) => !changed.has(id));
 
@@ -218,7 +226,7 @@ export const AccessLive = Layer.effect(
                   reasons: bulk,
                   resourceId: null,
                   resourceType,
-                  subjectId: grants.subjectId,
+                  subjectId: subjectUserId(grants.subject),
                 },
               ],
               failure: new Forbidden({
@@ -236,7 +244,7 @@ export const AccessLive = Layer.effect(
               reasons,
               resourceId: id,
               resourceType,
-              subjectId: grants.subjectId,
+              subjectId: subjectUserId(grants.subject),
             }))
           );
 
@@ -282,7 +290,7 @@ export const AccessLive = Layer.effect(
       require: (action, ref) =>
         Effect.gen(function* requireResource() {
           const [loaded] = yield* repo.loadFacts([
-            { id: ref.id, type: ref.type },
+            { hierarchy: ref.hierarchy, id: ref.id, type: ref.type },
           ]);
 
           const resource = loaded ?? placeholder(ref.id, ref.type);
@@ -293,7 +301,12 @@ export const AccessLive = Layer.effect(
           }
 
           yield* insertAudit([
-            denial(action, grants.subjectId, ref, decision.reasons),
+            denial(
+              action,
+              subjectUserId(grants.subject),
+              ref,
+              decision.reasons
+            ),
           ]);
 
           return yield* denyError(grants, resource, decision);
@@ -303,7 +316,7 @@ export const AccessLive = Layer.effect(
           const outcome = yield* inTransaction(
             Effect.gen(function* writeLocked() {
               const [loaded] = yield* repo.loadFactsLocked([
-                { id: ref.id, type: ref.type },
+                { hierarchy: ref.hierarchy, id: ref.id, type: ref.type },
               ]);
 
               const resource = loaded ?? placeholder(ref.id, ref.type);
@@ -311,7 +324,12 @@ export const AccessLive = Layer.effect(
 
               if (!decision.allowed) {
                 yield* insertAudit([
-                  denial(action, grants.subjectId, ref, decision.reasons),
+                  denial(
+                    action,
+                    subjectUserId(grants.subject),
+                    ref,
+                    decision.reasons
+                  ),
                 ]);
 
                 return Result.fail(
@@ -328,7 +346,7 @@ export const AccessLive = Layer.effect(
                   reasons: decision.reasons,
                   resourceId: ref.id,
                   resourceType: ref.type,
-                  subjectId: grants.subjectId,
+                  subjectId: subjectUserId(grants.subject),
                 },
               ]);
 

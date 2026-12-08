@@ -320,6 +320,8 @@ layer(TestPostgres.layer, {
               access.writeMany(
                 "task.toggle",
                 { ids: ["task-east-mine", "task-east-other"] },
+                undefined,
+                undefined,
                 toggleMany
               )
             )
@@ -354,6 +356,8 @@ layer(TestPostgres.layer, {
             access.writeMany(
               "task.toggle",
               { ids: ["task-east-mine", "task-west"] },
+              undefined,
+              undefined,
               toggleMany
             )
           );
