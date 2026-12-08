@@ -272,9 +272,9 @@ apps/api/               fact loader, middleware, AuthZEN endpoints, policy combi
 | --- | --- | --- |
 | `packages/access` (new) | `Access.model`, scopes, the condition builders, `compileGrants`, `decide`, `can`, `formatTrace`, the `Access` service tag, `Access.layerTest`, the `Forbidden` and `NotFound` errors, the AuthZEN request and response schemas | `effect` |
 | `packages/domain` | The app's model, role table, and forbids | `access` |
-| `packages/db` | The `orgs`, `seats`, `role_overrides`, and `access_decisions` tables. `AccessLive`, which loads seats and resource facts. `scopeWhere`, which turns a filter into a Drizzle `where`. | `access`, `domain` |
+| `packages/db` | The `orgs`, `seats`, `role_overrides`, and `access_decisions` tables. `AccessRepo`, which loads seats and resource facts. `scopeWhere`, which turns a filter into a Drizzle `where`. | `access`, `domain` |
 | `packages/auth` | Better Auth with the `bearer` plugin only | `db` |
-| `apps/api` | One middleware that builds `CurrentSubject` and records denials. Handlers that call `access.require`, `access.write`, `access.writeMany`, and `access.filter`. The AuthZEN endpoints. | all packages above |
+| `apps/api` | `AccessLive`, built from `AccessRepo` and `CurrentUser`. One middleware that builds `CurrentSubject` and records denials. Handlers that call `access.require`, `access.write`, `access.writeMany`, and `access.filter`. The AuthZEN endpoints. | all packages above |
 | `packages/shared-app` | A query for the user's grants. Views that call `can`. | `access`, `domain`, `contracts` |
 
 `packages/access` has no IO and no database import. The browser and the phone run the same file as the server.
@@ -570,7 +570,7 @@ Two gaps from the transaction work also close here: two transactions that are fo
 | # | Unit | Check |
 | --- | --- | --- |
 | 1 | `packages/access`: model, scopes, conditions, `compileGrants`, `decide`, AuthZEN schemas | Property tests, no database |
-| 2 | `packages/db` and `packages/auth`: tables, migration, `AccessLive`, `scopeWhere`, the bulk statement, sign-up hook, remove the `admin` plugin. Move the benchmark scripts into the repo. | Postgres tests, including the SQL and `decide` equality property. The benchmark runs against the real tables. |
+| 2 | `packages/db` and `packages/auth`: tables, migration, `scopeWhere`, the bulk statement, sign-up hook, remove the `admin` plugin. `apps/api`: `AccessLive`. Move the benchmark scripts into the repo. | Postgres tests, including the SQL and `decide` equality property. The benchmark runs against the real tables. |
 | 3 | `apps/api`: middleware that records denials, handlers on `require`, `write`, `writeMany`, and `filter`, `GET /api/access/grants`, the `x-access-version` header, AuthZEN endpoints on `check`, MCP. Delete `can()`. | API, RPC, and MCP tests |
 | 4 | `packages/shared-app`: grants query, `can` in views, org shown on tasks | Play tests and a browser run at 390px and 1280px |
 
