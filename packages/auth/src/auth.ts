@@ -6,22 +6,20 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { admin } from "better-auth/plugins/admin";
 import { bearer } from "better-auth/plugins/bearer";
-import { drizzle } from "drizzle-orm/node-postgres";
+import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
 import { Effect, Layer, Option, Schema } from "effect";
-import type { Pool } from "pg";
 
 export const makeAuth = (config: {
-  readonly pool: Pool;
+  readonly db: PgRemoteDatabase;
   readonly secret: string;
   readonly baseURL: string;
   readonly trustedOrigins: readonly string[];
 }) => {
   const schema = { account, session, user, verification };
-  const db = drizzle({ client: config.pool });
 
   return betterAuth({
     baseURL: config.baseURL,
-    database: drizzleAdapter(db, { provider: "pg", schema }),
+    database: drizzleAdapter(config.db, { provider: "pg", schema }),
     emailAndPassword: { enabled: true },
     plugins: [
       admin({ adminRoles: ["admin"], defaultRole: "viewer" }),

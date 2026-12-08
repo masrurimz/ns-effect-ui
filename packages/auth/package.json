@@ -15,10 +15,7 @@
     "@ns-effect-ui/domain": "workspace:*",
     "better-auth": "1.7.30",
     "drizzle-orm": "1.0.0-rc.6",
-    "effect": "4.2.1",
-    "pg": "8.23.1"
+    "effect": "4.2.1"
   },
-  "devDependencies": {
-    "@types/pg": "8.23.1"
-  }
+  "devDependencies": {}
 }

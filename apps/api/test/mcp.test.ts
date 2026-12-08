@@ -1,9 +1,10 @@
+import { PgClient } from "@effect/sql-pg";
 import { expect, layer } from "@effect/vitest";
 import { Database, user } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
 import { TaskSchema } from "@ns-effect-ui/domain";
 import { eq } from "drizzle-orm";
-import { Context, Effect, Layer, Option, Schema } from "effect";
+import { Context, Effect, Layer, Option, Redacted, Schema } from "effect";
 import { McpClient, McpProtocol } from "effect/ai";
 import type { McpSchema } from "effect/ai";
 import { SecureRandom } from "effect/crypto";
@@ -27,6 +28,7 @@ class TestApi extends Context.Service<
 const TestApiLive = Layer.unwrap(
   Effect.gen(function* startApi() {
     const databaseUrl = yield* (yield* TestPostgres).database;
+    const pgLayer = PgClient.layer({ url: Redacted.make(databaseUrl) });
 
     const app = yield* Effect.acquireRelease(
       Effect.sync(() =>
@@ -39,7 +41,8 @@ const TestApiLive = Layer.unwrap(
           }).pipe(
             Layer.provideMerge(
               Layer.mergeAll(
-                Database.layerFromUrl(databaseUrl),
+                Database.layer.pipe(Layer.provide(pgLayer)),
+                pgLayer,
                 SecureRandom.layerWebCrypto
               )
             ),
