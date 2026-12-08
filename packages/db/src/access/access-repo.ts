@@ -476,8 +476,16 @@ export class AccessRepo extends Context.Service<
       const loadDelegations = Effect.fn("db.loadDelegations")(
         function* loadDelegations(agentId: string) {
           const rows = yield* db
-            .select()
+            .select({ delegation: agentDelegations })
             .from(agentDelegations)
+            .innerJoin(
+              agents,
+              and(
+                eq(agents.tenantId, agentDelegations.tenantId),
+                eq(agents.id, agentDelegations.agentId),
+                eq(agents.ownerUserId, agentDelegations.delegatingUserId)
+              )
+            )
             .where(
               and(
                 eq(agentDelegations.agentId, agentId),
@@ -488,18 +496,29 @@ export class AccessRepo extends Context.Service<
             .orderBy(desc(agentDelegations.createdAt))
             .pipe(Effect.mapError(toDatabaseError));
 
-          return yield* Effect.all(rows.map(toDelegation));
+          return yield* Effect.all(
+            rows.map(({ delegation }) => toDelegation(delegation))
+          );
         }
       );
 
       const searchDelegations = Effect.fn("db.searchDelegations")(
         function* searchDelegations(delegatingUserId: string) {
           const rows = yield* db
-            .select()
+            .select({ delegation: agentDelegations })
             .from(agentDelegations)
+            .innerJoin(
+              agents,
+              and(
+                eq(agents.tenantId, agentDelegations.tenantId),
+                eq(agents.id, agentDelegations.agentId),
+                eq(agents.ownerUserId, agentDelegations.delegatingUserId)
+              )
+            )
             .where(
               and(
                 eq(agentDelegations.delegatingUserId, delegatingUserId),
+                eq(agents.ownerUserId, delegatingUserId),
                 isNull(agentDelegations.revokedAt),
                 gt(agentDelegations.expiresAt, sql`now()`)
               )
@@ -507,7 +526,9 @@ export class AccessRepo extends Context.Service<
             .orderBy(desc(agentDelegations.createdAt))
             .pipe(Effect.mapError(toDatabaseError));
 
-          return yield* Effect.all(rows.map(toDelegation));
+          return yield* Effect.all(
+            rows.map(({ delegation }) => toDelegation(delegation))
+          );
         }
       );
 

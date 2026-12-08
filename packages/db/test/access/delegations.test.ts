@@ -36,6 +36,14 @@ const activeDelegation = {
   tenantId: Tenant,
 };
 
+const mismatchedOwnerDelegation = {
+  ...activeDelegation,
+  allowedActions: ["task.delete"],
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2026-01-01T00:00:00Z")),
+  delegatingUserId: InactiveUser,
+  id: "delegation-wrong-owner",
+};
+
 const revokedDelegation = {
   agentId: ActiveAgent,
   allowedActions: ["task.toggle"],
@@ -154,6 +162,7 @@ layer(TestPostgres.layer, {
                 .insert(agentDelegations)
                 .values([
                   activeDelegation,
+                  mismatchedOwnerDelegation,
                   revokedDelegation,
                   expiredDelegation,
                   inactiveRevokedDelegation,
@@ -186,6 +195,9 @@ layer(TestPostgres.layer, {
               const searched = yield* repo.searchDelegations(ActiveUser);
 
               expect(searched).toHaveLength(1);
+              expect(
+                searched.map((row) => row.allowedActions)
+              ).not.toContainEqual(["task.delete"]);
               expect(searched[0]?.allowedActions).toEqual(["task.read"]);
 
               expect(yield* repo.loadDelegations(InactiveAgent)).toEqual([]);
