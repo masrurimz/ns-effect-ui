@@ -1,11 +1,14 @@
 import type { Filter, Priority } from "@ns-effect-ui/domain";
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
+import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { Command, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
 
+import { AuthFailureReasonSchema } from "../api/auth-failure.ts";
 import { Authenticate, AuthModeSchema } from "../domain/authenticate.ts";
 import { CreateTaskCommand } from "../domain/create-task.ts";
 import { DeleteTaskCommand } from "../domain/delete-task.ts";
@@ -26,7 +29,7 @@ export const PulseModelSchema = Schema.Struct({
   email: Schema.String,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
-  password: Schema.String,
+  password: Schema.Redacted(Schema.String),
   syncCycle: Schema.Finite,
   taskError: Schema.String,
 });
@@ -41,7 +44,7 @@ export const PulseMessageSchema = UiSchema.TaggedEnum({
   CreatedTask: {},
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
-  FailedAuthentication: { reason: Schema.String },
+  FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
   SelectedAuthMode: { mode: AuthModeSchema },
@@ -54,7 +57,7 @@ export const PulseMessageSchema = UiSchema.TaggedEnum({
   UpdatedDraftTag: { value: Schema.String },
   UpdatedDraftTitle: { value: Schema.String },
   UpdatedEmail: { value: Schema.String },
-  UpdatedPassword: { value: Schema.String },
+  UpdatedPassword: { value: Schema.Redacted(Schema.String) },
   UpdatedTask: {},
 });
 
@@ -123,14 +126,14 @@ export const PulseApp = Html.component({
     email: "",
     filter: "all" as const,
     hapticsEnabled: true,
-    password: "",
+    password: Redacted.make(""),
     syncCycle: 1,
     taskError: "",
   }),
 
   update: {
     Authenticated: ($) =>
-      $.evolve({ authError: "", password: "" }).run(
+      $.evolve({ authError: "", password: Redacted.make("") }).run(
         TriggerHaptic.make({
           enabled: $.model.hapticsEnabled,
           style: "success",
@@ -194,7 +197,26 @@ export const PulseApp = Html.component({
       ),
 
     FailedAuthentication: ($, { reason }) =>
-      $.evolve({ authError: reason }).run(
+      $.evolve({
+        authError: Match.value(reason).pipe(
+          Match.tag(
+            "DecodeFailed",
+            () => "The server returned an unexpected response."
+          ),
+          Match.tag("Forbidden", (failure) =>
+            failure.rules.length > 0
+              ? `Not allowed: ${failure.rules.join(", ")}`
+              : "You are not allowed to sign in."
+          ),
+          Match.tag(
+            "Network",
+            () => "Cannot reach the server. Check your connection."
+          ),
+          Match.tag("RateLimited", (failure) => failure.message),
+          Match.tag("Unauthorized", (failure) => failure.message),
+          Match.exhaustive
+        ),
+      }).run(
         TriggerHaptic.make({
           enabled: $.model.hapticsEnabled,
           style: "warning",
@@ -442,9 +464,11 @@ export const PulseApp = Html.component({
                       .class(
                         "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
                       )
-                      .value(model.password)
+                      .value(Redacted.value(model.password))
                       .on("input", ({ value }) =>
-                        PulseMessageSchema.UpdatedPassword({ value })
+                        PulseMessageSchema.UpdatedPassword({
+                          value: Redacted.make(value),
+                        })
                       )
                   ),
                   model.authError === ""

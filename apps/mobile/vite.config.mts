@@ -47,6 +47,9 @@ export default defineConfig(({ mode }): UserConfig => {
       },
     },
     define: {
+      __API_BASE_URL__: JSON.stringify(
+        process.env.API_BASE_URL ?? "http://10.0.2.2:3000"
+      ),
       __LINUX__: false,
       __WINDOWS__: false,
     },

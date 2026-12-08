@@ -13,6 +13,8 @@ export { FetchPulseSnapshot } from "./domain/snapshot.ts";
 
 export { TriggerHaptic } from "./domain/haptic.ts";
 
+export { ApiBaseUrl, normalizeApiBaseUrl } from "./api/api-base-url.ts";
+
 export { ApiClient } from "./api/api-client.ts";
 
 export type { TasksRpcClient } from "./api/api-client.ts";
@@ -21,9 +23,15 @@ export { AuthClient } from "./api/auth-client.ts";
 
 export type { AuthClientService, AuthCredentials } from "./api/auth-client.ts";
 
-export { AuthFailure } from "./api/auth-failure.ts";
+export { AuthFailure, AuthFailureReasonSchema } from "./api/auth-failure.ts";
 
-export { TokenStore } from "./api/token-store.ts";
+export type { AuthFailureReason } from "./api/auth-failure.ts";
+
+export {
+  decodeStoredToken,
+  TokenStore,
+  tokenValueSchema,
+} from "./api/token-store.ts";
 
 export type { TokenStoreService } from "./api/token-store.ts";
 

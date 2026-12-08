@@ -1,29 +1,34 @@
 import "./main.css";
 import { layerWeb } from "@effect/ui-nativescript/Platform";
 import {
+  ApiBaseUrl,
   ApiClient,
   AuthClient,
+  decodeStoredToken,
   PulseApp,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
 import * as Effect from "effect/Effect";
+import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import { BrowserHost } from "effect/ui/html";
 
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
   TokenStore.of({
-    get: Effect.sync(() => {
-      const value = globalThis.localStorage.getItem("effect-pulse-token");
-
-      return value === null ? Option.none() : Option.some(value);
-    }),
+    get: Effect.sync(() =>
+      decodeStoredToken(globalThis.localStorage.getItem("effect-pulse-token"))
+    ),
     set: (token) =>
       Effect.sync(() => {
         if (Option.isSome(token)) {
-          globalThis.localStorage.setItem("effect-pulse-token", token.value);
+          globalThis.localStorage.setItem(
+            "effect-pulse-token",
+            Redacted.value(token.value)
+          );
         } else {
           globalThis.localStorage.removeItem("effect-pulse-token");
         }
@@ -36,12 +41,16 @@ const apiBaseUrl =
     import.meta.env.VITE_API_BASE_URL
   ) ?? "";
 
-const apiClientLayer = ApiClient.layer({ baseUrl: apiBaseUrl }).pipe(
-  Layer.provideMerge(tokenStoreLayer)
+const clientSupport = Layer.mergeAll(
+  tokenStoreLayer,
+  FetchHttpClient.layer,
+  Layer.succeed(ApiBaseUrl, apiBaseUrl)
 );
 
-const authClientLayer = AuthClient.layer({ baseUrl: apiBaseUrl }).pipe(
-  Layer.provideMerge(tokenStoreLayer)
+const apiClientLayer = ApiClient.layer.pipe(Layer.provideMerge(clientSupport));
+
+const authClientLayer = AuthClient.layer.pipe(
+  Layer.provideMerge(clientSupport)
 );
 
 const AppLayer = SharedDomainLayer.pipe(
@@ -52,12 +61,12 @@ const AppLayer = SharedDomainLayer.pipe(
 
 const appElement = document.querySelector("#app");
 
-if (appElement === null) {
-  throw new Error("Missing #app element");
-}
+const Main =
+  appElement === null
+    ? Effect.die(new Error("Missing #app element"))
+    : BrowserHost.mount(PulseApp, {}, appElement).pipe(
+        Layer.provide(AppLayer),
+        Layer.launch
+      );
 
-const Main = BrowserHost.mount(PulseApp, {}, appElement).pipe(
-  Layer.provide(AppLayer)
-);
-
-Effect.runFork(Layer.launch(Main));
+Effect.runFork(Main);

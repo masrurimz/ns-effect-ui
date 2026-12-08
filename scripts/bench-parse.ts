@@ -45,15 +45,9 @@ const decodeBenchResult = (line: string): Option.Option<BenchResult> => {
     return Option.none();
   }
 
-  let raw: unknown;
-
-  try {
-    raw = JSON.parse(line.slice(jsonStart, jsonEnd + 1));
-  } catch {
-    return Option.none();
-  }
-
-  const decoded = Schema.decodeUnknownOption(BenchResultSchema)(raw);
+  const decoded = Schema.decodeUnknownOption(
+    Schema.fromJsonString(BenchResultSchema)
+  )(line.slice(jsonStart, jsonEnd + 1));
 
   if (Option.isSome(decoded) && isValidBenchResult(decoded.value)) {
     return decoded;

@@ -12,12 +12,15 @@ import {
 import type { Action, Task } from "@ns-effect-ui/domain";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClient, HttpClientRequest } from "effect/http";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Ref from "effect/Ref";
 import { RpcClient, RpcSerialization, RpcTest } from "effect/rpc";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
+import { ApiBaseUrl, normalizeApiBaseUrl } from "./api-base-url.ts";
 import { TokenStore } from "./token-store.ts";
 
 export type TasksRpcClient = RpcClient.FromGroup<
@@ -40,50 +43,46 @@ const authorize = (action: Action) =>
     return user.id;
   });
 
-const normalizeBaseUrl = (baseUrl: string) => baseUrl.replace(/\/+$/u, "");
-
 export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
   "shared/ApiClient"
 ) {
-  static layer(options: {
-    readonly baseUrl: string;
-  }): Layer.Layer<ApiClient, never, TokenStore> {
-    return Layer.effect(
-      ApiClient,
-      Effect.gen(function* build() {
-        const tokenStore = yield* TokenStore;
+  static readonly layer = Layer.effect(
+    ApiClient,
+    Effect.gen(function* build() {
+      const tokenStore = yield* TokenStore;
 
-        const baseUrl = normalizeBaseUrl(options.baseUrl);
+      const baseUrl = normalizeApiBaseUrl(yield* ApiBaseUrl);
 
-        const protocolLayer = RpcClient.layerProtocolHttp({
-          transformClient: (client) =>
-            client.pipe(
-              HttpClient.mapRequestEffect((request) =>
-                tokenStore.get.pipe(
-                  Effect.map((token) =>
-                    Option.isSome(token)
-                      ? HttpClientRequest.bearerToken(token.value)(request)
-                      : request
-                  )
+      const protocolLayer = RpcClient.layerProtocolHttp({
+        transformClient: (client) =>
+          client.pipe(
+            HttpClient.mapRequestEffect((request) =>
+              tokenStore.get.pipe(
+                Effect.map((token) =>
+                  Option.isSome(token)
+                    ? HttpClientRequest.bearerToken(
+                        Redacted.value(token.value)
+                      )(request)
+                    : request
                 )
               )
-            ),
-          url: `${baseUrl}/rpc`,
-        }).pipe(
-          Layer.provide(
-            Layer.succeed(
-              RpcSerialization.RpcSerialization,
-              RpcSerialization.json
             )
+          ),
+        url: `${baseUrl}/rpc`,
+      }).pipe(
+        Layer.provide(
+          Layer.succeed(
+            RpcSerialization.RpcSerialization,
+            RpcSerialization.json
           )
-        );
+        )
+      );
 
-        return yield* RpcClient.make(TasksRpc).pipe(
-          Effect.provide(protocolLayer)
-        );
-      })
-    ).pipe(Layer.provide(FetchHttpClient.layer));
-  }
+      return yield* RpcClient.make(TasksRpc).pipe(
+        Effect.provide(protocolLayer)
+      );
+    })
+  );
 
   static layerTest(
     seed: readonly Task[] = []
@@ -91,25 +90,33 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
     return Layer.effect(
       ApiClient,
       Effect.gen(function* build() {
-        const tasks: Task[] = seed.map((task) => ({ ...task }));
-        let nextId = tasks.length + 1;
+        const state = yield* Ref.make({
+          nextId: seed.length + 1,
+          tasks: seed.map((task) => ({ ...task })),
+        });
 
         const handlers = TasksRpc.toLayer({
           "tasks.create": (payload) =>
             Effect.gen(function* create() {
               yield* authorize("task.create");
-              const id = `test-task-${nextId}`;
-              nextId += 1;
 
-              const task: Task = {
-                done: false,
-                id,
-                priority: payload.priority,
-                tag: payload.tag,
-                title: payload.title,
-              };
+              const task = yield* Ref.modify(state, (current) => {
+                const created: Task = {
+                  done: false,
+                  id: `test-task-${current.nextId}`,
+                  priority: payload.priority,
+                  tag: payload.tag,
+                  title: payload.title,
+                };
 
-              tasks.unshift(task);
+                return [
+                  created,
+                  {
+                    nextId: current.nextId + 1,
+                    tasks: [created, ...current.tasks],
+                  },
+                ];
+              });
 
               return { ...task };
             }),
@@ -117,13 +124,20 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
             Effect.gen(function* remove() {
               yield* authorize("task.delete");
 
-              const index = tasks.findIndex((task) => task.id === payload.id);
+              const current = yield* Ref.get(state);
+
+              const index = current.tasks.findIndex(
+                (task) => task.id === payload.id
+              );
 
               if (index === -1) {
                 return yield* new TaskNotFound({ id: payload.id });
               }
 
-              tasks.splice(index, 1);
+              yield* Ref.set(state, {
+                ...current,
+                tasks: current.tasks.filter((_, i) => i !== index),
+              });
 
               return yield* Effect.void;
             }),
@@ -131,12 +145,19 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
             Effect.gen(function* list() {
               yield* authorize("task.read");
 
-              return tasks.map((task) => ({ ...task }));
+              const current = yield* Ref.get(state);
+
+              return current.tasks.map((task) => ({ ...task }));
             }),
           "tasks.toggle": (payload) =>
             Effect.gen(function* toggle() {
               yield* authorize("task.toggle");
-              const target = tasks.find((task) => task.id === payload.id);
+
+              const current = yield* Ref.get(state);
+
+              const target = current.tasks.find(
+                (task) => task.id === payload.id
+              );
 
               if (target === undefined) {
                 return yield* new TaskNotFound({ id: payload.id });
@@ -144,7 +165,12 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
 
               const updated = { ...target, done: !target.done };
 
-              tasks.splice(tasks.indexOf(target), 1, updated);
+              yield* Ref.set(state, {
+                ...current,
+                tasks: current.tasks.map((task) =>
+                  task.id === payload.id ? updated : task
+                ),
+              });
 
               return { ...updated };
             }),

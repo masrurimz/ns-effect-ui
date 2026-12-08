@@ -17,7 +17,7 @@ export class Authenticate extends Command.Service<Authenticate>()(
     args: {
       email: Schema.String,
       mode: AuthModeSchema,
-      password: Schema.String,
+      password: Schema.Redacted(Schema.String),
     },
     error: AuthFailure,
     invalidates: () => [SessionQuery, TasksTag, TasksQuery],

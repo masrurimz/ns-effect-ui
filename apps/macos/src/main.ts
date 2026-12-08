@@ -1,5 +1,6 @@
 import { MacosHost, MacosPlatform } from "@effect/ui-nativescript-desktop";
 import {
+  ApiBaseUrl,
   ApiClient,
   AuthClient,
   PulseApp,
@@ -7,17 +8,20 @@ import {
   TokenStore,
 } from "@ns-effect-ui/shared";
 import * as Effect from "effect/Effect";
+import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
 
-const tokenStoreLayer = TokenStore.layerMemory;
+const clientSupport = Layer.mergeAll(
+  TokenStore.layerMemory,
+  FetchHttpClient.layer,
+  Layer.succeed(ApiBaseUrl, process.env.API_BASE_URL ?? "http://127.0.0.1:3000")
+);
 
-const apiClientLayer = ApiClient.layer({
-  baseUrl: process.env.API_BASE_URL ?? "http://127.0.0.1:3000",
-}).pipe(Layer.provideMerge(tokenStoreLayer));
+const apiClientLayer = ApiClient.layer.pipe(Layer.provideMerge(clientSupport));
 
-const authClientLayer = AuthClient.layer({
-  baseUrl: process.env.API_BASE_URL ?? "http://127.0.0.1:3000",
-}).pipe(Layer.provideMerge(tokenStoreLayer));
+const authClientLayer = AuthClient.layer.pipe(
+  Layer.provideMerge(clientSupport)
+);
 
 const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(apiClientLayer),

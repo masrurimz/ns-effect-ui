@@ -33,6 +33,7 @@
     "bench:android": "bun scripts/bench-android.ts"
   },
   "dependencies": {
+    "@effect/platform-bun": "^4.2.1",
     "effect": "^4.2.1"
   },
   "devDependencies": {

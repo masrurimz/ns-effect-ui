@@ -9,31 +9,34 @@ import {
 } from "@effect/ui-nativescript";
 import {
   Application,
+  ApplicationSettings,
+  ContentView,
   Frame,
   Page,
   TouchManager,
   Utils,
 } from "@nativescript/core";
-import type { View as NSView } from "@nativescript/core";
 import {
+  ApiBaseUrl,
   ApiClient,
   AuthClient,
+  decodeStoredToken,
   PulseApp,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
-import { Scroll, View as MasonView } from "@triniwiz/nativescript-masonkit";
+import { View as MasonView } from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
+import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
 
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
 
-interface MasonStyle {
-  height: string;
-  paddingBottom: number;
-  width: string;
-}
+declare const __API_BASE_URL__: string;
 
 MasonView.preflight = true;
 
@@ -44,15 +47,6 @@ const devTools = NativeScriptDevTools.layer({
   size: 500,
 });
 
-const copyToNativeClipboard = (text: string) => {
-  Effect.runFork(
-    Effect.gen(function* copyText() {
-      const cb = yield* Platform.Clipboard;
-      yield* cb.copy(text);
-    }).pipe(Effect.provide(NativeScriptPlatform.layerClipboard))
-  );
-};
-
 const KeyboardLayer = Layer.mergeAll(
   NativeScriptKeyboard.layer,
   NativeScriptKeyboard.DismissKeyboard.layer.pipe(
@@ -60,15 +54,40 @@ const KeyboardLayer = Layer.mergeAll(
   )
 );
 
-const tokenStoreLayer = TokenStore.layerMemory;
+const tokenStoreLayer = Layer.sync(TokenStore, () =>
+  TokenStore.of({
+    get: Effect.sync(() =>
+      decodeStoredToken(
+        ApplicationSettings.hasKey("effect-pulse-token")
+          ? ApplicationSettings.getString("effect-pulse-token")
+          : null
+      )
+    ),
+    set: (token) =>
+      Effect.sync(() => {
+        if (Option.isSome(token)) {
+          ApplicationSettings.setString(
+            "effect-pulse-token",
+            Redacted.value(token.value)
+          );
+        } else {
+          ApplicationSettings.remove("effect-pulse-token");
+        }
+      }),
+  })
+);
 
-const apiClientLayer = ApiClient.layer({
-  baseUrl: "http://10.0.2.2:3000",
-}).pipe(Layer.provideMerge(tokenStoreLayer));
+const clientSupport = Layer.mergeAll(
+  tokenStoreLayer,
+  FetchHttpClient.layer,
+  Layer.succeed(ApiBaseUrl, __API_BASE_URL__)
+);
 
-const authClientLayer = AuthClient.layer({
-  baseUrl: "http://10.0.2.2:3000",
-}).pipe(Layer.provideMerge(tokenStoreLayer));
+const apiClientLayer = ApiClient.layer.pipe(Layer.provideMerge(clientSupport));
+
+const authClientLayer = AuthClient.layer.pipe(
+  Layer.provideMerge(clientSupport)
+);
 
 const AppLayer = Layer.mergeAll(
   SharedDomainLayer.pipe(
@@ -81,106 +100,62 @@ const AppLayer = Layer.mergeAll(
   devTools
 );
 
-Application.run({
-  create: () => {
-    const frame = new Frame();
-    frame.navigate({
-      animated: false,
-      create: () => {
-        const page = new Page();
-        page.actionBarHidden = false;
+const runtime = ManagedRuntime.make(AppLayer);
 
-        if (page.actionBar !== null) {
-          page.actionBar.title = "Effect Pulse";
-          page.actionBar.flat = true;
-        }
+const copyToNativeClipboard = (text: string) => {
+  runtime.runFork(
+    Effect.gen(function* copyText() {
+      const cb = yield* Platform.Clipboard;
+      yield* cb.copy(text);
+    })
+  );
+};
 
-        let androidBottomInsetDip = 0;
+const readBenchMode = (): BenchMode | null => {
+  try {
+    return parseBenchMode(
+      Utils.android
+        .getCurrentActivity()
+        ?.getIntent()
+        ?.getStringExtra("benchMode")
+    );
+  } catch {
+    return null;
+  }
+};
 
-        if (__ANDROID__) {
-          page.androidOverflowEdge = "bottom";
+const benchMode = readBenchMode();
 
-          try {
-            const activity = Utils.android.getCurrentActivity();
+if (benchMode === null) {
+  MasonHost.run(
+    PulseApp,
+    {},
+    {
+      fallback: NativeScriptCrash.makeHtmlCrashFallback({
+        componentName: "Effect Pulse",
+        onCopy: copyToNativeClipboard,
+      }),
+      layer: AppLayer,
+      title: "Effect Pulse",
+    }
+  );
+} else {
+  Application.run({
+    create: () => {
+      const frame = new Frame();
+      frame.navigate({
+        animated: false,
+        create: () => {
+          const page = new Page();
+          const container = new ContentView();
+          page.content = container;
+          runBenchMount(benchMode, container);
 
-            if (activity !== null && android.os.Build.VERSION.SDK_INT >= 30) {
-              const navPx = activity
-                .getWindowManager()
-                .getCurrentWindowMetrics()
-                .getWindowInsets()
-                .getInsets(
-                  android.view.WindowInsets.Type.navigationBars()
-                ).bottom;
+          return page;
+        },
+      });
 
-              androidBottomInsetDip = Math.round(
-                Utils.layout.toDeviceIndependentPixels(navPx)
-              );
-            }
-          } catch {
-            androidBottomInsetDip = 0;
-          }
-        }
-
-        // SAFETY: Mason Scroll is a NativeScript View at runtime; the pinned mason types split style from View.
-        // oxlint-disable-next-line anti-slop/no-chained-type-assertions, typescript/no-unsafe-type-assertion -- pinned mason types split style from View, so the cast must pass through unknown
-        const masonRoot = new Scroll() as unknown as NSView;
-
-        // SAFETY: Mason supplies the style surface the host writes sizing onto; the pinned types leave it open.
-        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- mason style has no declared contract in the pinned types
-        const masonStyle = masonRoot.style as MasonStyle;
-        masonStyle.width = "100%";
-        masonStyle.height = "100%";
-
-        if (androidBottomInsetDip > 0) {
-          masonStyle.paddingBottom = androidBottomInsetDip;
-        }
-
-        page.content = masonRoot;
-
-        const mountShared = () => {
-          const sharedMount = MasonHost.mount(PulseApp, {}, masonRoot, {
-            fallback: NativeScriptCrash.makeHtmlCrashFallback({
-              componentName: "Effect Pulse",
-              onCopy: copyToNativeClipboard,
-              onRestart: () => {
-                mountShared();
-              },
-            }),
-            host: {
-              onTitle: (title) => {
-                if (page.actionBar !== null) {
-                  page.actionBar.title = title;
-                }
-              },
-            },
-          }).pipe(Layer.provide(AppLayer));
-
-          Effect.runFork(Layer.launch(sharedMount));
-        };
-
-        let benchMode: BenchMode | null = null;
-
-        try {
-          benchMode = parseBenchMode(
-            Utils.android
-              .getCurrentActivity()
-              ?.getIntent()
-              ?.getStringExtra("benchMode")
-          );
-        } catch {
-          benchMode = null;
-        }
-
-        if (benchMode === null) {
-          mountShared();
-        } else {
-          runBenchMount(benchMode, masonRoot);
-        }
-
-        return page;
-      },
-    });
-
-    return frame;
-  },
-});
+      return frame;
+    },
+  });
+}
