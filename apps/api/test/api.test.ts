@@ -1,7 +1,9 @@
 import { expect, layer } from "@effect/vitest";
 import { TasksRpc } from "@ns-effect-ui/contracts";
+import { Database, accessDecisions, seats, tasks } from "@ns-effect-ui/db";
 import { Unauthorized } from "@ns-effect-ui/domain";
-import { Effect, Layer } from "effect";
+import { eq } from "drizzle-orm";
+import { ConfigProvider, Effect, Layer } from "effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
 import { RpcClient, RpcSerialization } from "effect/rpc";
 
@@ -37,6 +39,18 @@ const rpcClient = Effect.fn("rpcClient")(function* rpcClient(token?: string) {
     )
   );
 });
+
+const inDatabase = <A, E>(
+  databaseUrl: string,
+  self: Effect.Effect<A, E, Database>
+) =>
+  self.pipe(
+    Effect.provide(Database.layer),
+    Effect.provideService(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromUnknown({ DATABASE_URL: databaseUrl })
+    )
+  );
 
 layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
   "api over http",
@@ -110,6 +124,96 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
         expect(yield* Effect.flip(anonymous["tasks.list"]())).toBeInstanceOf(
           Unauthorized
         );
+      })
+    );
+
+    it.effect("persists a denied write after its transaction rolls back", () =>
+      Effect.gen(function* deniedWriteAudit() {
+        const { databaseUrl } = yield* TestApi;
+        const { token, userId } = yield* signUp("denial-audit@example.com");
+
+        const [member] = yield* membersForUser(databaseUrl, userId);
+
+        const tenantId = yield* Effect.fromNullishOr(member?.tenantId).pipe(
+          Effect.orDie
+        );
+
+        const client = yield* rpcClient(token);
+
+        const created = yield* client["tasks.create"]({
+          priority: "high",
+          tag: "Core",
+          title: "Denied task",
+        });
+
+        yield* inDatabase(
+          databaseUrl,
+          Effect.gen(function* demoteAndReassign() {
+            const db = yield* Database;
+
+            yield* db.withTenant(
+              tenantId,
+              Effect.gen(function* updateFacts() {
+                yield* db
+                  .update(seats)
+                  .set({ roleKey: "member" })
+                  .where(eq(seats.userId, userId));
+
+                yield* db
+                  .update(tasks)
+                  .set({ ownerId: "another-user" })
+                  .where(eq(tasks.id, created.id));
+              })
+            );
+          })
+        );
+
+        const response = yield* HttpClient.execute(
+          HttpClientRequest.post(
+            `${baseUrl}/api/tasks/${created.id}/toggle`
+          ).pipe(HttpClientRequest.bearerToken(token))
+        );
+
+        expect(response.status).toBe(403);
+
+        const stored = yield* inDatabase(
+          databaseUrl,
+          Effect.gen(function* readStored() {
+            const db = yield* Database;
+
+            return yield* db.withTenant(
+              tenantId,
+              Effect.gen(function* readRows() {
+                const [task] = yield* db
+                  .select({ done: tasks.done })
+                  .from(tasks)
+                  .where(eq(tasks.id, created.id));
+
+                const audit = yield* db
+                  .select({
+                    action: accessDecisions.action,
+                    decision: accessDecisions.decision,
+                    subjectId: accessDecisions.subjectId,
+                    tenantId: accessDecisions.tenantId,
+                  })
+                  .from(accessDecisions)
+                  .where(eq(accessDecisions.action, "task.toggle"));
+
+                return { audit, task };
+              })
+            );
+          })
+        );
+
+        expect(stored.task?.done).toBe(false);
+        expect(stored.audit).toEqual([
+          {
+            action: "task.toggle",
+            decision: "deny",
+            subjectId: userId,
+            tenantId,
+          },
+        ]);
       })
     );
 
