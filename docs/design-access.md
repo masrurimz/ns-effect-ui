@@ -202,10 +202,10 @@ model.can(grants, "task.delete", task) ? deleteButton(task) : null;
 
 The compiler enforces eight rules:
 
-- Action names, role names, scopes, and fixed hierarchies must exist in the model. `org.*` actions declare `hierarchy: "ref"` and require an Org reference with a product-declared hierarchy.
+- Action names, role names, scopes, and fixed hierarchies must exist in the model. `org.*` and `delegation.create` declare `hierarchy: "ref"` and require an Org reference with a product-declared hierarchy.
 - A role that omits an action gets `none` for it.
 - `self` is allowed only for an action on a resource type that has an owner. `self` on an `Org` action does not compile.
-- An action that declares `context` must receive that context in `write` and in `can`. `filter` and `writeMany` accept only actions that declare no action context. `writeMany` still accepts transport context for an agent's approval id. If an action other than `org.*` receives an Org reference with a hierarchy, that hierarchy must equal the action's fixed hierarchy.
+- An action that declares `context` must receive that context in `write` and in `can`. `filter` and `writeMany` accept only actions that declare no action context. `writeMany` still accepts transport context for an agent's approval id. If an action with a fixed hierarchy receives an Org reference with a hierarchy, that hierarchy must equal the action's fixed hierarchy.
 - `require` accepts only `read` actions. `write` accepts `write` and `create` actions. `writeMany` accepts `write` actions.
 - A `read` action cannot declare context.
 - A forbid condition on a resource column that the model does not list under `facts` does not compile.
@@ -238,8 +238,8 @@ Points about this table:
 - Each role has its own assign action. The table then states who may hand out which role, and no role can hand out a role above the ones its row allows. No extra rank rule is needed.
 - `chair` is the ceiling role. Its scope in every row is at least as wide as every other role's scope. A test checks this.
 - A chair of org A can make a second chair of A, and either chair can remove the other. Say so if AKH's rule that the chair is fixed should apply here too.
-- `org.move` checks the source and target parent in the edge's hierarchy, which is the Org reference's hierarchy. `delegation.create` can delegate only actions the user holds, intersected with the requested anchors as described below.
-- An invite names one role. The inviter must pass `org.invite` and the assign action for that role on the target org. An invite cannot grant a role the inviter cannot assign.
+- `org.move` checks the source and target parent in the edge's hierarchy, which is the Org reference's hierarchy. `delegation.create` checks each anchor in that anchor's hierarchy. It can delegate only actions the user holds, intersected with the requested anchors as described below.
+- An invite names one role. The inviter must pass `org.invite` and the assign action for that role on the target org in every hierarchy where the org has a current placement. The same all-hierarchy requirement applies to direct seat assignment. An invite cannot grant a role the inviter cannot assign.
 - Granting an approval requires a fresh snapshot and a successful `decide` for the approved action and resource. The approver must be a human other than the delegating user.
 
 Locks:
@@ -248,7 +248,7 @@ Locks:
 - No override applies to `org.create`, `org.move`, `org.kind.create`, `org.invite`, `org.role.edit`, any `org.seat.*` action, or `delegation.create`.
 - No override has the scope `tree`.
 - An override cannot give a role a wider scope than the `chair` row gives for the same action. The chair of an org therefore cannot hand out more than the chair holds.
-- Nobody can assign or remove their own seat. The `no-self-seat` forbid enforces this rule.
+- Nobody can assign or remove their own seat. The `no-self-seat` forbid enforces this rule for direct seat changes. Invite acceptance rejects the inviter as the accepting user.
 
 ## Structure
 
@@ -302,14 +302,14 @@ The model, the role table, and the forbids are code in `packages/domain`, and th
 | --- | --- | --- |
 | `require(action, ref)` | `Effect<Authorized<Action, Resource>, Forbidden \| NotFound>` | Check one resource before a read |
 | `write(action, ref, context, payload, body)` | `Effect<A, Forbidden \| NotFound \| E>` | Check and change one resource in one transaction. `context` carries action context and, for an agent, its approval id. `payload` is the decoded request payload passed to the body. |
-| `writeMany(action, refs, payload, context, body)` | `Effect<ReadonlyArray<Id>, Forbidden \| E>` | Change many rows of one type with one guarded statement. `payload` is the decoded request payload. `context` carries an agent's approval id. |
+| `writeMany(action, refs, context, payload, body)` | `Effect<ReadonlyArray<Id>, Forbidden \| E>` | Change many rows of one type with one guarded statement. `context` carries an agent's approval id. `payload` is the decoded request payload. |
 | `filter(action)` | `Effect<ScopeFilter>` | Limit a list query to the rows the subject may read |
 | `check(items)` | `Effect<ReadonlyArray<Decision>>` | Answer questions and grant nothing. Each item has its own action, ref, and context. The AuthZEN endpoints use it. |
 | `grants` | `Effect<Grants>` | Send the subject's own grants to the client |
 
 - `Access.layerTest` takes fixed grants and fixed resource facts. It runs `decide` on them, and it runs each body without a transaction and without an audit row. Tests of the domain logic then need no database.
 - `Forbidden` carries a decision id and the names of the rules that decided, such as `no_grant` or `forbid:no-self-seat`. A reason never holds data about another user.
-- `require` and `write` hide resources the subject cannot see. When the decision is deny, they run `decide` a second time with the resource type's `read` action and the same facts. If that answer is also deny, the error is `NotFound`. Otherwise the error is `Forbidden`. The second call does no IO. For `task.create` and `org.create` the resource is an Org, so the `read` action is `org.read`.
+- `require` and `write` hide resources the subject cannot see. When the decision is deny, they run `decide` a second time with the resource type's `read` action and the same facts. If that answer is also deny, the error is `NotFound`. Otherwise the error is `Forbidden`. The second call does no IO. For `task.create` and `org.create` the resource is an Org, so the `read` action is `org.read` and uses the original action's hierarchy.
 - Read grants are a request snapshot. Every write reloads and locks seats and other mutable authorization inputs inside its transaction. D10 is amended for writes.
 - The service accumulates denials outside handler transactions. Middleware records them after the handler, even when it catches the error. Allowed writes are audited in their transaction. Agent reads, including list and `check` calls, are also recorded. A failed required audit fails the operation closed.
 
@@ -382,7 +382,9 @@ A seat is valid in its half-open date interval while its org has not ended. Ende
 
 ### Decision rules
 
-A grant is `{ action, scope, anchor, seatId, source }`. An org anchor is `{ kind: "org", hierarchy, path }`. `Grants` includes the tagged subject, version, and grants. Each action other than an `org.*` action declares one fixed hierarchy in `Access.model`. Each `org.*` action takes its hierarchy from its Org reference `{ type: "Org", id, hierarchy }`. For an `org.*` action, each valid seat grants in each hierarchy where its org has a current placement. For any other action, a seat grants only in the action's fixed hierarchy when its org has a current placement.
+A grant is `{ action, scope, anchor, seatId, source }`. An org anchor is `{ kind: "org", hierarchy, path }`. `Grants` includes the tagged subject, version, and grants. Each `org.*` action and `delegation.create` takes its hierarchy from its Org reference `{ type: "Org", id, hierarchy }`. Every other action declares one fixed hierarchy in `Access.model`. For an action that takes its hierarchy from the reference, each valid seat grants in each hierarchy where its org has a current placement. For any other action, a seat grants only in the action's fixed hierarchy when its org has a current placement.
+
+`org.invite` and the three `org.seat.assign_*` actions must pass in every hierarchy where the target org has a current placement, not only the hierarchy in the supplied reference. `delegation.create` runs one check per anchor, using that anchor's hierarchy. Every anchor check must pass.
 
 `compileGrants` builds the grants in three steps:
 
@@ -412,7 +414,7 @@ For an agent, intersect each user grant `G` with each delegation anchor `D` in t
 3. Otherwise, if a grant for the action covers the resource, the answer is allow.
 4. Otherwise the answer is deny.
 
-A resource carries placements `{ hierarchy, path }`. The action selects its hierarchy from its Org reference for `org.*` actions, or from its fixed declaration for all other actions. A grant can cover only the placement in that hierarchy. Missing placements deny. `P` is that placement's path and `A` is the anchor path. The table descriptor maps the hierarchy to its typed path column.
+A resource carries placements `{ hierarchy, path }`. Each decision selects its hierarchy from its Org reference for `org.*` actions and `delegation.create`, or from its fixed declaration for all other actions. A grant can cover only the placement in that hierarchy. Missing placements deny. `P` is that placement's path and `A` is the anchor path. The table descriptor maps the hierarchy to its typed path column.
 
 | Scope | Covers the resource when | SQL form in `scopeWhere` |
 | --- | --- | --- |
@@ -465,7 +467,7 @@ The locks prevent a concurrent revocation or reorg from passing the check and co
 
 A `write` inside another transaction becomes a savepoint. The denial is still recorded, because the list lives outside every transaction.
 
-**Many rows, one action, no action context.** `access.writeMany(action, { type, ids }, payload, context, body)` runs four steps in one transaction. The transport context carries an agent's approval id.
+**Many rows, one action, no action context.** `access.writeMany(action, { type, ids }, context, payload, body)` runs four steps in one transaction. The transport context carries an agent's approval id.
 
 1. `writeMany` reloads and locks authorization inputs as for one row, removes duplicate ids, and builds a `ScopeFilter` limited to those ids. An agent needs an approval bound to the exact deduplicated set and decoded payload.
 2. `body` runs one guarded update. A locked CTE selects old rows `FOR UPDATE`; `UPDATE ... RETURNING` joins those old rows to return each id and its before and after values.
@@ -548,7 +550,7 @@ The server checks every request again. The client's answer only shows or hides c
 - Access owns role grants and the decision. Identity proves who is calling and passes an authenticated subject to it.
 - Org structure is not an identity concern. It stays in the `orgs` feature folder in each of domain, contracts, db, and api.
 - Sign-up is product configuration. A self-serve product creates a personal tenant root and a `chair` seat in one transaction. An invite-only product such as AKH adds the user to the inviting tenant through an invite. The tenant root is the root of every hierarchy in that tenant.
-- Invite creation checks `org.invite` and the role's assign action on the target org. Acceptance uses the bootstrap path because the invitee has no seat yet. The `SECURITY DEFINER` function `accept_invite(token)` checks expiry, single use, and the authenticated user's email against the invite. It then creates the seat for the named role atomically.
+- Invite creation checks `org.invite` and the role's assign action on the target org in every hierarchy where the org has a current placement. Acceptance uses the bootstrap path because the invitee has no seat yet. The `SECURITY DEFINER` function `accept_invite(token)` checks expiry, single use, and the authenticated user's email against the invite. It rejects the accepting user if that user is the inviter. In the same transaction, it locks and reloads the inviter's seats and overrides, then locks the invite, target org, and current path rows in the order in Writes and bulk operations. It runs `decide` again for `org.invite` and the role's assign action in every hierarchy where the target org has a current placement. If any decision denies, acceptance fails and the invite remains unused. Otherwise it creates the seat for the named role and consumes the invite atomically.
 - Seed data creates one example tree with a board, a committee, and a team. The tests and the demo use it. No environment variable creates a privileged user.
 
 ### Migration of existing data
@@ -583,6 +585,9 @@ Example tests:
 - A bulk write with a duplicate id is not refused for the duplicate.
 - RLS denies a missing or mismatched tenant setting, even when a query omits `scopeWhere`.
 - A revoked seat, override, or delegation cannot race a write past its transaction lock.
+- An inviter cannot accept their own invite.
+- A removed inviter's pending invite creates no seat and remains unused.
+- An invite or direct seat assignment is denied if the inviter or assigner lacks the required action in any hierarchy where the target org has a current placement.
 - Agent writes reject missing, expired, mismatched, reused, or unauthorized approvals. Agent reads produce audit rows.
 - A reorg updates current paths without changing a record's materialized capability owner. Historical edges do not affect current decisions.
 
