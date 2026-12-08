@@ -1,5 +1,12 @@
 import { CurrentUserProvider } from "@ns-effect-ui/contracts";
-import { account, session, user, verification } from "@ns-effect-ui/db";
+import {
+  account,
+  orgs,
+  seats,
+  session,
+  user,
+  verification,
+} from "@ns-effect-ui/db";
 import {
   AuthBackendError,
   RoleSchema,
@@ -8,10 +15,47 @@ import {
 import type { Subject } from "@ns-effect-ui/domain";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { admin } from "better-auth/plugins/admin";
 import { bearer } from "better-auth/plugins/bearer";
 import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
 import { Config, Context, Effect, Layer, Redacted, Schema } from "effect";
+
+const personalOrgOf = (userId: string) =>
+  `p${userId.toLowerCase().replaceAll(/[^a-z0-9]/gu, "")}`;
+
+export const seedPersonalOrg = (
+  db: PgRemoteDatabase,
+  userId: string,
+  name: string
+) =>
+  Effect.gen(function* seedPersonalOrgEffect() {
+    const orgId = personalOrgOf(userId);
+    yield* Effect.tryPromise({
+      catch: (cause) => new AuthBackendError({ cause }),
+      try: () =>
+        db
+          .insert(orgs)
+          .values({
+            id: orgId,
+            kind: "personal",
+            name: name === "" ? "Personal" : name,
+            path: orgId,
+          })
+          .onConflictDoNothing(),
+    });
+    yield* Effect.tryPromise({
+      catch: (cause) => new AuthBackendError({ cause }),
+      try: () =>
+        db
+          .insert(seats)
+          .values({
+            id: `seat-${orgId}`,
+            orgId,
+            roleKey: "chair",
+            userId,
+          })
+          .onConflictDoNothing(),
+    });
+  });
 
 export const makeAuth = (config: {
   readonly db: PgRemoteDatabase;
@@ -28,13 +72,30 @@ export const makeAuth = (config: {
       schema,
       transaction: true,
     }),
+    databaseHooks: {
+      user: {
+        create: {
+          after: (createdUser) =>
+            Effect.runPromise(
+              seedPersonalOrg(config.db, createdUser.id, createdUser.name)
+            ),
+        },
+      },
+    },
     emailAndPassword: { enabled: true },
-    plugins: [
-      admin({ adminRoles: ["admin"], defaultRole: "viewer" }),
-      bearer(),
-    ],
+    plugins: [bearer()],
     secret: config.secret,
     trustedOrigins: [...config.trustedOrigins],
+    user: {
+      additionalFields: {
+        role: {
+          defaultValue: "viewer",
+          input: false,
+          required: false,
+          type: "string",
+        },
+      },
+    },
   });
 };
 
