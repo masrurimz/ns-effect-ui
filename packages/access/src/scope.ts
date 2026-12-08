@@ -41,6 +41,37 @@ export const SubjectIdSchema = Schema.String.check(
 
 export type SubjectId = typeof SubjectIdSchema.Type;
 
+export const HierarchyNameSchema = Schema.String.check(
+  Schema.isPattern(/^[a-z][a-z0-9_]*$/u)
+).pipe(Schema.brand("HierarchyName"));
+
+export type HierarchyName = typeof HierarchyNameSchema.Type;
+
+export const PlacementSchema = Schema.Struct({
+  hierarchy: HierarchyNameSchema,
+  path: OrgPathSchema,
+});
+
+export type Placement = typeof PlacementSchema.Type;
+
+export const UserSubjectSchema = Schema.Struct({
+  id: SubjectIdSchema,
+  type: Schema.Literal("User"),
+});
+
+export const AgentSubjectSchema = Schema.Struct({
+  delegatingUserId: SubjectIdSchema,
+  id: SubjectIdSchema,
+  type: Schema.Literal("Agent"),
+});
+
+export const SubjectSchema = Schema.Union([
+  UserSubjectSchema,
+  AgentSubjectSchema,
+]);
+
+export type Subject = typeof SubjectSchema.Type;
+
 export const SeatIdSchema = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u)
 ).pipe(Schema.brand("SeatId"));
@@ -62,11 +93,35 @@ export const orgId = (value: string): OrgId =>
 export const subjectId = (value: string): SubjectId =>
   Schema.decodeUnknownSync(SubjectIdSchema)(value);
 
+export const userSubject = (id: string): Subject =>
+  UserSubjectSchema.make({ id: subjectId(id), type: "User" });
+
+export const agentSubject = (id: string, delegatingUserId: string): Subject =>
+  AgentSubjectSchema.make({
+    delegatingUserId: subjectId(delegatingUserId),
+    id: subjectId(id),
+    type: "Agent",
+  });
+
+export const subjectUserId = (subject: Subject): SubjectId =>
+  subject.type === "User" ? subject.id : subject.delegatingUserId;
+
 export const seatId = (value: string): SeatId =>
   Schema.decodeUnknownSync(SeatIdSchema)(value);
 
 export const roleName = (value: string): RoleName =>
   Schema.decodeUnknownSync(RoleNameSchema)(value);
+
+export const hierarchy = (value: string): HierarchyName =>
+  Schema.decodeUnknownSync(HierarchyNameSchema)(value);
+
+export const placement = (
+  hierarchyName: string,
+  pathValue: string
+): Placement => ({
+  hierarchy: hierarchy(hierarchyName),
+  path: path(pathValue),
+});
 
 export const pathFromIds = (ids: readonly OrgId[]): OrgPath =>
   path(ids.join("."));
@@ -90,8 +145,8 @@ export const parentPath = (value: string): OrgPath | undefined => {
   return pathFromIds(segments.slice(0, -1));
 };
 
-export const isWithin = (anchor: string, placement: string): boolean =>
-  placement === anchor || placement.startsWith(`${anchor}.`);
+export const isWithin = (anchor: string, candidate: string): boolean =>
+  candidate === anchor || candidate.startsWith(`${anchor}.`);
 
 export const compareScopes = scopeOrder;
 

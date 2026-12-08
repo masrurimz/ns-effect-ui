@@ -73,6 +73,8 @@ export type {
 export {
   CompiledGrantsSchema,
   compileGrants,
+  DelegationAnchorSchema,
+  DelegationSchema,
   GrantAnchorSchema,
   GrantSchema,
   GrantsSchema,
@@ -83,6 +85,8 @@ export {
 
 export type {
   CompiledGrants,
+  Delegation,
+  DelegationAnchor,
   Grant,
   GrantAnchor,
   Grants,
@@ -97,6 +101,7 @@ export {
   formatTrace as formatTraceForModel,
   model,
   secondPassDecisionForModel,
+  validKindEdge,
 } from "./model.ts";
 
 export type {
@@ -114,6 +119,7 @@ export type {
   FactName,
   Forbid,
   ForbidBuilder,
+  HierarchyKinds,
   ModelActions,
   ModelConfig,
   ModelResources,
@@ -136,7 +142,10 @@ export type {
 } from "./model.ts";
 
 export {
+  agentSubject,
   compareScopes,
+  hierarchy,
+  HierarchyNameSchema,
   isWithin,
   orgId,
   OrgIdSchema,
@@ -145,6 +154,8 @@ export {
   path,
   pathFromIds,
   pathSegments,
+  placement,
+  PlacementSchema,
   roleName,
   RoleNameSchema,
   rootOf,
@@ -153,16 +164,22 @@ export {
   scopeOrder,
   seatId,
   SeatIdSchema,
+  SubjectSchema,
   subjectId,
   SubjectIdSchema,
+  subjectUserId,
+  userSubject,
 } from "./scope.ts";
 
 export type {
+  HierarchyName,
   OrgId,
   OrgPath,
+  Placement,
   RoleName,
   Scope,
   SeatId,
+  Subject,
   SubjectId,
 } from "./scope.ts";
 

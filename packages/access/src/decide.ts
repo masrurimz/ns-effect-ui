@@ -1,39 +1,38 @@
-import { Array, Match, Option, Result } from "effect";
+import { Match, Result } from "effect";
 import * as Schema from "effect/Schema";
 
-import {
-  ConditionValueSchema,
-  FactsSchema,
-  evaluateCondition,
-} from "./condition.ts";
+import { FactsSchema, evaluateCondition } from "./condition.ts";
 import type { ConditionValue } from "./condition.ts";
-import type { Grants } from "./grants.ts";
+import type { Grant, Grants } from "./grants.ts";
 import type {
   AccessModel,
   ActionContextFor,
   ActionName,
   ModelConfig,
 } from "./model.ts";
-import { OrgPathSchema, SubjectIdSchema, isWithin, rootOf } from "./scope.ts";
+import {
+  HierarchyNameSchema,
+  PlacementSchema,
+  isWithin,
+  rootOf,
+  subjectUserId,
+} from "./scope.ts";
+import type { Placement, Subject } from "./scope.ts";
 
 export const ResourceValueSchema = Schema.Struct({
   facts: Schema.optional(FactsSchema),
+  hierarchy: Schema.optional(HierarchyNameSchema),
   id: Schema.String,
-  ownerId: Schema.optional(SubjectIdSchema),
-  placements: Schema.Array(OrgPathSchema),
+  ownerId: Schema.optional(Schema.String),
+  placements: Schema.Array(PlacementSchema),
   type: Schema.String,
 });
 
 export type ResourceValue = typeof ResourceValueSchema.Type;
 
-export const SubjectValueSchema = Schema.StructWithRest(
-  Schema.Struct({
-    id: SubjectIdSchema,
-  }),
-  [Schema.Record(Schema.String, ConditionValueSchema)]
-);
+export { SubjectSchema as SubjectValueSchema } from "./scope.ts";
 
-export type SubjectValue = typeof SubjectValueSchema.Type;
+export type SubjectValue = Subject;
 
 export type DecideInput<C extends ModelConfig, A extends ActionName<C>> = {
   readonly subject: SubjectValue;
@@ -90,31 +89,85 @@ const conditionFacts = (resource: ResourceValue) => ({
   ...resource.facts,
 });
 
-const grantCovers = (
-  grant: { readonly scope: string; readonly anchor: { readonly path: string } },
-  subjectId: string,
+const grantCoversPlacement = (
+  grant: Grant,
+  subject: Subject,
+  placement: Placement,
   resource: ResourceValue
 ): boolean => {
   if (grant.scope === "none") {
     return false;
   }
 
-  return resource.placements.some((placement) => {
-    if (grant.scope === "self") {
-      return placement === grant.anchor.path && resource.ownerId === subjectId;
-    }
+  if (grant.anchor.hierarchy !== placement.hierarchy) {
+    return false;
+  }
 
-    if (grant.scope === "own_org") {
-      return placement === grant.anchor.path;
-    }
+  if (grant.scope === "self") {
+    return (
+      placement.path === grant.anchor.path &&
+      resource.ownerId === subjectUserId(subject)
+    );
+  }
 
-    if (grant.scope === "subtree") {
-      return isWithin(grant.anchor.path, placement);
-    }
+  if (grant.scope === "own_org") {
+    return placement.path === grant.anchor.path;
+  }
 
-    return rootOf(placement) === rootOf(grant.anchor.path);
-  });
+  if (grant.scope === "subtree") {
+    return isWithin(grant.anchor.path, placement.path);
+  }
+
+  return rootOf(placement.path) === rootOf(grant.anchor.path);
 };
+
+const grantsCover = (
+  grants: readonly Grant[],
+  subject: Subject,
+  action: string,
+  allHierarchies: boolean,
+  resource: ResourceValue,
+  hierarchy: string | undefined
+): Grant | undefined => {
+  const matching = grants.filter((grant) => grant.action === action);
+
+  if (allHierarchies) {
+    if (resource.placements.length === 0) {
+      return undefined;
+    }
+
+    const covering = resource.placements.map((placement) =>
+      matching.find((grant) =>
+        grantCoversPlacement(grant, subject, placement, resource)
+      )
+    );
+
+    return covering.every((grant) => grant !== undefined)
+      ? covering.find((grant) => grant !== undefined)
+      : undefined;
+  }
+
+  const placement =
+    hierarchy === undefined
+      ? undefined
+      : resource.placements.find(
+          (candidate) => candidate.hierarchy === hierarchy
+        );
+
+  if (placement === undefined) {
+    return undefined;
+  }
+
+  return matching.find((grant) =>
+    grantCoversPlacement(grant, subject, placement, resource)
+  );
+};
+
+const selectedHierarchy = (
+  actionHierarchy: string,
+  resource: ResourceValue
+): string | undefined =>
+  actionHierarchy === "ref" ? resource.hierarchy : actionHierarchy;
 
 const findActionDef = <C extends ModelConfig>(
   model: AccessModel<C>,
@@ -139,7 +192,10 @@ const decideInternal = <C extends ModelConfig>(
     return deny(["no_grant"]);
   }
 
-  if (grants.subjectId !== subject.id) {
+  if (
+    grants.subject.id !== subject.id ||
+    grants.subject.type !== subject.type
+  ) {
     return deny(["no_grant"]);
   }
 
@@ -162,13 +218,15 @@ const decideInternal = <C extends ModelConfig>(
     contextValue = decoded.success;
   }
 
+  const conditionSubject = { id: subjectUserId(subject) };
+
   const matchingForbids = model.forbids.filter(
     (forbid) =>
       forbid.actions.includes(action) &&
       evaluateCondition(forbid.condition, {
         context: contextValue,
         resource: conditionFacts(resource),
-        subject,
+        subject: conditionSubject,
       })
   );
 
@@ -180,12 +238,13 @@ const decideInternal = <C extends ModelConfig>(
     );
   }
 
-  const grant = Option.getOrUndefined(
-    Array.findFirst(
-      grants.grants,
-      (item) =>
-        item.action === action && grantCovers(item, subject.id, resource)
-    )
+  const grant = grantsCover(
+    grants.grants,
+    subject,
+    action,
+    actionDef.allHierarchies === true,
+    resource,
+    selectedHierarchy(actionDef.hierarchy, resource)
   );
 
   if (grant === undefined) {
@@ -216,14 +275,8 @@ export const canDecision = <C extends ModelConfig, A extends ActionName<C>>(
   resource: ResourceValue,
   context?: ActionContextFor<C, A>
 ): boolean =>
-  decideInternal(
-    model,
-    grants,
-    { id: grants.subjectId },
-    action,
-    resource,
-    context
-  ).allowed;
+  decideInternal(model, grants, grants.subject, action, resource, context)
+    .allowed;
 
 export const checkDecisions = <C extends ModelConfig>(
   model: AccessModel<C>,
@@ -238,7 +291,7 @@ export const checkDecisions = <C extends ModelConfig>(
     decideInternal(
       model,
       grants,
-      { id: grants.subjectId },
+      grants.subject,
       item.action,
       item.resource,
       item.context

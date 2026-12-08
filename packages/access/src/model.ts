@@ -22,10 +22,16 @@ import {
 } from "./decide.ts";
 import type { Decision, DecideInput, ResourceValue } from "./decide.ts";
 import { compileGrants } from "./grants.ts";
-import type { CompiledGrants, Grants, Override, Seat } from "./grants.ts";
+import type {
+  CompiledGrants,
+  Delegation,
+  Grants,
+  Override,
+  Seat,
+} from "./grants.ts";
 import { filterGrants } from "./scope-filter.ts";
 import type { ScopeFilter } from "./scope-filter.ts";
-import type { Scope } from "./scope.ts";
+import type { Scope, Subject } from "./scope.ts";
 
 export { ForbidSchema } from "./condition.ts";
 
@@ -51,8 +57,21 @@ export interface ActionDef<
 > {
   readonly on: On;
   readonly kind: Kind;
+  readonly hierarchy: string;
+  readonly allHierarchies?: boolean;
   readonly context?: ContextSchema;
 }
+
+export type HierarchyKinds = Readonly<
+  Record<string, Readonly<Record<string, readonly string[]>>>
+>;
+
+export const validKindEdge = (
+  hierarchies: HierarchyKinds,
+  hierarchy: string,
+  parent: string,
+  child: string
+): boolean => hierarchies[hierarchy]?.[child]?.includes(parent) ?? false;
 
 export interface ModelConfig {
   readonly resources: Record<string, Readonly<ResourceDef>>;
@@ -60,6 +79,7 @@ export interface ModelConfig {
   readonly subject?: Schema.Schema<unknown>;
   readonly ceiling: string;
   readonly locked?: readonly string[];
+  readonly hierarchies?: HierarchyKinds;
 }
 
 export type ModelResources<C extends ModelConfig> = C["resources"];
@@ -218,11 +238,18 @@ export interface AccessModel<C extends ModelConfig = ModelConfig> {
   readonly locked: HashSet.HashSet<string>;
   readonly roles: RoleTable;
   readonly forbids: readonly Forbid[];
+  readonly hierarchies: HierarchyKinds;
+  readonly validKindEdge: (
+    hierarchy: string,
+    parent: string,
+    child: string
+  ) => boolean;
   compileGrants: (
     seats: readonly Seat[],
     overrides: readonly Override[],
     now: DateTime.Utc,
-    subjectId?: string
+    subject?: Subject,
+    delegation?: Delegation
   ) => CompiledGrants;
   decide: <A extends ActionName<C>>(
     grants: Grants,
@@ -336,17 +363,20 @@ export const model = <
     canWithContext: (grants, input) => decideWith(self, grants, input).allowed,
     ceiling: config.ceiling,
     check: (grants, items) => checkDecisions(self, grants, items),
-    compileGrants: (seats, overrides, now, subjectId) =>
-      compileGrants(self, roles, seats, overrides, now, subjectId),
+    compileGrants: (seats, overrides, now, subject, delegation) =>
+      compileGrants(self, roles, seats, overrides, now, subject, delegation),
     config,
     decide: (grants, input) => decideWith(self, grants, input),
     forbids,
+    hierarchies: config.hierarchies ?? {},
     locked: HashSet.fromIterable(config.locked ?? []),
     readActionFor: (resource) => readAction(config, resource),
     resources: config.resources,
     roles,
     scopeFilter: (grants, action) => filterGrants(self, grants, action),
     secondPass: (grants, input) => secondPassDecision(self, grants, input),
+    validKindEdge: (hierarchy, parent, child) =>
+      validKindEdge(config.hierarchies ?? {}, hierarchy, parent, child),
   };
 
   return self;

@@ -1,25 +1,31 @@
 import { expectTypeOf, it } from "@effect/vitest";
 import {
   Access,
+  agentSubject,
   AuthZenConfigurationSchema,
   AuthZenEvaluationSchema,
   AuthZenEvaluationsRequestSchema,
   compileGrants,
   DeniedSchema,
   formatTrace,
+  hierarchy,
   isWithin,
   orgId,
-  path,
+  placement,
   roleName,
   scopeAtLeast,
   ScopeSchema,
   seatId,
   subjectId,
+  userSubject,
+  validKindEdge,
 } from "@ns-effect-ui/access";
 import type {
   CompiledGrants,
   Decision,
+  Delegation,
   NoContextAction,
+  Placement,
   ResourceValue,
   ScopeForAction,
   Seat,
@@ -32,20 +38,53 @@ import { describe, expect } from "vitest";
 const model = Access.model(
   {
     actions: {
-      "org.create": { kind: "create", on: "Org" },
-      "org.read": { kind: "read", on: "Org" },
-      "org.seat.assign_member": {
-        context: Schema.Struct({ targetUserId: Schema.String }),
+      "delegation.create": { hierarchy: "ref", kind: "write", on: "Org" },
+      "org.create": { hierarchy: "ref", kind: "create", on: "Org" },
+      "org.invite": {
+        allHierarchies: true,
+        hierarchy: "ref",
         kind: "write",
         on: "Org",
       },
-      "task.create": { kind: "create", on: "Org" },
-      "task.delete": { kind: "write", on: "Task" },
-      "task.read": { kind: "read", on: "Task" },
-      "task.toggle": { kind: "write", on: "Task" },
+      "org.read": { hierarchy: "ref", kind: "read", on: "Org" },
+      "org.seat.assign_chair": {
+        allHierarchies: true,
+        hierarchy: "ref",
+        kind: "write",
+        on: "Org",
+      },
+      "org.seat.assign_member": {
+        allHierarchies: true,
+        context: Schema.Struct({ targetUserId: Schema.String }),
+        hierarchy: "ref",
+        kind: "write",
+        on: "Org",
+      },
+      "org.seat.assign_officer": {
+        allHierarchies: true,
+        hierarchy: "ref",
+        kind: "write",
+        on: "Org",
+      },
+      "task.create": { hierarchy: "ledger", kind: "create", on: "Org" },
+      "task.delete": { hierarchy: "ledger", kind: "write", on: "Task" },
+      "task.read": { hierarchy: "ledger", kind: "read", on: "Task" },
+      "task.toggle": { hierarchy: "ledger", kind: "write", on: "Task" },
     },
     ceiling: "chair",
-    locked: ["org.create", "org.seat.assign_member"],
+    hierarchies: {
+      ledger: {
+        board: [],
+        committee: ["board"],
+        team: ["board", "committee"],
+      },
+      structure: {
+        board: [],
+        committee: ["board"],
+        team: ["board", "committee"],
+      },
+    },
+    locked: ["org.create", "org.invite", "org.seat.assign_member"],
     resources: {
       Org: { read: "org.read" },
       Task: { facts: ["done"], owner: true, read: "task.read" },
@@ -60,14 +99,19 @@ const model = Access.model(
     ],
     roles: {
       chair: {
+        "delegation.create": "subtree",
+        "org.invite": "subtree",
         "org.read": "tree",
+        "org.seat.assign_chair": "subtree",
         "org.seat.assign_member": "subtree",
+        "org.seat.assign_officer": "subtree",
         "task.create": "subtree",
         "task.delete": "subtree",
         "task.read": "subtree",
         "task.toggle": "subtree",
       },
       member: {
+        "delegation.create": "own_org",
         "org.read": "tree",
         "task.create": "own_org",
         "task.delete": "self",
@@ -91,16 +135,35 @@ const seat = (
   role: string,
   orgPath: string,
   userId = "u1",
-  extra: { validTo?: DateTime.Utc; orgEndsAt?: DateTime.Utc } = {}
-): Seat => ({
-  id: seatId(id),
-  orgId: orgId(orgPath.split(".")[0] ?? orgPath),
-  orgPath: path(orgPath),
-  role: roleName(role),
-  userId: subjectId(userId),
-  validFrom,
-  ...extra,
-});
+  extra: {
+    validTo?: DateTime.Utc;
+    orgEndsAt?: DateTime.Utc;
+    placements?: readonly Placement[];
+  } = {}
+): Seat => {
+  const base = {
+    id: seatId(id),
+    orgId: orgId(orgPath.split(".")[0] ?? orgPath),
+    placements: extra.placements ?? [placement("ledger", orgPath)],
+    role: roleName(role),
+    userId: subjectId(userId),
+    validFrom,
+  };
+
+  if (extra.validTo === undefined && extra.orgEndsAt === undefined) {
+    return base;
+  }
+
+  if (extra.validTo === undefined) {
+    return { ...base, orgEndsAt: extra.orgEndsAt };
+  }
+
+  if (extra.orgEndsAt === undefined) {
+    return { ...base, validTo: extra.validTo };
+  }
+
+  return { ...base, orgEndsAt: extra.orgEndsAt, validTo: extra.validTo };
+};
 
 const task = (
   id: string,
@@ -111,7 +174,7 @@ const task = (
   const base: ResourceValue = {
     facts,
     id,
-    placements: placements.map((placement) => path(placement)),
+    placements: placements.map((item) => placement("ledger", item)),
     type: "Task",
   };
 
@@ -121,8 +184,20 @@ const task = (
 };
 
 const org = (id: string, placements: readonly string[]): ResourceValue => ({
+  hierarchy: hierarchy("ledger"),
   id,
-  placements: placements.map((placement) => path(placement)),
+  placements: placements.map((item) => placement("ledger", item)),
+  type: "Org",
+});
+
+const orgWith = (
+  id: string,
+  placements: readonly Placement[],
+  hierarchyName = "ledger"
+): ResourceValue => ({
+  hierarchy: hierarchy(hierarchyName),
+  id,
+  placements,
   type: "Org",
 });
 
@@ -167,7 +242,7 @@ describe("decide", () => {
     const decision = model.decide(grants, {
       action: "task.read",
       resource: task("t1", ["a"], "u2"),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expect(decision.allowed).toBe(true);
@@ -182,7 +257,7 @@ describe("decide", () => {
       action: "org.seat.assign_member",
       context: { targetUserId: "u1" },
       resource: org("a", ["a"]),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expect(decision.allowed).toBe(false);
@@ -197,7 +272,7 @@ describe("decide", () => {
       action: "org.seat.assign_member",
       context: { targetUserId: "u2" },
       resource: org("a", ["a"]),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expect(allowed.allowed).toBe(true);
@@ -216,7 +291,7 @@ describe("decide", () => {
     const decision = model.decide(grants, {
       action: "task.read",
       resource: task("t1", ["a"], "u2"),
-      subject: { id: subjectId("other") },
+      subject: userSubject("other"),
     });
 
     expect(decision.allowed).toBe(false);
@@ -426,7 +501,7 @@ describe("authorization properties", () => {
   it.prop(
     "an override never narrows a grant",
     [ScopeSchema, Schema.Literals(["a", "a.child", "other"])],
-    ([scope, placement]) => {
+    ([scope, placementPath]) => {
       const seats = [seat("s1", "member", "a")];
       const baseline = model.compileGrants(seats, [], now);
 
@@ -443,7 +518,7 @@ describe("authorization properties", () => {
         now
       );
 
-      const resource = task("t1", [placement], "u2");
+      const resource = task("t1", [placementPath], "u2");
 
       if (model.can(baseline, "task.read", resource)) {
         expect(model.can(overridden, "task.read", resource)).toBe(true);
@@ -480,9 +555,9 @@ describe("authorization properties", () => {
   it.prop(
     "a subtree grant never matches outside its org path",
     [Schema.Literals(["a.bc", "a.c", "b", "b.a"])],
-    ([placement]) => {
+    ([placementPath]) => {
       const grants = model.compileGrants([seat("s1", "chair", "a.b")], [], now);
-      expect(model.can(grants, "task.read", task("t1", [placement]))).toBe(
+      expect(model.can(grants, "task.read", task("t1", [placementPath]))).toBe(
         false
       );
     }
@@ -491,22 +566,22 @@ describe("authorization properties", () => {
   it.prop(
     "a forbid always beats a permit",
     [Schema.Literals(["a", "a.child"])],
-    ([placement]) => {
+    ([placementPath]) => {
       const grants = model.compileGrants([seat("s1", "chair", "a")], [], now);
-      const resource = org("a", [placement]);
+      const resource = org("a", [placementPath]);
 
       const permitted = model.decide(grants, {
         action: "org.seat.assign_member",
         context: { targetUserId: "u2" },
         resource,
-        subject: { id: grants.subjectId },
+        subject: grants.subject,
       });
 
       const forbidden = model.decide(grants, {
         action: "org.seat.assign_member",
-        context: { targetUserId: grants.subjectId },
+        context: { targetUserId: grants.subject.id },
         resource,
-        subject: { id: grants.subjectId },
+        subject: grants.subject,
       });
 
       expect(permitted.allowed).toBe(true);
@@ -544,7 +619,7 @@ describe("second pass", () => {
     const denied = model.decide(grants, {
       action: "task.toggle",
       resource: task("t1", ["a"], "u2"),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expect(denied.allowed).toBe(false);
@@ -552,7 +627,7 @@ describe("second pass", () => {
     const read = model.secondPass(grants, {
       action: "task.toggle",
       resource: task("t1", ["a"], "u2"),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expect(read.allowed).toBe(true);
@@ -560,7 +635,7 @@ describe("second pass", () => {
     const hidden = model.secondPass(grants, {
       action: "task.toggle",
       resource: task("t2", ["b"], "u2"),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expect(hidden.allowed).toBe(false);
@@ -663,14 +738,23 @@ describe("type-level rules", () => {
 
   it("write actions are write kind without context", () => {
     expectTypeOf<WriteAction<Config>>().toEqualTypeOf<
-      "task.delete" | "task.toggle"
+      | "delegation.create"
+      | "org.invite"
+      | "org.seat.assign_chair"
+      | "org.seat.assign_officer"
+      | "task.delete"
+      | "task.toggle"
     >();
   });
 
   it("no-context actions exclude context actions", () => {
     expectTypeOf<NoContextAction<Config>>().toEqualTypeOf<
+      | "delegation.create"
       | "org.create"
+      | "org.invite"
       | "org.read"
+      | "org.seat.assign_chair"
+      | "org.seat.assign_officer"
       | "task.create"
       | "task.delete"
       | "task.read"
@@ -684,7 +768,7 @@ describe("type-level rules", () => {
     const decision: Decision = model.decide(grants, {
       action: "task.read",
       resource: task("t1", ["a"], "u2"),
-      subject: { id: grants.subjectId },
+      subject: grants.subject,
     });
 
     expectTypeOf(decision.allowed).toEqualTypeOf<boolean>();
@@ -703,4 +787,256 @@ describe("compileGrants helper", () => {
 
     expect(grants.grants.length).toBeGreaterThan(0);
   });
+});
+
+const delegation = (
+  anchors: Delegation["anchors"],
+  allowedActions: Delegation["allowedActions"],
+  extra: Pick<Delegation, "expiresAt" | "revokedAt">
+): Delegation => ({ allowedActions, anchors, ...extra });
+
+describe("delegated agents", () => {
+  it.each([
+    ["subtree", "task.read", "a", "a.b", "subtree", "a.b"],
+    ["tree", "org.read", "a", "a.b", "subtree", "a.b"],
+    ["own_org", "task.read", "a", "a.b", undefined, undefined],
+    ["own_org", "task.read", "a.b", "a", "own_org", "a.b"],
+    ["self", "task.delete", "a.b", "a", "self", "a.b"],
+    ["subtree", "task.read", "a.b", "a.c", undefined, undefined],
+  ] as const)(
+    "intersection row %s at %s with %s gives %s at %s",
+    (
+      scope,
+      action,
+      userAnchor,
+      delegationAnchor,
+      expectedScope,
+      expectedAnchor
+    ) => {
+      const role = scope === "own_org" || scope === "self" ? "member" : "chair";
+
+      const userGrants = model.compileGrants(
+        [seat("s1", role, userAnchor, "u1")],
+        [],
+        now
+      );
+
+      const agentGrants = model.compileGrants(
+        [seat("s1", role, userAnchor, "u1")],
+        [],
+        now,
+        agentSubject("agent1", "u1"),
+        delegation([placement("ledger", delegationAnchor)], [action], {
+          expiresAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
+        })
+      );
+
+      const grants = agentGrants.grants.filter(
+        (grant) => grant.action === action
+      );
+
+      if (expectedScope === undefined || expectedAnchor === undefined) {
+        expect(grants).toEqual([]);
+      } else {
+        const [grant] = grants;
+
+        expect(grant?.scope).toBe(expectedScope);
+        expect(grant?.anchor.path).toBe(expectedAnchor);
+        expect(grant?.anchor.hierarchy).toBe("ledger");
+      }
+
+      expect(userGrants.grants.length).toBeGreaterThan(0);
+    }
+  );
+
+  it("an agent without a delegation gets no grants", () => {
+    const grants = model.compileGrants(
+      [seat("s1", "chair", "a")],
+      [],
+      now,
+      agentSubject("agent1", "u1")
+    );
+
+    expect(grants.grants).toEqual([]);
+  });
+
+  it("an expired or revoked delegation gets no grants", () => {
+    const expired = model.compileGrants(
+      [seat("s1", "chair", "a")],
+      [],
+      now,
+      agentSubject("agent1", "u1"),
+      delegation([placement("ledger", "a")], ["task.read"], {
+        expiresAt: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+      })
+    );
+
+    const revoked = model.compileGrants(
+      [seat("s1", "chair", "a")],
+      [],
+      now,
+      agentSubject("agent1", "u1"),
+      delegation([placement("ledger", "a")], ["task.read"], {
+        expiresAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
+        revokedAt: DateTime.makeUnsafe("2026-06-01T00:00:00Z"),
+      })
+    );
+
+    expect(expired.grants).toEqual([]);
+    expect(revoked.grants).toEqual([]);
+  });
+
+  it.prop(
+    "an agent's grants never exceed its user's grants",
+    [
+      Schema.Literals(["a", "a.b", "a.c", "other"]),
+      Schema.Literals(["a", "a.b", "a.c", "other"]),
+    ],
+    ([userAnchor, delegationAnchor]) => {
+      const userGrants = model.compileGrants(
+        [seat("s1", "chair", userAnchor)],
+        [],
+        now
+      );
+
+      const agentGrants = model.compileGrants(
+        [seat("s1", "chair", userAnchor)],
+        [],
+        now,
+        agentSubject("agent1", "u1"),
+        delegation([placement("ledger", delegationAnchor)], ["task.read"], {
+          expiresAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
+        })
+      );
+
+      for (const grant of agentGrants.grants) {
+        expect(
+          userGrants.grants.some(
+            (userGrant) =>
+              userGrant.action === grant.action &&
+              userGrant.anchor.hierarchy === grant.anchor.hierarchy &&
+              userGrant.seatId === grant.seatId
+          )
+        ).toBe(true);
+      }
+    }
+  );
+});
+
+describe("hierarchies and kinds", () => {
+  it("a grant never covers a placement in another hierarchy", () => {
+    const grants = model.compileGrants([seat("s1", "chair", "a")], [], now);
+
+    const resource = {
+      facts: {},
+      id: "t1",
+      placements: [placement("structure", "a")],
+      type: "Task",
+    } satisfies ResourceValue;
+
+    expect(model.can(grants, "task.read", resource)).toBe(false);
+  });
+
+  it.each(["org.invite", "org.seat.assign_member"] as const)(
+    "assign and invite actions require every placement hierarchy for %s",
+    (action) => {
+      const seatPlacements = [
+        placement("ledger", "a"),
+        placement("structure", "a"),
+      ];
+
+      const grants = model.compileGrants(
+        [seat("s1", "chair", "a", "u1", { placements: seatPlacements })],
+        [],
+        now
+      );
+
+      const both = orgWith("a", seatPlacements);
+
+      const ledgerOnly = model.compileGrants(
+        [
+          seat("s1", "chair", "a", "u1", {
+            placements: [placement("ledger", "a")],
+          }),
+        ],
+        [],
+        now
+      );
+
+      if (action === "org.seat.assign_member") {
+        expect(
+          model.decide(grants, {
+            action,
+            context: { targetUserId: "u2" },
+            resource: both,
+            subject: grants.subject,
+          }).allowed
+        ).toBe(true);
+        expect(
+          model.decide(ledgerOnly, {
+            action,
+            context: { targetUserId: "u2" },
+            resource: both,
+            subject: ledgerOnly.subject,
+          }).allowed
+        ).toBe(false);
+      } else {
+        expect(
+          model.decide(grants, {
+            action,
+            resource: both,
+            subject: grants.subject,
+          }).allowed
+        ).toBe(true);
+        expect(
+          model.decide(ledgerOnly, {
+            action,
+            resource: both,
+            subject: ledgerOnly.subject,
+          }).allowed
+        ).toBe(false);
+      }
+    }
+  );
+
+  it("delegation.create compiles as a hierarchy-reference action", () => {
+    const grants = model.compileGrants([seat("s1", "member", "a")], [], now);
+
+    const grant = grants.grants.find(
+      (item) => item.action === "delegation.create"
+    );
+
+    expect(grant?.anchor.hierarchy).toBe("ledger");
+    expect(grant?.anchor.path).toBe("a");
+    expect(grant?.scope).toBe("own_org");
+  });
+
+  it.each([
+    ["ledger", "board", "committee", true],
+    ["ledger", "committee", "team", true],
+    ["ledger", "team", "committee", false],
+    ["structure", "team", "team", false],
+  ] as const)(
+    "kind edge %s %s to %s is %s",
+    (hierarchyName, parent, child, expected) => {
+      expect(model.validKindEdge(hierarchyName, parent, child)).toBe(expected);
+      expect(
+        validKindEdge(model.hierarchies, hierarchyName, parent, child)
+      ).toBe(expected);
+    }
+  );
+
+  it.prop(
+    "edge validation rejects disallowed nesting",
+    [
+      Schema.Literals(["board", "committee", "team"]),
+      Schema.Literals(["board", "committee", "team"]),
+    ],
+    ([parent, child]) => {
+      const allowed =
+        model.hierarchies.ledger?.[child]?.includes(parent) ?? false;
+
+      expect(model.validKindEdge("ledger", parent, child)).toBe(allowed);
+    }
+  );
 });

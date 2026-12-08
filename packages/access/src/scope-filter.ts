@@ -5,7 +5,7 @@ import type { Forbid } from "./condition.ts";
 import { GrantSchema } from "./grants.ts";
 import type { Grant, Grants } from "./grants.ts";
 import type { ActionName, ModelConfig } from "./model.ts";
-import { isWithin, rootOf } from "./scope.ts";
+import { isWithin, rootOf, subjectUserId } from "./scope.ts";
 
 export const ScopeFilterSchema = Schema.Struct({
   action: Schema.String,
@@ -24,6 +24,10 @@ export type ScopeFilter<
 };
 
 const coversGrant = (outer: Grant, inner: Grant): boolean => {
+  if (outer.anchor.hierarchy !== inner.anchor.hierarchy) {
+    return false;
+  }
+
   if (outer.scope === "none") {
     return false;
   }
@@ -71,7 +75,7 @@ export const filterGrants = <C extends ModelConfig, A extends ActionName<C>>(
     action,
     forbids: model.forbids.filter((forbid) => forbid.actions.includes(action)),
     grants: dropCoveredGrants(matching),
-    subjectId: grants.subjectId,
+    subjectId: subjectUserId(grants.subject),
   };
 
   return ids === undefined ? filter : { ...filter, ids };

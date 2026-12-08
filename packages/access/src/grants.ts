@@ -3,18 +3,23 @@ import * as Schema from "effect/Schema";
 
 import type { AccessModel, ModelConfig, RoleTable } from "./model.ts";
 import {
+  HierarchyNameSchema,
   OrgIdSchema,
   OrgPathSchema,
+  PlacementSchema,
   RoleNameSchema,
   ScopeSchema,
   SeatIdSchema,
-  SubjectIdSchema,
+  SubjectSchema,
   compareScopes,
-  subjectId,
+  isWithin,
+  subjectUserId,
+  userSubject,
 } from "./scope.ts";
-import type { Scope } from "./scope.ts";
+import type { Scope, Subject } from "./scope.ts";
 
 export const GrantAnchorSchema = Schema.Struct({
+  hierarchy: HierarchyNameSchema,
   kind: Schema.Literals(["org"]),
   path: OrgPathSchema,
 });
@@ -33,7 +38,7 @@ export type Grant = typeof GrantSchema.Type;
 
 export const GrantsSchema = Schema.Struct({
   grants: Schema.Array(GrantSchema),
-  subjectId: SubjectIdSchema,
+  subject: SubjectSchema,
   version: Schema.String,
 });
 
@@ -41,7 +46,7 @@ export type Grants = typeof GrantsSchema.Type;
 
 export const CompiledGrantsSchema = Schema.Struct({
   grants: Schema.Array(GrantSchema),
-  subjectId: SubjectIdSchema,
+  subject: SubjectSchema,
   unknownActions: Schema.Array(Schema.String),
   unknownRoles: Schema.Array(Schema.String),
   version: Schema.String,
@@ -53,14 +58,16 @@ export const SeatSchema = Schema.Struct({
   id: SeatIdSchema,
   orgEndsAt: Schema.optional(Schema.DateTimeUtc),
   orgId: OrgIdSchema,
-  orgPath: OrgPathSchema,
+  placements: Schema.Array(PlacementSchema),
   role: RoleNameSchema,
-  userId: SubjectIdSchema,
+  userId: Schema.String,
   validFrom: Schema.DateTimeUtc,
   validTo: Schema.optional(Schema.DateTimeUtc),
 });
 
-export type Seat = typeof SeatSchema.Type;
+export type Seat = Omit<typeof SeatSchema.Type, "userId"> & {
+  readonly userId: Subject["id"];
+};
 
 export const OverrideSchema = Schema.Struct({
   action: Schema.String,
@@ -71,6 +78,22 @@ export const OverrideSchema = Schema.Struct({
 });
 
 export type Override = typeof OverrideSchema.Type;
+
+export const DelegationAnchorSchema = Schema.Struct({
+  hierarchy: HierarchyNameSchema,
+  path: OrgPathSchema,
+});
+
+export type DelegationAnchor = typeof DelegationAnchorSchema.Type;
+
+export const DelegationSchema = Schema.Struct({
+  allowedActions: Schema.Array(Schema.String),
+  anchors: Schema.Array(DelegationAnchorSchema),
+  expiresAt: Schema.DateTimeUtc,
+  revokedAt: Schema.optional(Schema.DateTimeUtc),
+});
+
+export type Delegation = typeof DelegationSchema.Type;
 
 const validSeat = (seat: Seat, now: DateTime.Utc): boolean => {
   if (DateTime.isGreaterThan(seat.validFrom, now)) {
@@ -94,18 +117,19 @@ const validSeat = (seat: Seat, now: DateTime.Utc): boolean => {
   return true;
 };
 
-const grantsVersion = (owner: string, grants: readonly Grant[]): string =>
+const grantsVersion = (subject: Subject, grants: readonly Grant[]): string =>
   String(
     Hash.string(
       JSON.stringify({
         grants: grants.map((grant) => ({
           action: grant.action,
+          hierarchy: grant.anchor.hierarchy,
           path: grant.anchor.path,
           scope: grant.scope,
           seatId: grant.seatId,
           source: grant.source,
         })),
-        subjectId: owner,
+        subject,
       })
     )
   );
@@ -166,6 +190,17 @@ const isLockedOverride = <C extends ModelConfig>(
   return compareScopes(override.scope, chairScope) > 0;
 };
 
+const actionHierarchy = <C extends ModelConfig>(
+  model: AccessModel<C>,
+  action: string
+): string | undefined =>
+  Option.getOrUndefined(
+    Option.map(
+      Record.get(model.config.actions, action),
+      (definition) => definition.hierarchy
+    )
+  );
+
 const collectRoleGrants = <C extends ModelConfig>(
   model: AccessModel<C>,
   seat: Seat,
@@ -188,13 +223,25 @@ const collectRoleGrants = <C extends ModelConfig>(
       continue;
     }
 
-    grants.push({
-      action,
-      anchor: { kind: "org", path: seat.orgPath },
-      scope,
-      seatId: seat.id,
-      source: "role",
-    });
+    const hierarchy = actionHierarchy(model, action);
+
+    for (const placement of seat.placements) {
+      if (hierarchy !== "ref" && hierarchy !== placement.hierarchy) {
+        continue;
+      }
+
+      grants.push({
+        action,
+        anchor: {
+          hierarchy: placement.hierarchy,
+          kind: "org",
+          path: placement.path,
+        },
+        scope,
+        seatId: seat.id,
+        source: "role",
+      });
+    }
   }
 
   return unknown;
@@ -225,10 +272,6 @@ const collectOverrideGrants = <C extends ModelConfig>(
         continue;
       }
 
-      if (override.orgPath !== undefined && override.orgPath !== seat.orgPath) {
-        continue;
-      }
-
       if (override.role !== seat.role) {
         continue;
       }
@@ -246,17 +289,98 @@ const collectOverrideGrants = <C extends ModelConfig>(
         continue;
       }
 
-      grants.push({
-        action: override.action,
-        anchor: { kind: "org", path: seat.orgPath },
-        scope: override.scope,
-        seatId: seat.id,
-        source: "override",
-      });
+      const hierarchy = actionHierarchy(model, override.action);
+
+      for (const placement of seat.placements) {
+        if (
+          override.orgPath !== undefined &&
+          override.orgPath !== placement.path
+        ) {
+          continue;
+        }
+
+        if (hierarchy !== "ref" && hierarchy !== placement.hierarchy) {
+          continue;
+        }
+
+        grants.push({
+          action: override.action,
+          anchor: {
+            hierarchy: placement.hierarchy,
+            kind: "org",
+            path: placement.path,
+          },
+          scope: override.scope,
+          seatId: seat.id,
+          source: "override",
+        });
+      }
     }
   }
 
   return unknown;
+};
+
+const intersectGrant = (
+  grant: Grant,
+  anchor: DelegationAnchor
+): Grant | undefined => {
+  if (grant.anchor.hierarchy !== anchor.hierarchy) {
+    return undefined;
+  }
+
+  if (grant.scope === "none") {
+    return undefined;
+  }
+
+  if (grant.scope === "self") {
+    return grant;
+  }
+
+  if (isWithin(grant.anchor.path, anchor.path)) {
+    if (grant.scope === "own_org") {
+      return grant.anchor.path === anchor.path ? grant : undefined;
+    }
+
+    return {
+      ...grant,
+      anchor: { hierarchy: anchor.hierarchy, kind: "org", path: anchor.path },
+      scope: "subtree",
+    };
+  }
+
+  if (isWithin(anchor.path, grant.anchor.path)) {
+    return grant;
+  }
+
+  return undefined;
+};
+
+const intersectWithDelegation = (
+  grants: readonly Grant[],
+  delegation: Delegation,
+  now: DateTime.Utc
+): Grant[] => {
+  if (DateTime.isGreaterThanOrEqualTo(now, delegation.expiresAt)) {
+    return [];
+  }
+
+  if (
+    delegation.revokedAt !== undefined &&
+    DateTime.isGreaterThanOrEqualTo(now, delegation.revokedAt)
+  ) {
+    return [];
+  }
+
+  return grants.flatMap((grant) =>
+    delegation.allowedActions.includes(grant.action)
+      ? delegation.anchors.flatMap((anchor) => {
+          const intersected = intersectGrant(grant, anchor);
+
+          return intersected === undefined ? [] : [intersected];
+        })
+      : []
+  );
 };
 
 export const compileGrants = <C extends ModelConfig>(
@@ -267,24 +391,28 @@ export const compileGrants = <C extends ModelConfig>(
   seats: readonly Seat[],
   overrides: readonly Override[],
   now: DateTime.Utc,
-  owner?: string
+  subject?: Subject,
+  delegation?: Delegation
 ): CompiledGrants => {
   let unknownRoles: HashSet.HashSet<string> = HashSet.empty();
 
   let unknownActions: HashSet.HashSet<string> = HashSet.empty();
 
-  const resolvedSubjectId =
-    owner === undefined
-      ? Option.getOrElse(
-          Option.map(Array.head(seats), (seat) => seat.userId),
-          () => subjectId("unknown")
-        )
-      : subjectId(owner);
+  const resolvedSubject: Subject =
+    subject ??
+    Option.getOrElse(
+      Option.map(Array.head(seats), (seat) => userSubject(seat.userId)),
+      () => userSubject("unknown")
+    );
 
   const grants: Grant[] = [];
 
   for (const seat of seats) {
     if (!validSeat(seat, now)) {
+      continue;
+    }
+
+    if (seat.userId !== subjectUserId(resolvedSubject)) {
       continue;
     }
 
@@ -307,24 +435,33 @@ export const compileGrants = <C extends ModelConfig>(
   unknownActions = collectOverrideGrants(
     model,
     roles,
-    seats,
+    seats.filter((seat) => seat.userId === subjectUserId(resolvedSubject)),
     overrides,
     now,
     grants,
     unknownActions
   );
 
+  let effectiveGrants = grants;
+
+  if (resolvedSubject.type === "Agent") {
+    effectiveGrants =
+      delegation === undefined
+        ? []
+        : intersectWithDelegation(grants, delegation, now);
+  }
+
   return {
-    grants,
-    subjectId: resolvedSubjectId,
+    grants: effectiveGrants,
+    subject: resolvedSubject,
     unknownActions: [...unknownActions],
     unknownRoles: [...unknownRoles],
-    version: grantsVersion(resolvedSubjectId, grants),
+    version: grantsVersion(resolvedSubject, effectiveGrants),
   };
 };
 
 export const stripCompiledGrants = (grants: CompiledGrants): Grants => ({
   grants: grants.grants,
-  subjectId: grants.subjectId,
+  subject: grants.subject,
   version: grants.version,
 });
