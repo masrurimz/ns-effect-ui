@@ -2,13 +2,31 @@ import { expect, layer } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 
+import { seats } from "../../src/access/schema.ts";
+import { user } from "../../src/auth/schema.ts";
 import { Database } from "../../src/database.ts";
+import { orgs } from "../../src/orgs/schema.ts";
 import { TasksRepo } from "../../src/tasks/tasks.ts";
 import { TestPostgres } from "../support/postgres.ts";
 
 const TasksRepoTestLive = TasksRepo.layer.pipe(
   Layer.provide(Layer.mergeAll(Database.layer, SecureRandom.layerWebCrypto))
 );
+
+const seedOwner = (userId: string, orgId: string) =>
+  Effect.gen(function* seedOwnerRows() {
+    const db = yield* Database;
+
+    yield* db
+      .insert(user)
+      .values({ email: `${userId}@example.com`, id: userId, name: userId });
+    yield* db
+      .insert(orgs)
+      .values({ id: orgId, kind: "personal", name: userId, path: orgId });
+    yield* db
+      .insert(seats)
+      .values({ id: `seat-${orgId}`, orgId, roleKey: "chair", userId });
+  });
 
 layer(TestPostgres.layer, {
   excludeTestServices: true,
@@ -18,6 +36,11 @@ layer(TestPostgres.layer, {
     Effect.gen(function* taskLifecycle() {
       const url = yield* (yield* TestPostgres).database;
       const provider = ConfigProvider.fromEnv({ env: { DATABASE_URL: url } });
+
+      yield* seedOwner("owner-1", "ownerone").pipe(
+        Effect.provide(Database.layer),
+        Effect.provideService(ConfigProvider.ConfigProvider, provider)
+      );
 
       yield* Effect.gen(function* queries() {
         const repo = yield* TasksRepo;
@@ -54,6 +77,11 @@ layer(TestPostgres.layer, {
         const provider = ConfigProvider.fromEnv({
           env: { DATABASE_URL: url },
         });
+
+        yield* seedOwner("owner-1", "ownerone").pipe(
+          Effect.provide(Database.layer),
+          Effect.provideService(ConfigProvider.ConfigProvider, provider)
+        );
 
         yield* Effect.gen(function* queries() {
           const repo = yield* TasksRepo;
