@@ -676,7 +676,7 @@ describe("AuthZEN schemas", () => {
   const evaluation = {
     action: { name: "task.read" },
     resource: { id: "t1", type: "Task" },
-    subject: { id: "u1" },
+    subject: { id: "u1", type: "user" },
   };
 
   it("round-trips the evaluation example", () => {
@@ -692,7 +692,7 @@ describe("AuthZEN schemas", () => {
   it("round-trips the evaluations batch with semantics", () => {
     const batch = {
       evaluations: [evaluation],
-      options: { evaluations_semantic: "all" as const },
+      options: { evaluations_semantic: "execute_all" as const },
     };
 
     const decoded = Schema.decodeUnknownSync(AuthZenEvaluationsRequestSchema)(
@@ -706,11 +706,11 @@ describe("AuthZEN schemas", () => {
 
   it("round-trips the well-known configuration", () => {
     const configuration = {
-      authorization_api: {
-        endpoint: "https://api.example.com/access/v1",
-        evaluation_endpoint: "https://api.example.com/access/v1/evaluation",
-        evaluations_endpoint: "https://api.example.com/access/v1/evaluations",
-      },
+      access_evaluation_endpoint:
+        "https://api.example.com/access/v1/evaluation",
+      access_evaluations_endpoint:
+        "https://api.example.com/access/v1/evaluations",
+      policy_decision_point: "https://api.example.com",
     };
 
     const decoded = Schema.decodeUnknownSync(AuthZenConfigurationSchema)(

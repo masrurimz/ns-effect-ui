@@ -27,6 +27,24 @@ export {
   subjectUserId,
 } from "@ns-effect-ui/access";
 
+export {
+  AuthZenConfigurationSchema,
+  AuthZenEvaluationResponseSchema,
+  AuthZenEvaluationSchema,
+  AuthZenEvaluationSemanticSchema,
+  AuthZenEvaluationsRequestSchema,
+  AuthZenEvaluationsResponseSchema,
+} from "@ns-effect-ui/access";
+
+export type {
+  AuthZenConfiguration,
+  AuthZenEvaluation,
+  AuthZenEvaluationResponse,
+  AuthZenEvaluationSemantic,
+  AuthZenEvaluationsRequest,
+  AuthZenEvaluationsResponse,
+} from "@ns-effect-ui/access";
+
 export type {
   AnyAccessModel,
   ActionContextFor,
@@ -81,3 +99,5 @@ export { TaskNotFound } from "./tasks/task-not-found.ts";
 export { Unauthorized } from "./errors/unauthorized.ts";
 
 export { TenantSelectionRequired } from "./errors/tenant-selection-required.ts";
+
+export { InvalidEvaluation } from "./errors/invalid-evaluation.ts";

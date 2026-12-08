@@ -2,13 +2,15 @@ import * as Schema from "effect/Schema";
 
 export const AuthZenSubjectSchema = Schema.Struct({
   id: Schema.String,
-  type: Schema.optional(Schema.String),
+  properties: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  type: Schema.String,
 });
 
 export type AuthZenSubject = typeof AuthZenSubjectSchema.Type;
 
 export const AuthZenActionSchema = Schema.Struct({
   name: Schema.String,
+  properties: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
 });
 
 export type AuthZenAction = typeof AuthZenActionSchema.Type;
@@ -38,13 +40,33 @@ export const AuthZenEvaluationResponseSchema = Schema.Struct({
 export type AuthZenEvaluationResponse =
   typeof AuthZenEvaluationResponseSchema.Type;
 
+export const AuthZenEvaluationSemanticSchema = Schema.Literals([
+  "execute_all",
+  "deny_on_first_deny",
+  "permit_on_first_permit",
+]);
+
+export type AuthZenEvaluationSemantic =
+  typeof AuthZenEvaluationSemanticSchema.Type;
+
+const AuthZenPartialEvaluationSchema = Schema.Struct({
+  action: Schema.optional(AuthZenActionSchema),
+  context: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  resource: Schema.optional(AuthZenResourceSchema),
+  subject: Schema.optional(AuthZenSubjectSchema),
+});
+
 export const AuthZenEvaluationsRequestSchema = Schema.Struct({
-  evaluations: Schema.Array(AuthZenEvaluationSchema),
+  action: Schema.optional(AuthZenActionSchema),
+  context: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  evaluations: Schema.optional(Schema.Array(AuthZenPartialEvaluationSchema)),
   options: Schema.optional(
     Schema.Struct({
-      evaluations_semantic: Schema.Literals(["all", "any"]),
+      evaluations_semantic: Schema.optional(AuthZenEvaluationSemanticSchema),
     })
   ),
+  resource: Schema.optional(AuthZenResourceSchema),
+  subject: Schema.optional(AuthZenSubjectSchema),
 });
 
 export type AuthZenEvaluationsRequest =
@@ -58,12 +80,9 @@ export type AuthZenEvaluationsResponse =
   typeof AuthZenEvaluationsResponseSchema.Type;
 
 export const AuthZenConfigurationSchema = Schema.Struct({
-  authorization_api: Schema.Struct({
-    endpoint: Schema.String,
-    evaluation_endpoint: Schema.String,
-    evaluations_endpoint: Schema.String,
-  }),
-  openid: Schema.optional(Schema.String),
+  access_evaluation_endpoint: Schema.String,
+  access_evaluations_endpoint: Schema.optional(Schema.String),
+  policy_decision_point: Schema.String,
 });
 
 export type AuthZenConfiguration = typeof AuthZenConfigurationSchema.Type;

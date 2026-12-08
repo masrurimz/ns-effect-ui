@@ -4,8 +4,10 @@ import {
   BunServices,
 } from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
+import type { Access } from "@ns-effect-ui/contracts";
 import {
   Api,
+  AuthZenApi,
   CurrentUserHttpLive,
   CurrentUserRpcLive,
   TasksRpc,
@@ -28,7 +30,13 @@ import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { AccessLive } from "./access/access-live.ts";
 import { withCurrentSubject } from "./access/current-subject.ts";
+import type { CurrentSubject } from "./access/current-subject.ts";
 import { AuthDb, AuthDbLive } from "./auth/auth-db.ts";
+import {
+  authZenConfiguration,
+  evaluate,
+  evaluateMany,
+} from "./authzen/authzen-handlers.ts";
 import { McpLive } from "./mcp.ts";
 import {
   createHandler,
@@ -293,6 +301,61 @@ const apiLive = HttpApiBuilder.layer(Api).pipe(
   )
 );
 
+const authZenHandlersLive = HttpApiBuilder.group(
+  AuthZenApi,
+  "authzen",
+  Effect.fn(function* buildAuthZenHandlers(handlers) {
+    const accessRepo = yield* AccessRepo;
+    const db = yield* Database;
+
+    const withAccess = <A, E>(
+      effect: Effect.Effect<A, E, Access | CurrentSubject>
+    ) =>
+      Effect.provideService(
+        withCurrentSubject(
+          effect.pipe(
+            Effect.provide(AccessLiveFull),
+            Effect.catchTag("DatabaseError", Effect.die),
+            Effect.catchTag("ConfigError", Effect.die),
+            Effect.catchTag("SqlError", Effect.die)
+          )
+        ),
+        AccessRepo,
+        accessRepo
+      ).pipe(
+        Effect.provideService(Database, db),
+        Effect.catchTag("DatabaseError", Effect.die)
+      );
+
+    return handlers.handleAll({
+      evaluation: ({ payload }) => withAccess(evaluate(payload)),
+      evaluations: ({ payload }) => withAccess(evaluateMany(payload)),
+    });
+  })
+);
+
+const authZenMetadataLive = HttpApiBuilder.group(
+  AuthZenApi,
+  "metadata",
+  Effect.fn(function* buildAuthZenMetadata(handlers) {
+    const url = yield* Config.URL("BETTER_AUTH_URL");
+    const configuration = authZenConfiguration(url.origin);
+
+    return handlers.handleAll({
+      configuration: () => Effect.succeed(configuration),
+    });
+  })
+);
+
+const authZenApiLive = HttpApiBuilder.layer(AuthZenApi).pipe(
+  Layer.provide(authZenHandlersLive),
+  Layer.provide(authZenMetadataLive),
+  Layer.provide(CurrentUserHttpLive),
+  Layer.provide(
+    Layer.mergeAll(BunServices.layer, BunHttpPlatform.layer, Etag.layer)
+  )
+);
+
 const rpcLive = RpcServer.layerHttp({
   group: TasksRpc,
   path: "/rpc",
@@ -308,6 +371,7 @@ const rpcLive = RpcServer.layerHttp({
 export const AppLive = Layer.mergeAll(
   rpcLive,
   apiLive,
+  authZenApiLive,
   McpLive,
   authRoute
 ).pipe(
