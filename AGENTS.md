@@ -22,7 +22,8 @@
 
 - Use Bun only. Run `bun install`. Run `bun <file>`. Never run `npm install` or `pnpm install`.
 - Run one check command: `bun run check`. It runs lint, format, typecheck, per-workspace checks, and tests.
-- Read `node_modules/effect/AGENTS.md` before you write Effect code.
+- Before you write Effect code, follow `.agents/skills/effect-ts/SKILL.md` (the official Effect-TS skill). It sends you to `node_modules/effect/AGENTS.md`, which covers `effect/ui` too, and to the runnable examples in `node_modules/effect/ai-docs/src/`. Trust the installed version over memory: Effect 3 APIs do not exist here.
+- Pure logic stays plain functions over Schema types. IO goes through `Context.Service` with a `layer` and `layerTest`. Boundaries decode with `Schema`. Errors are `Schema.TaggedError`.
 
 ## Fence
 

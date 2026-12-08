@@ -11,5 +11,6 @@ export default defineConfig({
     "apps/mobile/platforms/**",
     "**/App_Resources/**",
     "tools/oxlint/anti-slop/**",
+    ".agents/skills/**",
   ],
 });
