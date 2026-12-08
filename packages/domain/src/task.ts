@@ -18,16 +18,6 @@ export const TaskSchema = Schema.Struct({
 
 export type Task = typeof TaskSchema.Type;
 
-export const PulseSnapshotSchema = Schema.Struct({
-  hostLabel: Schema.String,
-  latencyMs: Schema.Finite,
-  revision: Schema.Finite,
-  runtimeLabel: Schema.String,
-  status: Schema.String,
-});
-
-export type PulseSnapshot = typeof PulseSnapshotSchema.Type;
-
 export const initialTasks: readonly Task[] = [
   {
     done: true,

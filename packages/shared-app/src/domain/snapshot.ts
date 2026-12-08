@@ -4,7 +4,15 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 
-import { PulseSnapshotSchema } from "./task.ts";
+const PulseSnapshotSchema = Schema.Struct({
+  hostLabel: Schema.String,
+  latencyMs: Schema.Finite,
+  revision: Schema.Finite,
+  runtimeLabel: Schema.String,
+  status: Schema.String,
+});
+
+export type PulseSnapshot = typeof PulseSnapshotSchema.Type;
 
 export class FetchPulseSnapshot extends Query.Service<FetchPulseSnapshot>()(
   "pulse/FetchPulseSnapshot",

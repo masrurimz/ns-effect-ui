@@ -1,3 +1,10 @@
+import type { Filter, Priority, Task } from "@ns-effect-ui/domain";
+import {
+  FilterSchema,
+  initialTasks,
+  PrioritySchema,
+  TaskSchema,
+} from "@ns-effect-ui/domain";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Head, UiSchema } from "effect/ui";
@@ -6,13 +13,6 @@ import { Switch } from "effect/ui/kit";
 
 import { TriggerHaptic } from "../domain/haptic.ts";
 import { FetchPulseSnapshot } from "../domain/snapshot.ts";
-import type { Filter, Priority, Task } from "../domain/task.ts";
-import {
-  FilterSchema,
-  initialTasks,
-  PrioritySchema,
-  TaskSchema,
-} from "../domain/task.ts";
 
 export const PulseModelSchema = Schema.Struct({
   compactMode: Schema.Boolean,

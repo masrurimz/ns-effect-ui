@@ -7,15 +7,16 @@ export { FetchPulseSnapshot } from "./domain/snapshot.ts";
 
 export { TriggerHaptic } from "./domain/haptic.ts";
 
+export type { PulseSnapshot } from "./domain/snapshot.ts";
+
 export {
   FilterSchema,
   initialTasks,
   PrioritySchema,
-  PulseSnapshotSchema,
   TaskSchema,
-} from "./domain/task.ts";
+} from "@ns-effect-ui/domain";
 
-export type { Filter, Priority, PulseSnapshot, Task } from "./domain/task.ts";
+export type { Filter, Priority, Task } from "@ns-effect-ui/domain";
 
 export {
   PulseApp,

@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["bench-parse.ts", "bench-android.ts"]
+  "include": ["bench-parse.ts", "bench-android.ts", "deps.test.ts"]
 }
