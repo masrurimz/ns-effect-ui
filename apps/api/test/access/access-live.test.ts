@@ -27,10 +27,20 @@ import {
   Predicate,
   Schema,
 } from "effect";
-import { SecureRandom } from "effect/crypto";
+import { Digest, SecureRandom } from "effect/crypto";
 
 import { AccessLive } from "../../src/access/access-live.ts";
 import { CurrentSubject } from "../../src/access/current-subject.ts";
+
+const expectPending = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  effect.pipe(
+    Effect.flip,
+    Effect.flatMap((failure) =>
+      Predicate.isTagged(failure, "ApprovalPending")
+        ? Effect.succeed(failure)
+        : Effect.fail(failure)
+    )
+  );
 
 const tenantId = "tenant";
 
@@ -58,6 +68,7 @@ const accessAs = (userId: string) =>
   AccessLive.pipe(
     Layer.provide(AccessRepo.layer),
     Layer.provide(SecureRandom.layerWebCrypto),
+    Layer.provide(Digest.layerWebCrypto),
     Layer.provide(currentSubjectLive(userId))
   );
 
@@ -217,6 +228,13 @@ const markDone = (id: string) =>
     yield* db.update(tasks).set({ done: true }).where(eq(tasks.id, id));
   });
 
+const markUndone = (id: string) =>
+  Effect.gen(function* setTaskUndone() {
+    const db = yield* Database;
+
+    yield* db.update(tasks).set({ done: false }).where(eq(tasks.id, id));
+  });
+
 const toggleMany = (before: readonly { readonly id: string }[]) =>
   Effect.gen(function* toggleRows() {
     const db = yield* Database;
@@ -272,6 +290,28 @@ const auditRows = Effect.gen(function* readAuditRows() {
         .toSorted((a, b) =>
           (a.resourceId ?? "").localeCompare(b.resourceId ?? "")
         );
+    })
+  );
+});
+
+const auditActorRows = Effect.gen(function* readAuditActorRows() {
+  const db = yield* Database;
+
+  return yield* db.withTenant(
+    tenantId,
+    Effect.gen(function* selectActorRows() {
+      const rows = yield* db.select().from(accessDecisions);
+
+      return rows
+        .filter(
+          (row) => row.action === "task.toggle" && row.decision === "allow"
+        )
+        .map((row) => ({
+          actChain: row.actChain,
+          actorId: row.actorId,
+          approvalId: row.approvalId,
+          subjectId: row.subjectId,
+        }));
     })
   );
 });
@@ -601,11 +641,31 @@ layer(TestPostgres.layer, {
             "task-east-other",
           ]);
 
+          const pending = yield* expectPending(
+            asUser("agt_agent-1", (access) =>
+              access.write(
+                "task.toggle",
+                { id: "task-east-mine", type: "Task" },
+                undefined,
+                undefined,
+                () => markDone("task-east-mine")
+              )
+            )
+          );
+
+          expect(pending._tag).toBe("ApprovalPending");
+
+          const { approvalId } = pending;
+
+          yield* asUser("eastmember", (access) =>
+            access.approveApproval(approvalId)
+          );
+
           yield* asUser("agt_agent-1", (access) =>
             access.write(
               "task.toggle",
               { id: "task-east-mine", type: "Task" },
-              undefined,
+              { approvalId },
               undefined,
               () => markDone("task-east-mine")
             )
@@ -642,6 +702,188 @@ layer(TestPostgres.layer, {
       )
   );
 
+  it.effect("agent grants never exceed the delegating human", () =>
+    inTree(
+      Effect.gen(function* cappedAgent() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          Effect.gen(function* seedCapped() {
+            yield* db.insert(agents).values({
+              id: "agt_agent-2",
+              name: "agent-2",
+              ownerUserId: "eastmember",
+              tenantId,
+            });
+
+            yield* db.insert(agentDelegations).values({
+              agentId: "agt_agent-2",
+              allowedActions: ["task.read", "task.toggle"],
+              anchors: [{ hierarchy: "ledger", path: "root" }],
+              delegatingUserId: "eastmember",
+              expiresAt: DateTime.toDateUtc(
+                DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+              ),
+              id: "delegation-capped",
+              tenantId,
+            });
+          })
+        );
+
+        const filter = yield* asUser("agt_agent-2", (access) =>
+          access.filter("task.read")
+        );
+
+        expect(yield* visibleTaskIds(filter)).toEqual([
+          "task-east-mine",
+          "task-east-other",
+        ]);
+      })
+    )
+  );
+
+  it.effect("delegating user cannot approve their own delegation", () =>
+    inTree(
+      Effect.gen(function* selfApproval() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          db.insert(agentDelegations).values({
+            agentId: "agt_agent-1",
+            allowedActions: ["task.toggle"],
+            anchors: [{ hierarchy: "ledger", path: "root.east" }],
+            delegatingUserId: "chair",
+            expiresAt: DateTime.toDateUtc(
+              DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+            ),
+            id: "delegation-self",
+            tenantId,
+          })
+        );
+
+        const pending = yield* expectPending(
+          asUser("agt_agent-1", (access) =>
+            access.write(
+              "task.toggle",
+              { id: "task-east-mine", type: "Task" },
+              undefined,
+              undefined,
+              () => markDone("task-east-mine")
+            )
+          )
+        );
+
+        const selfError = yield* Effect.flip(
+          asUser("chair", (access) =>
+            access.approveApproval(pending.approvalId)
+          )
+        );
+
+        expect(selfError._tag).toBe("Forbidden");
+
+        const stillPending = yield* Effect.flip(
+          asUser("agt_agent-1", (access) =>
+            access.write(
+              "task.toggle",
+              { id: "task-east-mine", type: "Task" },
+              { approvalId: pending.approvalId },
+              undefined,
+              () => markDone("task-east-mine")
+            )
+          )
+        );
+
+        expect(stillPending._tag).toBe("Forbidden");
+        expect(yield* taskDone("task-east-mine")).toBe(false);
+      })
+    )
+  );
+
+  it.effect("approval is single-use and the write audits the actor chain", () =>
+    inTree(
+      Effect.gen(function* singleUse() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          db.insert(agentDelegations).values({
+            agentId: "agt_agent-1",
+            allowedActions: ["task.toggle"],
+            anchors: [{ hierarchy: "ledger", path: "root.east" }],
+            delegatingUserId: "chair",
+            expiresAt: DateTime.toDateUtc(
+              DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+            ),
+            id: "delegation-single",
+            tenantId,
+          })
+        );
+
+        const pending = yield* expectPending(
+          asUser("agt_agent-1", (access) =>
+            access.write(
+              "task.toggle",
+              { id: "task-east-mine", type: "Task" },
+              undefined,
+              undefined,
+              () => markDone("task-east-mine")
+            )
+          )
+        );
+
+        const { approvalId } = pending;
+
+        yield* asUser("eastmember", (access) =>
+          access.approveApproval(approvalId)
+        );
+
+        yield* asUser("agt_agent-1", (access) =>
+          access.write(
+            "task.toggle",
+            { id: "task-east-mine", type: "Task" },
+            { approvalId },
+            undefined,
+            () => markDone("task-east-mine")
+          )
+        );
+
+        expect(yield* taskDone("task-east-mine")).toBe(true);
+
+        const replay = yield* Effect.flip(
+          asUser("agt_agent-1", (access) =>
+            access.write(
+              "task.toggle",
+              { id: "task-east-mine", type: "Task" },
+              { approvalId },
+              undefined,
+              () => markUndone("task-east-mine")
+            )
+          )
+        );
+
+        expect(replay._tag).toBe("Forbidden");
+        expect(yield* taskDone("task-east-mine")).toBe(true);
+
+        expect(yield* auditActorRows).toEqual([
+          {
+            actChain: ["chair"],
+            actorId: "agt_agent-1",
+            approvalId,
+            subjectId: "chair",
+          },
+        ]);
+      })
+    )
+  );
+
   it.effect("revoked and expired delegations grant nothing", () =>
     inTree(
       Effect.gen(function* deadDelegation() {
@@ -651,16 +893,29 @@ layer(TestPostgres.layer, {
 
         yield* db.withTenant(
           tenantId,
-          db.insert(agentDelegations).values({
-            agentId: "agt_agent-1",
-            allowedActions: ["task.read", "task.toggle"],
-            anchors: [{ hierarchy: "ledger", path: "root" }],
-            delegatingUserId: "chair",
-            expiresAt: since,
-            id: "delegation-revoked",
-            revokedAt: since,
-            tenantId,
-          })
+          db.insert(agentDelegations).values([
+            {
+              agentId: "agt_agent-1",
+              allowedActions: ["task.read", "task.toggle"],
+              anchors: [{ hierarchy: "ledger", path: "root" }],
+              delegatingUserId: "chair",
+              expiresAt: since,
+              id: "delegation-expired",
+              tenantId,
+            },
+            {
+              agentId: "agt_agent-1",
+              allowedActions: ["task.read", "task.toggle"],
+              anchors: [{ hierarchy: "ledger", path: "root" }],
+              delegatingUserId: "chair",
+              expiresAt: DateTime.toDateUtc(
+                DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+              ),
+              id: "delegation-revoked",
+              revokedAt: since,
+              tenantId,
+            },
+          ])
         );
 
         const filter = yield* asUser("agt_agent-1", (access) =>

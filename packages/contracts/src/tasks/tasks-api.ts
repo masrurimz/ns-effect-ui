@@ -1,4 +1,5 @@
 import {
+  ApprovalPending,
   Forbidden,
   TaskNotFound,
   TaskSchema,
@@ -11,6 +12,8 @@ import { CreateTask, CurrentUserHttp } from "../current-user/current-user.ts";
 
 const taskErrors = [TaskNotFound, Forbidden, TenantSelectionRequired] as const;
 
+const writeErrors = [...taskErrors, ApprovalPending] as const;
+
 export const TasksGroup = HttpApiGroup.make("tasks")
   .add(
     HttpApiEndpoint.get("list", "/tasks", {
@@ -20,21 +23,21 @@ export const TasksGroup = HttpApiGroup.make("tasks")
   )
   .add(
     HttpApiEndpoint.post("create", "/tasks", {
-      error: taskErrors,
+      error: writeErrors,
       payload: CreateTask,
       success: TaskSchema,
     })
   )
   .add(
     HttpApiEndpoint.post("toggle", "/tasks/:id/toggle", {
-      error: taskErrors,
+      error: writeErrors,
       params: Schema.Struct({ id: Schema.String }),
       success: TaskSchema,
     })
   )
   .add(
     HttpApiEndpoint.delete("remove", "/tasks/:id", {
-      error: taskErrors,
+      error: writeErrors,
       params: Schema.Struct({ id: Schema.String }),
     })
   )

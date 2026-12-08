@@ -16,7 +16,7 @@ import { AccessRepo, Database, TasksRepo } from "@ns-effect-ui/db";
 import { AuthBackendError } from "@ns-effect-ui/domain";
 import { BetterAuth, CurrentUserProviderLive } from "@ns-effect-ui/identity";
 import { Config, Effect, Layer, Option, Predicate } from "effect";
-import { SecureRandom } from "effect/crypto";
+import { Digest, SecureRandom } from "effect/crypto";
 import {
   Etag,
   FetchHttpClient,
@@ -77,7 +77,8 @@ const TaskHandlersLive = Layer.mergeAll(
 const AccessLiveFull = AccessLive.pipe(
   Layer.provide(AccessRepo.layer),
   Layer.provide(Database.layer),
-  Layer.provide(SecureRandom.layerWebCrypto)
+  Layer.provide(SecureRandom.layerWebCrypto),
+  Layer.provide(Digest.layerWebCrypto)
 );
 
 const BetterAuthLive = Layer.unwrap(

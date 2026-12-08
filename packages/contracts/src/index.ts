@@ -1,7 +1,13 @@
 export { Access, InviteRejected } from "./access.ts";
 
 export type {
+  AccessService,
+  AgentCredentialSecret,
+  AgentRecord,
   Authorized,
+  DelegationAnchorInput,
+  DelegationCreateInput,
+  DelegationRecord,
   FactStore,
   Model,
   Ref,

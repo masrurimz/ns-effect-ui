@@ -1,5 +1,5 @@
 import { AccessRepo, Database } from "@ns-effect-ui/db";
-import { CurrentUser, userSubject } from "@ns-effect-ui/domain";
+import { CurrentUser, agentSubject, userSubject } from "@ns-effect-ui/domain";
 import type { AccessSubject } from "@ns-effect-ui/domain";
 import { Context, Effect, Ref } from "effect";
 import { SecureRandom } from "effect/crypto";
@@ -72,6 +72,19 @@ export const currentSubject = (requestedTenant?: string) =>
     const subject = yield* db.withTenant(
       tenantId,
       Effect.gen(function* loadSubject() {
+        if (
+          current.principalType === "Agent" &&
+          current.agentId !== undefined
+        ) {
+          const [loaded] = yield* repo.loadSubjects([current.agentId]);
+
+          if (loaded !== undefined) {
+            return loaded;
+          }
+
+          return agentSubject(current.agentId, current.id);
+        }
+
         const [loaded] = yield* repo.loadSubjects([current.id]);
 
         return loaded ?? userSubject(current.id);

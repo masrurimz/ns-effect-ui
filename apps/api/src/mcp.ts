@@ -1,6 +1,7 @@
 import { CreateTask, CurrentUserProvider } from "@ns-effect-ui/contracts";
 import { AccessRepo, Database, TasksRepo } from "@ns-effect-ui/db";
 import {
+  ApprovalPending,
   CurrentUser,
   Forbidden,
   TaskNotFound,
@@ -9,7 +10,7 @@ import {
 } from "@ns-effect-ui/domain";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
-import { SecureRandom } from "effect/crypto";
+import { Digest, SecureRandom } from "effect/crypto";
 
 import { AccessLive } from "./access/access-live.ts";
 import {
@@ -39,6 +40,8 @@ const TaskFailure = Schema.Union([
   TenantSelectionRequired,
 ]);
 
+const WriteFailure = Schema.Union([TaskFailure, ApprovalPending]);
+
 const TaskId = Schema.Struct({ id: Schema.String });
 
 const ListTasks = Tool.make("tasks.list", {
@@ -51,7 +54,7 @@ const ListTasks = Tool.make("tasks.list", {
 const CreateTaskTool = Tool.make("tasks.create", {
   dependencies: [CurrentUser, CurrentSubject],
   description: "Create a task for the current user",
-  failure: TaskFailure,
+  failure: WriteFailure,
   parameters: CreateTask,
   success: TaskSchema,
 });
@@ -59,7 +62,7 @@ const CreateTaskTool = Tool.make("tasks.create", {
 const ToggleTask = Tool.make("tasks.toggle", {
   dependencies: [CurrentUser, CurrentSubject],
   description: "Toggle whether the current user's task is done",
-  failure: TaskFailure,
+  failure: WriteFailure,
   parameters: TaskId,
   success: TaskSchema,
 });
@@ -67,7 +70,7 @@ const ToggleTask = Tool.make("tasks.toggle", {
 const DeleteTask = Tool.make("tasks.delete", {
   dependencies: [CurrentUser, CurrentSubject],
   description: "Delete a task owned by the current user",
-  failure: TaskFailure,
+  failure: WriteFailure,
   parameters: TaskId,
 });
 
@@ -81,7 +84,8 @@ const TasksToolkit = Toolkit.make(
 const AccessLiveFull = AccessLive.pipe(
   Layer.provide(AccessRepo.layer),
   Layer.provide(Database.layer),
-  Layer.provide(SecureRandom.layerWebCrypto)
+  Layer.provide(SecureRandom.layerWebCrypto),
+  Layer.provide(Digest.layerWebCrypto)
 );
 
 const Registrations = Layer.unwrap(

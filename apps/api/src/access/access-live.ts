@@ -1,6 +1,7 @@
 import { Access, InviteRejected } from "@ns-effect-ui/contracts";
 import type {
   Authorized,
+  DelegationCreateInput,
   WriteChange,
   WriteManyContext,
 } from "@ns-effect-ui/contracts";
@@ -10,12 +11,16 @@ import {
   accessDecisions,
   currentTenantId,
 } from "@ns-effect-ui/db";
+import type { ApprovalRow } from "@ns-effect-ui/db";
 import {
+  ApprovalPending,
   DatabaseError,
   DeniedSchema,
   Forbidden,
   NotFound,
+  hierarchy,
   model,
+  path,
   subjectUserId,
   userSubject,
 } from "@ns-effect-ui/domain";
@@ -27,8 +32,16 @@ import type {
   ResourceValue,
   WriteAction,
 } from "@ns-effect-ui/domain";
-import { Data, DateTime, Effect, Layer, Option, Result } from "effect";
-import { SecureRandom } from "effect/crypto";
+import {
+  Data,
+  DateTime,
+  Effect,
+  Layer,
+  Option,
+  Predicate,
+  Result,
+} from "effect";
+import { Digest, SecureRandom } from "effect/crypto";
 
 import { CurrentSubject } from "./current-subject.ts";
 import { DenialRecorder } from "./request-context.ts";
@@ -146,12 +159,40 @@ const evaluate = (
   );
 };
 
+interface DigestResource {
+  readonly id?: string | undefined;
+  readonly ids?: readonly string[] | undefined;
+  readonly type: string;
+}
+
+const stripApproval = (
+  context: { readonly approvalId?: string | undefined } | undefined
+) => {
+  if (context === undefined) {
+    return {};
+  }
+
+  return Object.fromEntries(
+    Object.entries(context).filter(([key]) => key !== "approvalId")
+  );
+};
+
+const approvalDigestInput = (input: {
+  readonly action: string;
+  readonly resource: DigestResource;
+  readonly context: object;
+  readonly payloadJson: string;
+  readonly delegationId: string;
+}): string =>
+  `${input.action}|${input.delegationId}|${JSON.stringify(input.context)}|${input.payloadJson}|${JSON.stringify(input.resource)}`;
+
 export const AccessLive = Layer.effect(
   Access,
   Effect.gen(function* buildAccessLive() {
     const repo = yield* AccessRepo;
     const db = yield* Database;
     const random = yield* SecureRandom.SecureRandom;
+    const digestService = yield* Digest.Digest;
 
     const withTenant = <A, E, R>(
       tenantId: string | undefined,
@@ -173,7 +214,7 @@ export const AccessLive = Layer.effect(
       );
 
       if (tenantId === undefined) {
-        return yield* Effect.fail(tenantMissing());
+        return yield* tenantMissing();
       }
 
       const rows = yield* Effect.all(
@@ -253,10 +294,161 @@ export const AccessLive = Layer.effect(
       }
     );
 
+    const approvalForbidden = (rule: string) =>
+      new Forbidden({
+        decisionId: grants.version,
+        message: "approval invalid",
+        rules: [rule],
+      });
+
+    const approverAllows = Effect.fn("access.approverAllows")(
+      function* approverAllows(approverId: string, approval: ApprovalRow) {
+        const { action } = approval;
+
+        const actionName = Object.keys(model.config.actions).find(
+          (key): key is ActionName<Config> =>
+            key in model.config.actions && key === action
+        );
+
+        if (actionName === undefined) {
+          return false;
+        }
+
+        const seats = yield* repo.loadSeats(approverId, true);
+        const overrides = yield* repo.loadOverrides(seats, true);
+        const now = yield* DateTime.now;
+
+        const approverGrants = model.compileGrants(
+          seats,
+          overrides,
+          now,
+          userSubject(approverId)
+        );
+
+        const ids = approval.resourceId.split(",").filter((id) => id !== "");
+
+        const resources = yield* repo.loadFacts(
+          ids.map((id) => ({ id, type: approval.resourceType }))
+        );
+
+        if (resources.length !== ids.length) {
+          return false;
+        }
+
+        return resources.every(
+          (resource) => evaluate(approverGrants, actionName, resource).allowed
+        );
+      }
+    );
+
+    const agentApprovalGate = (input: {
+      readonly action: string;
+      readonly resourceType: string;
+      readonly resourceId: string;
+      readonly resource: DigestResource;
+      readonly context:
+        | { readonly approvalId?: string | undefined }
+        | undefined;
+      readonly payloadJson: string;
+      readonly approvalId: string | undefined;
+    }): Effect.Effect<
+      { readonly approvalId: string; readonly delegationId: string } | null,
+      ApprovalPending | Forbidden | DatabaseError
+    > =>
+      Effect.gen(function* runGate() {
+        if (subject.type !== "Agent") {
+          return null;
+        }
+
+        const delegation = Option.getOrUndefined(
+          yield* repo.loadActiveDelegationRecord(subject.id)
+        );
+
+        if (delegation === undefined) {
+          return yield* approvalForbidden("approval:no-delegation");
+        }
+
+        const digest = yield* digestService.digestHex(
+          Digest.sha256,
+          new TextEncoder().encode(
+            approvalDigestInput({
+              action: input.action,
+              context: stripApproval(input.context),
+              delegationId: delegation.id,
+              payloadJson: input.payloadJson,
+              resource: input.resource,
+            })
+          )
+        );
+
+        if (input.approvalId === undefined) {
+          const now = yield* DateTime.now;
+
+          const id = yield* random
+            .uuidV4()
+            .pipe(Effect.map((value) => `appr_${value}`));
+
+          const expiresAt = DateTime.toDate(DateTime.add(now, { minutes: 15 }));
+
+          const row = yield* repo.createApproval({
+            action: input.action,
+            agentId: subject.id,
+            delegationId: delegation.id,
+            digest,
+            expiresAt,
+            id,
+            resourceId: input.resourceId,
+            resourceType: input.resourceType,
+            tenantId,
+          });
+
+          return yield* new ApprovalPending({
+            approvalId: row.id,
+            message: "Approval pending",
+          });
+        }
+
+        const approval = Option.getOrUndefined(
+          yield* repo.loadApproval(input.approvalId)
+        );
+
+        if (approval === undefined) {
+          return yield* approvalForbidden("approval:not-found");
+        }
+
+        const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+        const { approverId } = approval;
+
+        if (
+          approval.agentId !== subject.id ||
+          approval.delegationId !== delegation.id ||
+          approval.action !== input.action ||
+          approval.resourceType !== input.resourceType ||
+          approval.resourceId !== input.resourceId ||
+          approval.digest !== digest ||
+          approval.status !== "pending" ||
+          approverId === null ||
+          approverId === undefined ||
+          approval.expiresAt.getTime() <= nowMs
+        ) {
+          return yield* approvalForbidden("approval:invalid");
+        }
+
+        if (approverId === delegation.delegatingUserId) {
+          return yield* approvalForbidden("approval:self-approval");
+        }
+
+        if (!(yield* approverAllows(approverId, approval))) {
+          return yield* approvalForbidden("approval:approver-denied");
+        }
+
+        return { approvalId: approval.id, delegationId: delegation.id };
+      });
+
     const writeMany = <A extends WriteAction<Config>, P, E, R>(
       action: A,
       refs: { readonly ids: readonly string[] },
-      _context: WriteManyContext | undefined,
+      context: WriteManyContext | undefined,
       payload: P,
       body: (
         before: readonly Authorized<Config["actions"][A]["on"]>[],
@@ -264,7 +456,7 @@ export const AccessLive = Layer.effect(
       ) => Effect.Effect<readonly WriteChange[], E, R>
     ): Effect.Effect<
       readonly WriteChange[],
-      Forbidden | DatabaseError | E,
+      ApprovalPending | Forbidden | DatabaseError | E,
       R
     > => {
       const ids = [...new Set(refs.ids)];
@@ -344,6 +536,39 @@ export const AccessLive = Layer.effect(
             });
           }
 
+          const sortedIds = [...ids].toSorted();
+
+          const gated = yield* agentApprovalGate({
+            action,
+            approvalId: context?.approvalId,
+            context,
+            payloadJson: JSON.stringify(payload ?? null),
+            resource: { ids: sortedIds, type: resourceType },
+            resourceId: sortedIds.join(","),
+            resourceType,
+          }).pipe(
+            Effect.map(Result.succeed),
+            Effect.catchTag("ApprovalPending", (error) =>
+              Effect.succeed(Result.fail(error))
+            )
+          );
+
+          if (Result.isFailure(gated)) {
+            return Result.fail(gated.failure);
+          }
+
+          const gate = gated.success;
+
+          if (gate !== null) {
+            const consumed = yield* repo.consumeApproval({
+              approvalId: gate.approvalId,
+            });
+
+            if (!consumed) {
+              return yield* approvalForbidden("approval:consumed");
+            }
+          }
+
           const before: readonly Authorized<Config["actions"][A]["on"]>[] =
             beforeRows.map((resource) => ({
               ...resource,
@@ -381,8 +606,12 @@ export const AccessLive = Layer.effect(
 
           yield* insertAudit(
             changed.map((change): AuditEntry => ({
+              actChain:
+                gate === null ? undefined : [subjectUserId(grants.subject)],
               action,
+              actorId: gate === null ? undefined : subject.id,
               after: change.after,
+              approvalId: gate === null ? undefined : gate.approvalId,
               before: beforeById.get(change.id) ?? null,
               decision: "allow",
               reasons,
@@ -392,7 +621,7 @@ export const AccessLive = Layer.effect(
             }))
           );
 
-          return changed;
+          return Result.succeed(changed);
         })
       ).pipe(
         Effect.catchIf(
@@ -403,6 +632,11 @@ export const AccessLive = Layer.effect(
 
               return yield* refused.failure;
             })
+        ),
+        Effect.flatMap((outcome) =>
+          Result.isFailure(outcome)
+            ? Effect.fail(outcome.failure)
+            : Effect.succeed(outcome.success)
         )
       );
     };
@@ -573,8 +807,410 @@ export const AccessLive = Layer.effect(
         );
       });
 
+    const humanSubjectId = (): Effect.Effect<string, Forbidden> =>
+      Effect.gen(function* readHumanSubject() {
+        if (subject.type !== "User") {
+          return yield* new Forbidden({
+            decisionId: grants.version,
+            message: "agents cannot manage access",
+            rules: ["agent:human-required"],
+          });
+        }
+
+        return subject.id;
+      });
+
+    const checkAnchor = (orgId: string, hierarchyName: string) =>
+      Effect.gen(function* checkAnchorEffect() {
+        const [loaded] = yield* repo.loadFacts([
+          { hierarchy: hierarchyName, id: orgId, type: "Org" },
+        ]);
+
+        const resource = loaded ?? placeholder(orgId, "Org");
+        const lockedGrants = yield* compileForSubject(subject);
+        const decision = evaluate(lockedGrants, "delegation.create", resource);
+
+        if (!decision.allowed) {
+          yield* recordAudits([
+            denial(
+              "delegation.create",
+              subjectUserId(subject),
+              { id: orgId, type: "Org" },
+              decision.reasons
+            ),
+          ]);
+
+          return yield* denyError(lockedGrants, resource, decision);
+        }
+
+        yield* recordAudits([
+          {
+            action: "delegation.create",
+            decision: "allow",
+            reasons: decision.reasons,
+            resourceId: orgId,
+            resourceType: "Org",
+            subjectId: subjectUserId(subject),
+          },
+        ]);
+
+        return resource;
+      });
+
+    const createAgent = (input: { readonly name: string }) =>
+      withTenant(
+        tenantId,
+        Effect.gen(function* createAgentEffect() {
+          const ownerUserId = yield* humanSubjectId();
+
+          yield* checkAnchor(tenantId, "ref");
+
+          const id = yield* random
+            .uuidV4()
+            .pipe(Effect.map((value) => `agt_${value}`));
+
+          const row = yield* repo.createAgent({
+            id,
+            name: input.name,
+            ownerUserId,
+            tenantId,
+          });
+
+          return {
+            createdAt: DateTime.makeUnsafe(row.createdAt.toISOString()),
+            id: row.id,
+            name: row.name,
+            ownerUserId: row.ownerUserId,
+            tenantId: row.tenantId,
+          };
+        })
+      );
+
+    const revokeAgent = (id: string) =>
+      withTenant(
+        tenantId,
+        Effect.gen(function* revokeAgentEffect() {
+          const ownerUserId = yield* humanSubjectId();
+          const agent = Option.getOrUndefined(yield* repo.loadAgent(id));
+
+          if (agent === undefined) {
+            return false;
+          }
+
+          if (agent.ownerUserId !== ownerUserId) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "agents are owned by another user",
+              rules: ["agent:owner-mismatch"],
+            });
+          }
+
+          return yield* repo.revokeAgent({
+            agentId: id,
+            ownerUserId,
+            tenantId,
+          });
+        })
+      );
+
+    const createAgentCredential = (agentId: string) =>
+      withTenant(
+        tenantId,
+        Effect.gen(function* createAgentCredentialEffect() {
+          const ownerUserId = yield* humanSubjectId();
+          const agent = Option.getOrUndefined(yield* repo.loadAgent(agentId));
+
+          if (agent === undefined) {
+            return yield* new NotFound({ id: agentId, resourceType: "Agent" });
+          }
+
+          if (agent.ownerUserId !== ownerUserId) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "agents are owned by another user",
+              rules: ["agent:owner-mismatch"],
+            });
+          }
+
+          const secretId = yield* random.uuidV4();
+          const credentialId = yield* random.uuidV4();
+          const token = `agt_${secretId}`;
+
+          const tokenHash = yield* digestService.digestHex(
+            Digest.sha256,
+            new TextEncoder().encode(token)
+          );
+
+          const row = yield* repo.createAgentCredential({
+            agentId,
+            id: `cred_${credentialId}`,
+            tenantId,
+            tokenHash,
+          });
+
+          return {
+            agentId: row.agentId,
+            id: row.id,
+            tenantId: row.tenantId,
+            token,
+          };
+        })
+      );
+
+    const revokeAgentCredential = (id: string) =>
+      withTenant(
+        tenantId,
+        Effect.gen(function* revokeAgentCredentialEffect() {
+          const ownerUserId = yield* humanSubjectId();
+
+          const credential = Option.getOrUndefined(
+            yield* repo.loadAgentCredentialById(id)
+          );
+
+          if (credential === undefined) {
+            return false;
+          }
+
+          const agent = Option.getOrUndefined(
+            yield* repo.loadAgent(credential.agentId)
+          );
+
+          if (agent === undefined || agent.ownerUserId !== ownerUserId) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "agents are owned by another user",
+              rules: ["agent:owner-mismatch"],
+            });
+          }
+
+          return yield* repo.revokeAgentCredential({
+            credentialId: id,
+            ownerUserId,
+            tenantId,
+          });
+        })
+      );
+
+    const createDelegation = (input: DelegationCreateInput) =>
+      withTenant(
+        tenantId,
+        Effect.gen(function* createDelegationEffect() {
+          const ownerUserId = yield* humanSubjectId();
+
+          if (input.anchors.length === 0) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "delegation requires an anchor",
+              rules: ["delegation:anchor-required"],
+            });
+          }
+
+          const now = yield* DateTime.now;
+
+          if (DateTime.isLessThanOrEqualTo(input.expiresAt, now)) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "delegation is already expired",
+              rules: ["delegation:expired"],
+            });
+          }
+
+          const agent = Option.getOrUndefined(
+            yield* repo.loadAgent(input.agentId)
+          );
+
+          if (agent === undefined) {
+            return yield* new NotFound({
+              id: input.agentId,
+              resourceType: "Agent",
+            });
+          }
+
+          if (agent.ownerUserId !== ownerUserId) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "agents are owned by another user",
+              rules: ["agent:owner-mismatch"],
+            });
+          }
+
+          const anchors = yield* Effect.all(
+            input.anchors.map((anchor) =>
+              Effect.gen(function* checkedAnchor() {
+                const resource = yield* checkAnchor(
+                  anchor.orgId,
+                  anchor.hierarchy
+                );
+
+                const placement = resource.placements.find(
+                  (item) => item.hierarchy === hierarchy(anchor.hierarchy)
+                );
+
+                if (placement === undefined) {
+                  return yield* new NotFound({
+                    id: anchor.orgId,
+                    resourceType: "Org",
+                  });
+                }
+
+                return {
+                  hierarchy: hierarchy(anchor.hierarchy),
+                  path: path(placement.path),
+                };
+              })
+            )
+          );
+
+          const id = yield* random
+            .uuidV4()
+            .pipe(Effect.map((value) => `del_${value}`));
+
+          const row = yield* repo.createDelegation({
+            agentId: input.agentId,
+            allowedActions: input.allowedActions,
+            anchors,
+            delegatingUserId: ownerUserId,
+            expiresAt: DateTime.toDateUtc(input.expiresAt),
+            id,
+            tenantId,
+          });
+
+          return {
+            allowedActions: row.allowedActions,
+            anchors: row.anchors.map((anchor) => ({
+              hierarchy: anchor.hierarchy,
+              path: anchor.path,
+            })),
+            delegatingUserId: row.delegatingUserId,
+            expiresAt: row.expiresAt,
+            id: row.id,
+            revokedAt: row.revokedAt,
+          };
+        })
+      );
+
+    const revokeDelegation = (id: string) =>
+      withTenant(
+        tenantId,
+        Effect.gen(function* revokeDelegationEffect() {
+          const ownerUserId = yield* humanSubjectId();
+
+          const delegation = Option.getOrUndefined(
+            yield* repo.loadDelegationById(id)
+          );
+
+          if (delegation === undefined) {
+            return false;
+          }
+
+          if (delegation.delegatingUserId !== ownerUserId) {
+            return yield* new Forbidden({
+              decisionId: grants.version,
+              message: "delegations are owned by another user",
+              rules: ["delegation:owner-mismatch"],
+            });
+          }
+
+          for (const anchor of delegation.anchors) {
+            const orgId = Option.getOrUndefined(
+              yield* repo.loadOrgIdByPath(anchor.hierarchy, anchor.path)
+            );
+
+            if (orgId === undefined) {
+              return yield* new NotFound({ id, resourceType: "Org" });
+            }
+
+            yield* checkAnchor(orgId, anchor.hierarchy);
+          }
+
+          return yield* repo.revokeDelegation({
+            delegatingUserId: ownerUserId,
+            delegationId: id,
+            tenantId,
+          });
+        })
+      );
+
     const service: Access["Service"] = {
       acceptInvite,
+      approveApproval: (approvalId) =>
+        withTenant(
+          tenantId,
+          Effect.gen(function* approveApprovalEffect() {
+            const approverId = yield* humanSubjectId();
+
+            const approval = Option.getOrUndefined(
+              yield* repo.loadApproval(approvalId)
+            );
+
+            if (approval === undefined) {
+              return yield* new NotFound({
+                id: approvalId,
+                resourceType: "Approval",
+              });
+            }
+
+            const delegation = Option.getOrUndefined(
+              yield* repo.loadDelegationById(approval.delegationId)
+            );
+
+            if (delegation === undefined) {
+              return yield* new NotFound({
+                id: approval.delegationId,
+                resourceType: "Delegation",
+              });
+            }
+
+            if (delegation.delegatingUserId === approverId) {
+              return yield* new Forbidden({
+                decisionId: grants.version,
+                message: "delegating user cannot approve",
+                rules: ["approval:self-approval"],
+              });
+            }
+
+            if (approval.status !== "pending" || approval.approverId !== null) {
+              return yield* new Forbidden({
+                decisionId: grants.version,
+                message: "approval already decided",
+                rules: ["approval:decided"],
+              });
+            }
+
+            const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+
+            if (approval.expiresAt.getTime() <= nowMs) {
+              return yield* new Forbidden({
+                decisionId: grants.version,
+                message: "approval expired",
+                rules: ["approval:expired"],
+              });
+            }
+
+            if (!(yield* approverAllows(approverId, approval))) {
+              return yield* new Forbidden({
+                decisionId: grants.version,
+                message: "approver is not authorized",
+                rules: ["approval:approver-denied"],
+              });
+            }
+
+            const approved = yield* repo.setApprovalApprover({
+              approvalId,
+              approverId,
+            });
+
+            if (!approved) {
+              return yield* new Forbidden({
+                decisionId: grants.version,
+                message: "approval already decided",
+                rules: ["approval:decided"],
+              });
+            }
+
+            return yield* Effect.void;
+          })
+        ),
       check: (items) =>
         withTenant(
           tenantId,
@@ -631,6 +1267,9 @@ export const AccessLive = Layer.effect(
             return decisions;
           })
         ),
+      createAgent,
+      createAgentCredential,
+      createDelegation,
       filter: (action) => Effect.succeed(model.scopeFilter(grants, action)),
       grants: Effect.succeed(grants),
       require: (action, ref) =>
@@ -673,6 +1312,9 @@ export const AccessLive = Layer.effect(
             return yield* denyError(grants, resource, decision);
           })
         ),
+      revokeAgent,
+      revokeAgentCredential,
+      revokeDelegation,
       write: (action, ref, context, payload, body) =>
         Effect.gen(function* writeResource() {
           const outcome = yield* withTenant(
@@ -708,12 +1350,49 @@ export const AccessLive = Layer.effect(
                 );
               }
 
+              const approvalId = context?.approvalId;
+
+              const gated = yield* agentApprovalGate({
+                action,
+                approvalId,
+                context,
+                payloadJson: JSON.stringify(payload ?? null),
+                resource: { id: ref.id, type: ref.type },
+                resourceId: ref.id,
+                resourceType: ref.type,
+              }).pipe(
+                Effect.map(Result.succeed),
+                Effect.catchTag("ApprovalPending", (error) =>
+                  Effect.succeed(Result.fail(error))
+                )
+              );
+
+              if (Result.isFailure(gated)) {
+                return Result.fail(gated.failure);
+              }
+
+              const gate = gated.success;
+
+              if (gate !== null) {
+                const consumed = yield* repo.consumeApproval({
+                  approvalId: gate.approvalId,
+                });
+
+                if (!consumed) {
+                  return yield* approvalForbidden("approval:consumed");
+                }
+              }
+
               const value = yield* body(authorized(resource, ref), payload);
 
               yield* insertAudit([
                 {
+                  actChain:
+                    gate === null ? undefined : [subjectUserId(grants.subject)],
                   action,
+                  actorId: gate === null ? undefined : subject.id,
                   after: value,
+                  approvalId: gate === null ? undefined : gate.approvalId,
                   before: resource,
                   decision: "allow",
                   reasons: decision.reasons,
@@ -727,7 +1406,7 @@ export const AccessLive = Layer.effect(
             })
           );
 
-          if (Result.isFailure(outcome)) {
+          if (Predicate.isTagged(outcome, "Failure")) {
             return yield* outcome.failure;
           }
 

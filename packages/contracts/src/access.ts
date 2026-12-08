@@ -7,6 +7,7 @@ import {
   subjectId,
 } from "@ns-effect-ui/domain";
 import type {
+  ApprovalPending,
   DatabaseError,
   ConditionValue,
   ActionContextFor,
@@ -21,8 +22,49 @@ import type {
   WriteOrCreateAction,
 } from "@ns-effect-ui/domain";
 import { Context, Effect, Layer } from "effect";
+import type { DateTime as DateTimeType } from "effect";
 
 import { InviteRejected } from "./invite-rejected.ts";
+
+export interface AgentRecord {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly ownerUserId: string;
+  readonly name: string;
+  readonly createdAt: DateTimeType.Utc;
+  readonly disabledAt?: DateTimeType.Utc;
+}
+
+export interface DelegationAnchorInput {
+  readonly orgId: string;
+  readonly hierarchy: string;
+}
+
+export interface DelegationCreateInput {
+  readonly agentId: string;
+  readonly allowedActions: readonly string[];
+  readonly anchors: readonly DelegationAnchorInput[];
+  readonly expiresAt: DateTimeType.Utc;
+}
+
+export interface DelegationRecord {
+  readonly id: string;
+  readonly delegatingUserId: string;
+  readonly allowedActions: readonly string[];
+  readonly anchors: readonly {
+    readonly hierarchy: string;
+    readonly path: string;
+  }[];
+  readonly expiresAt: DateTimeType.Utc;
+  readonly revokedAt?: DateTimeType.Utc | undefined;
+}
+
+export interface AgentCredentialSecret {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly agentId: string;
+  readonly token: string;
+}
 
 export type Model = typeof model;
 
@@ -48,8 +90,10 @@ export type FactStore = Readonly<Record<string, ResourceFacts>>;
 
 export type WriteContext<A extends ActionName<Config>> =
   ActionContextFor<Config, A> extends undefined
-    ? undefined
-    : ActionContextFor<Config, A>;
+    ? { readonly approvalId?: string } | undefined
+    : ActionContextFor<Config, A> & {
+        readonly approvalId?: string;
+      };
 
 export interface WriteManyContext {
   readonly approvalId?: string;
@@ -79,7 +123,11 @@ export interface AccessService {
       resource: Authorized<ActionResourceName<Config, A>>,
       payload: P
     ) => Effect.Effect<T, E, R>
-  ) => Effect.Effect<T, Forbidden | NotFound | DatabaseError | E, R>;
+  ) => Effect.Effect<
+    T,
+    ApprovalPending | Forbidden | NotFound | DatabaseError | E,
+    R
+  >;
   readonly writeMany: <A extends WriteAction<Config>, P, E, R>(
     action: A,
     refs: {
@@ -91,7 +139,11 @@ export interface AccessService {
       before: readonly Authorized<Config["actions"][A]["on"]>[],
       payload: P
     ) => Effect.Effect<readonly WriteChange[], E, R>
-  ) => Effect.Effect<readonly WriteChange[], Forbidden | DatabaseError | E, R>;
+  ) => Effect.Effect<
+    readonly WriteChange[],
+    ApprovalPending | Forbidden | DatabaseError | E,
+    R
+  >;
   readonly filter: <A extends NoContextAction<Config>>(
     action: A
   ) => Effect.Effect<ScopeFilter<Config, A>>;
@@ -108,6 +160,30 @@ export interface AccessService {
     readonly userId: string;
   }) => Effect.Effect<void, InviteRejected | DatabaseError>;
   readonly grants: Effect.Effect<Grants>;
+  readonly createAgent: (input: {
+    readonly name: string;
+  }) => Effect.Effect<AgentRecord, Forbidden | NotFound | DatabaseError>;
+  readonly revokeAgent: (
+    id: string
+  ) => Effect.Effect<boolean, Forbidden | DatabaseError>;
+  readonly createAgentCredential: (
+    agentId: string
+  ) => Effect.Effect<
+    AgentCredentialSecret,
+    Forbidden | NotFound | DatabaseError
+  >;
+  readonly revokeAgentCredential: (
+    id: string
+  ) => Effect.Effect<boolean, Forbidden | DatabaseError>;
+  readonly createDelegation: (
+    input: DelegationCreateInput
+  ) => Effect.Effect<DelegationRecord, Forbidden | NotFound | DatabaseError>;
+  readonly revokeDelegation: (
+    id: string
+  ) => Effect.Effect<boolean, Forbidden | NotFound | DatabaseError>;
+  readonly approveApproval: (
+    approvalId: string
+  ) => Effect.Effect<void, Forbidden | NotFound | DatabaseError>;
 }
 
 export class Access extends Context.Service<Access, AccessService>()(
@@ -221,6 +297,14 @@ export class Access extends Context.Service<Access, AccessService>()(
     const service: AccessService = {
       acceptInvite: () =>
         Effect.fail(new InviteRejected({ reason: "invite-not-found" })),
+      approveApproval: () =>
+        Effect.fail(
+          new Forbidden({
+            decisionId: "test",
+            message: "Forbidden",
+            rules: ["no-grant"],
+          })
+        ),
       check: (items) =>
         Effect.succeed(
           model.check(
@@ -232,12 +316,39 @@ export class Access extends Context.Service<Access, AccessService>()(
             }))
           )
         ),
+      createAgent: () =>
+        Effect.fail(
+          new Forbidden({
+            decisionId: "test",
+            message: "Forbidden",
+            rules: ["no-grant"],
+          })
+        ),
+      createAgentCredential: () =>
+        Effect.fail(
+          new Forbidden({
+            decisionId: "test",
+            message: "Forbidden",
+            rules: ["no-grant"],
+          })
+        ),
+      createDelegation: () =>
+        Effect.fail(
+          new Forbidden({
+            decisionId: "test",
+            message: "Forbidden",
+            rules: ["no-grant"],
+          })
+        ),
       filter: (action) => Effect.succeed(model.scopeFilter(grants, action)),
       grants: Effect.succeed(grants),
       require: (action, ref) =>
         Effect.gen(function* run() {
           return yield* checkOne(action, ref);
         }),
+      revokeAgent: () => Effect.succeed(false),
+      revokeAgentCredential: () => Effect.succeed(false),
+      revokeDelegation: () => Effect.succeed(false),
       write: (action, ref, context, payload, body) =>
         Effect.gen(function* run() {
           const resource = yield* checkOne(action, ref, context);

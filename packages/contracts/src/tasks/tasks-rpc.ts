@@ -1,4 +1,5 @@
 import {
+  ApprovalPending,
   Forbidden,
   TaskNotFound,
   TaskSchema,
@@ -11,20 +12,27 @@ import { CreateTask, CurrentUserRpc } from "../current-user/current-user.ts";
 
 const errors = Schema.Union([TaskNotFound, Forbidden, TenantSelectionRequired]);
 
+const writeErrors = Schema.Union([
+  TaskNotFound,
+  Forbidden,
+  TenantSelectionRequired,
+  ApprovalPending,
+]);
+
 export const TasksRpc = RpcGroup.make(
   Rpc.make("tasks.list", { error: errors, success: Schema.Array(TaskSchema) }),
   Rpc.make("tasks.create", {
-    error: errors,
+    error: writeErrors,
     payload: CreateTask,
     success: TaskSchema,
   }),
   Rpc.make("tasks.toggle", {
-    error: errors,
+    error: writeErrors,
     payload: Schema.Struct({ id: Schema.String }),
     success: TaskSchema,
   }),
   Rpc.make("tasks.delete", {
-    error: errors,
+    error: writeErrors,
     payload: Schema.Struct({ id: Schema.String }),
   })
 ).middleware(CurrentUserRpc);
