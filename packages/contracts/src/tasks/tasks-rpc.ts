@@ -1,10 +1,15 @@
-import { Forbidden, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
+import {
+  Forbidden,
+  TaskNotFound,
+  TaskSchema,
+  TenantSelectionRequired,
+} from "@ns-effect-ui/domain";
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 
 import { CreateTask, CurrentUserRpc } from "../current-user/current-user.ts";
 
-const errors = Schema.Union([TaskNotFound, Forbidden]);
+const errors = Schema.Union([TaskNotFound, Forbidden, TenantSelectionRequired]);
 
 export const TasksRpc = RpcGroup.make(
   Rpc.make("tasks.list", { error: errors, success: Schema.Array(TaskSchema) }),

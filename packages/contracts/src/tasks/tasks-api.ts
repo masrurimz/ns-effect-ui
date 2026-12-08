@@ -1,10 +1,15 @@
-import { Forbidden, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
+import {
+  Forbidden,
+  TaskNotFound,
+  TaskSchema,
+  TenantSelectionRequired,
+} from "@ns-effect-ui/domain";
 import { Schema } from "effect";
 import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
 
 import { CreateTask, CurrentUserHttp } from "../current-user/current-user.ts";
 
-const taskErrors = [TaskNotFound, Forbidden] as const;
+const taskErrors = [TaskNotFound, Forbidden, TenantSelectionRequired] as const;
 
 export const TasksGroup = HttpApiGroup.make("tasks")
   .add(

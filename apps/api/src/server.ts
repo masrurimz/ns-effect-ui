@@ -27,6 +27,7 @@ import { OtlpSerialization, OtlpTracer } from "effect/observability";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
 import { AccessLive } from "./access/access-live.ts";
+import { withCurrentSubject } from "./access/current-subject.ts";
 import { AuthDb, AuthDbLive } from "./auth/auth-db.ts";
 import { McpLive } from "./mcp.ts";
 import {
@@ -58,7 +59,11 @@ const TasksRepoLive = TasksRepo.layer.pipe(
 
 const AccessRepoLive = AccessRepo.layer.pipe(Layer.provide(Database.layer));
 
-const TaskHandlersLive = Layer.mergeAll(TasksRepoLive, AccessRepoLive);
+const TaskHandlersLive = Layer.mergeAll(
+  TasksRepoLive,
+  AccessRepoLive,
+  Database.layer
+);
 
 const AccessLiveFull = AccessLive.pipe(
   Layer.provide(AccessRepo.layer),
@@ -82,37 +87,82 @@ const tasksRpcLive = Layer.unwrap(
   Effect.gen(function* buildTasksRpc() {
     const repo = yield* TasksRepo;
     const accessRepo = yield* AccessRepo;
+    const db = yield* Database;
 
     return TasksRpc.toLayer({
       "tasks.create": (payload) =>
-        Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
-          Effect.provideService(AccessRepo, accessRepo),
-          Effect.provide(AccessLiveFull),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
+              Effect.provideService(AccessRepo, accessRepo),
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
       "tasks.delete": (payload) =>
-        Effect.provideService(deleteHandler(payload.id), TasksRepo, repo).pipe(
-          Effect.provide(AccessLiveFull),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(
+              deleteHandler(payload.id),
+              TasksRepo,
+              repo
+            ).pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
       "tasks.list": () =>
-        Effect.provideService(listHandler(), TasksRepo, repo).pipe(
-          Effect.provideService(AccessRepo, accessRepo),
-          Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(listHandler(), TasksRepo, repo).pipe(
+              Effect.provideService(AccessRepo, accessRepo),
+              Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
       "tasks.toggle": (payload) =>
-        Effect.provideService(toggleHandler(payload.id), TasksRepo, repo).pipe(
-          Effect.provide(AccessLiveFull),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(
+              toggleHandler(payload.id),
+              TasksRepo,
+              repo
+            ).pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
     });
   })
@@ -128,37 +178,82 @@ const tasksApiLive = HttpApiBuilder.group(
   Effect.fn(function* buildTasksHandlers(handlers) {
     const repo = yield* TasksRepo;
     const accessRepo = yield* AccessRepo;
+    const db = yield* Database;
 
     return handlers.handleAll({
       create: ({ payload }) =>
-        Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
-          Effect.provideService(AccessRepo, accessRepo),
-          Effect.provide(AccessLiveFull),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
+              Effect.provideService(AccessRepo, accessRepo),
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
       list: () =>
-        Effect.provideService(listHandler(), TasksRepo, repo).pipe(
-          Effect.provideService(AccessRepo, accessRepo),
-          Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(listHandler(), TasksRepo, repo).pipe(
+              Effect.provideService(AccessRepo, accessRepo),
+              Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
       remove: ({ params }) =>
-        Effect.provideService(deleteHandler(params.id), TasksRepo, repo).pipe(
-          Effect.provide(AccessLiveFull),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(
+              deleteHandler(params.id),
+              TasksRepo,
+              repo
+            ).pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
       toggle: ({ params }) =>
-        Effect.provideService(toggleHandler(params.id), TasksRepo, repo).pipe(
-          Effect.provide(AccessLiveFull),
-          Effect.catchTag("DatabaseError", Effect.die),
-          Effect.catchTag("ConfigError", Effect.die),
-          Effect.catchTag("SqlError", Effect.die)
+        Effect.provideService(
+          withCurrentSubject(
+            Effect.provideService(
+              toggleHandler(params.id),
+              TasksRepo,
+              repo
+            ).pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
         ),
     });
   })

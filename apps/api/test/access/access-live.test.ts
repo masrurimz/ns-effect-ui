@@ -16,8 +16,8 @@ import {
   user,
 } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
-import { CurrentUser } from "@ns-effect-ui/domain";
 import type { ScopeFilter } from "@ns-effect-ui/domain";
+import { userSubject } from "@ns-effect-ui/domain";
 import { eq, inArray } from "drizzle-orm";
 import {
   ConfigProvider,
@@ -30,14 +30,35 @@ import {
 import { SecureRandom } from "effect/crypto";
 
 import { AccessLive } from "../../src/access/access-live.ts";
+import { CurrentSubject } from "../../src/access/current-subject.ts";
+
+const tenantId = "tenant";
+
+const currentSubjectLive = (userId: string) =>
+  Layer.effect(
+    CurrentSubject,
+    Effect.gen(function* loadCurrentSubject() {
+      const db = yield* Database;
+
+      const subject = yield* db.withTenant(
+        tenantId,
+        Effect.gen(function* loadSubject() {
+          const repo = yield* AccessRepo;
+          const [loaded] = yield* repo.loadSubjects([userId]);
+
+          return loaded ?? userSubject(userId);
+        })
+      );
+
+      return CurrentSubject.of({ subject, tenantId });
+    })
+  ).pipe(Layer.provide(Layer.merge(AccessRepo.layer, Database.layer)));
 
 const accessAs = (userId: string) =>
   AccessLive.pipe(
     Layer.provide(AccessRepo.layer),
     Layer.provide(SecureRandom.layerWebCrypto),
-    Layer.provide(
-      Layer.succeed(CurrentUser, { id: userId, name: userId, role: "viewer" })
-    )
+    Layer.provide(currentSubjectLive(userId))
   );
 
 const asUser = <A, E, R>(
@@ -75,8 +96,6 @@ const eitherOf = <E, R>(effect: Effect.Effect<void, E, R>) =>
     onFailure: (error) => ({ error, failed: true as const }),
     onSuccess: () => ({ failed: false as const }),
   });
-
-const tenantId = "tenant";
 
 const TaskResource = Schema.Struct({
   facts: Schema.Struct({ done: Schema.Boolean }),
@@ -670,7 +689,7 @@ layer(TestPostgres.layer, {
           )
         );
 
-        expect(error._tag).toBe("DatabaseError");
+        expect(error._tag).toBe("NotFound");
       })
     )
   );

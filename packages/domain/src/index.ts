@@ -79,3 +79,4 @@ export type { Filter, Priority, Task } from "./tasks/task.ts";
 export { TaskNotFound } from "./tasks/task-not-found.ts";
 
 export { Unauthorized } from "./errors/unauthorized.ts";
+export { TenantSelectionRequired } from "./errors/tenant-selection-required.ts";

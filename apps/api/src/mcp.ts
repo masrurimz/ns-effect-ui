@@ -5,12 +5,18 @@ import {
   Forbidden,
   TaskNotFound,
   TaskSchema,
+  TenantSelectionRequired,
 } from "@ns-effect-ui/domain";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
 import { SecureRandom } from "effect/crypto";
 
 import { AccessLive } from "./access/access-live.ts";
+import {
+  CurrentSubject,
+  withCurrentSubject,
+} from "./access/current-subject.ts";
+import { McpTenantSelectionRequired } from "./mcp-tenant-selection-required.ts";
 import {
   createHandler,
   deleteHandler,
@@ -27,19 +33,23 @@ class McpUnauthorized extends Schema.Error<
   code: Schema.tag(-32_001),
 }) {}
 
-const TaskFailure = Schema.Union([Forbidden, TaskNotFound]);
+const TaskFailure = Schema.Union([
+  Forbidden,
+  TaskNotFound,
+  TenantSelectionRequired,
+]);
 
 const TaskId = Schema.Struct({ id: Schema.String });
 
 const ListTasks = Tool.make("tasks.list", {
-  dependencies: [CurrentUser],
+  dependencies: [CurrentUser, CurrentSubject],
   description: "List the current user's tasks",
   failure: TaskFailure,
   success: Schema.Struct({ tasks: Schema.Array(TaskSchema) }),
 });
 
 const CreateTaskTool = Tool.make("tasks.create", {
-  dependencies: [CurrentUser],
+  dependencies: [CurrentUser, CurrentSubject],
   description: "Create a task for the current user",
   failure: TaskFailure,
   parameters: CreateTask,
@@ -47,7 +57,7 @@ const CreateTaskTool = Tool.make("tasks.create", {
 });
 
 const ToggleTask = Tool.make("tasks.toggle", {
-  dependencies: [CurrentUser],
+  dependencies: [CurrentUser, CurrentSubject],
   description: "Toggle whether the current user's task is done",
   failure: TaskFailure,
   parameters: TaskId,
@@ -55,7 +65,7 @@ const ToggleTask = Tool.make("tasks.toggle", {
 });
 
 const DeleteTask = Tool.make("tasks.delete", {
-  dependencies: [CurrentUser],
+  dependencies: [CurrentUser, CurrentSubject],
   description: "Delete a task owned by the current user",
   failure: TaskFailure,
   parameters: TaskId,
@@ -80,21 +90,39 @@ const Registrations = Layer.unwrap(
     const accessRepo = yield* AccessRepo;
     const provider = yield* CurrentUserProvider;
 
-    const Auth = McpServer.middleware<{ provides: CurrentUser }>()(
-      (effect, { headers }) =>
-        Effect.gen(function* authenticate() {
-          const subject = yield* provider
-            .get(headers)
-            .pipe(
-              Effect.mapError((error) =>
-                Predicate.isTagged(error, "Unauthorized")
-                  ? new McpUnauthorized({ message: "Unauthorized" })
-                  : new McpSchema.InternalError({ message: "Internal error" })
-              )
-            );
+    const db = yield* Database;
 
-          return yield* Effect.provideService(effect, CurrentUser, subject);
-        })
+    const Auth = McpServer.middleware<{
+      provides: CurrentUser | CurrentSubject;
+    }>()((effect, { headers }) =>
+      Effect.gen(function* authenticate() {
+        const subject = yield* provider
+          .get(headers)
+          .pipe(
+            Effect.mapError((error) =>
+              Predicate.isTagged(error, "Unauthorized")
+                ? new McpUnauthorized({ message: "Unauthorized" })
+                : new McpSchema.InternalError({ message: "Internal error" })
+            )
+          );
+
+        return yield* Effect.provideService(
+          withCurrentSubject(effect, headers["x-tenant-id"]),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.provideService(CurrentUser, subject),
+          Effect.catchTag(
+            "TenantSelectionRequired",
+            () =>
+              new McpTenantSelectionRequired({
+                message: "Tenant selection required",
+              })
+          ),
+          Effect.catchTag("DatabaseError", Effect.die)
+        );
+      })
     );
 
     return McpServer.toolkit(TasksToolkit).pipe(

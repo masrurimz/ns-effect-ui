@@ -11,7 +11,6 @@ import {
   currentTenantId,
 } from "@ns-effect-ui/db";
 import {
-  CurrentUser,
   DatabaseError,
   DeniedSchema,
   Forbidden,
@@ -30,6 +29,8 @@ import type {
 } from "@ns-effect-ui/domain";
 import { Data, DateTime, Effect, Layer, Option, Result } from "effect";
 import { SecureRandom } from "effect/crypto";
+
+import { CurrentSubject } from "./current-subject.ts";
 
 type Config = typeof model.config;
 
@@ -228,38 +229,10 @@ export const AccessLive = Layer.effect(
       }
     );
 
-    const loadGrants = Effect.fn("access.loadGrants")(function* loadGrants(
-      userId: string
-    ) {
-      const members = yield* repo.loadTenantMembers(userId);
-      const [first] = members;
-      const tenantId = first?.tenantId;
+    const currentSubject = yield* CurrentSubject;
+    const { subject, tenantId } = currentSubject;
 
-      if (tenantId === undefined) {
-        const now = yield* DateTime.now;
-
-        return {
-          grants: model.compileGrants([], [], now, userSubject(userId)),
-          tenantId,
-        };
-      }
-
-      return yield* db.withTenant(
-        tenantId,
-        Effect.gen(function* loadTenantGrants() {
-          const subjects = yield* repo.loadSubjects([userId]);
-          const [subject] = subjects;
-
-          return {
-            grants: yield* compileForSubject(subject ?? userSubject(userId)),
-            tenantId,
-          };
-        })
-      );
-    });
-
-    const current = yield* CurrentUser;
-    const { grants, tenantId } = yield* loadGrants(current.id);
+    const grants = yield* db.withTenant(tenantId, compileForSubject(subject));
 
     const writeMany = <A extends WriteAction<Config>, P, E, R>(
       action: A,
