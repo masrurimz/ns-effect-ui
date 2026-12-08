@@ -4,8 +4,8 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 
-import { DatabaseError } from "./database-error.ts";
-import { Database } from "./database.ts";
+import { DatabaseError } from "../database-error.ts";
+import { Database } from "../database.ts";
 import { tasks } from "./schema.ts";
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });

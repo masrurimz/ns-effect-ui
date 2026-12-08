@@ -2,9 +2,9 @@ import { expect, layer } from "@effect/vitest";
 import { ConfigProvider, Effect, Layer } from "effect";
 import { SecureRandom } from "effect/crypto";
 
-import { Database } from "../src/database.ts";
-import { TasksRepo } from "../src/tasks.ts";
-import { TestPostgres } from "./support/postgres.ts";
+import { Database } from "../../src/database.ts";
+import { TasksRepo } from "../../src/tasks/tasks.ts";
+import { TestPostgres } from "../support/postgres.ts";
 
 const TasksRepoTestLive = TasksRepo.layer.pipe(
   Layer.provide(Layer.mergeAll(Database.layer, SecureRandom.layerWebCrypto))

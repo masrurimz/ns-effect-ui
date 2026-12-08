@@ -2,7 +2,7 @@ import { Forbidden, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
 
-import { CreateTask, CurrentUserRpc } from "./current-user.ts";
+import { CreateTask, CurrentUserRpc } from "../current-user/current-user.ts";
 
 const errors = Schema.Union([TaskNotFound, Forbidden]);
 

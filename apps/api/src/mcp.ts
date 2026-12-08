@@ -14,7 +14,7 @@ import {
   deleteHandler,
   listHandler,
   toggleHandler,
-} from "./handlers.ts";
+} from "./tasks/handlers.ts";
 
 class McpUnauthorized extends Schema.Error<
   McpUnauthorized,

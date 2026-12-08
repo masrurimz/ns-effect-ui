@@ -9,7 +9,11 @@ export type {
   WriteContext,
 } from "./access.ts";
 
-export { Api, HealthGroup, TasksGroup } from "./api.ts";
+export { Api } from "./api.ts";
+
+export { HealthGroup } from "./health-api.ts";
+
+export { TasksGroup } from "./tasks/tasks-api.ts";
 
 export {
   CreateTask,
@@ -18,6 +22,6 @@ export {
   CurrentUserProvider,
   CurrentUserRpc,
   CurrentUserRpcLive,
-} from "./current-user.ts";
+} from "./current-user/current-user.ts";
 
-export { TasksRpc } from "./tasks-rpc.ts";
+export { TasksRpc } from "./tasks/tasks-rpc.ts";

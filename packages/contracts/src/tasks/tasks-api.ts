@@ -1,0 +1,36 @@
+import { Forbidden, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
+import { Schema } from "effect";
+import { HttpApiEndpoint, HttpApiGroup } from "effect/http-api";
+
+import { CreateTask, CurrentUserHttp } from "../current-user/current-user.ts";
+
+const taskErrors = [TaskNotFound, Forbidden] as const;
+
+export const TasksGroup = HttpApiGroup.make("tasks")
+  .add(
+    HttpApiEndpoint.get("list", "/tasks", {
+      error: taskErrors,
+      success: Schema.Array(TaskSchema),
+    })
+  )
+  .add(
+    HttpApiEndpoint.post("create", "/tasks", {
+      error: taskErrors,
+      payload: CreateTask,
+      success: TaskSchema,
+    })
+  )
+  .add(
+    HttpApiEndpoint.post("toggle", "/tasks/:id/toggle", {
+      error: taskErrors,
+      params: Schema.Struct({ id: Schema.String }),
+      success: TaskSchema,
+    })
+  )
+  .add(
+    HttpApiEndpoint.delete("remove", "/tasks/:id", {
+      error: taskErrors,
+      params: Schema.Struct({ id: Schema.String }),
+    })
+  )
+  .middleware(CurrentUserHttp);

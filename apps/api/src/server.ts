@@ -26,14 +26,14 @@ import { HttpApiBuilder } from "effect/http-api";
 import { OtlpSerialization, OtlpTracer } from "effect/observability";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
-import { AuthDb, AuthDbLive } from "./auth-db.ts";
+import { AuthDb, AuthDbLive } from "./auth/auth-db.ts";
+import { McpLive } from "./mcp.ts";
 import {
   createHandler,
   deleteHandler,
   listHandler,
   toggleHandler,
-} from "./handlers.ts";
-import { McpLive } from "./mcp.ts";
+} from "./tasks/handlers.ts";
 
 const logAuthBackendError = (error: AuthBackendError) =>
   Effect.logError("Auth backend failed", { cause: error.cause });

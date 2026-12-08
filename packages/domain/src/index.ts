@@ -1,4 +1,4 @@
-export { AuthBackendError } from "./auth-backend-error.ts";
+export { AuthBackendError } from "./errors/auth-backend-error.ts";
 
 export { forbids, model, roles } from "./access.ts";
 
@@ -24,7 +24,7 @@ export type {
   WriteOrCreateAction,
 } from "@ns-effect-ui/access";
 
-export { Forbidden } from "./forbidden.ts";
+export { Forbidden } from "./errors/forbidden.ts";
 
 export {
   ActionSchema,
@@ -36,17 +36,17 @@ export {
 
 export type { Action, Role, Subject } from "./legacy-access.ts";
 
-export { NotFound } from "./not-found.ts";
+export { NotFound } from "./errors/not-found.ts";
 
 export {
   FilterSchema,
   initialTasks,
   PrioritySchema,
   TaskSchema,
-} from "./task.ts";
+} from "./tasks/task.ts";
 
-export type { Filter, Priority, Task } from "./task.ts";
+export type { Filter, Priority, Task } from "./tasks/task.ts";
 
-export { TaskNotFound } from "./task-not-found.ts";
+export { TaskNotFound } from "./tasks/task-not-found.ts";
 
-export { Unauthorized } from "./unauthorized.ts";
+export { Unauthorized } from "./errors/unauthorized.ts";

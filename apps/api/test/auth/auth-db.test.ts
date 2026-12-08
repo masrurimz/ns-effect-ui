@@ -5,7 +5,7 @@ import { TestPostgres } from "@ns-effect-ui/db/testing";
 import { eq } from "drizzle-orm";
 import { Effect, Layer, Redacted } from "effect";
 
-import { AuthDb, AuthDbLive } from "../src/auth-db.ts";
+import { AuthDb, AuthDbLive } from "../../src/auth/auth-db.ts";
 
 const AuthDbTestLive = Layer.unwrap(
   Effect.gen(function* buildTestDb() {
