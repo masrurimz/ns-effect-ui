@@ -1,6 +1,6 @@
 import type {
   AuthBackendError,
-  Subject,
+  CurrentUser,
   Unauthorized,
 } from "@ns-effect-ui/domain";
 import { Context } from "effect";
@@ -12,6 +12,6 @@ export class CurrentUserProvider extends Context.Service<
   {
     readonly get: (
       headers: Headers.Headers
-    ) => Effect.Effect<Subject, Unauthorized | AuthBackendError>;
+    ) => Effect.Effect<CurrentUser["Service"], Unauthorized | AuthBackendError>;
   }
 >()("contracts/CurrentUserProvider") {}

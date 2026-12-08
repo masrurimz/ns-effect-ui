@@ -74,15 +74,7 @@ export type {
 
 export { Forbidden } from "./errors/forbidden.ts";
 
-export {
-  ActionSchema,
-  can,
-  CurrentUser,
-  RoleSchema,
-  SubjectSchema,
-} from "./legacy-access.ts";
-
-export type { Action, Role, Subject } from "./legacy-access.ts";
+export { CurrentUser } from "./current-user.ts";
 
 export { NotFound } from "./errors/not-found.ts";
 

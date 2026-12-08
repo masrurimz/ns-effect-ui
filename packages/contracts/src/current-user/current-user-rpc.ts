@@ -22,10 +22,10 @@ export const CurrentUserRpcLive = Layer.effect(
 
     return CurrentUserRpc.of((effect, options) =>
       Effect.gen(function* runCurrentUserRpc() {
-        const subject = yield* provider.get(options.headers);
+        const user = yield* provider.get(options.headers);
 
-        return yield* Effect.provideService(effect, CurrentUser, subject).pipe(
-          Effect.annotateLogs({ "user.id": subject.id })
+        return yield* Effect.provideService(effect, CurrentUser, user).pipe(
+          Effect.annotateLogs({ "user.id": user.id })
         );
       })
     );

@@ -26,13 +26,13 @@ export const CurrentUserHttpLive = Layer.effect(
       bearer: (httpEffect) =>
         Effect.gen(function* runCurrentUserHttp() {
           const request = yield* HttpServerRequest.HttpServerRequest;
-          const subject = yield* provider.get(request.headers);
+          const user = yield* provider.get(request.headers);
 
           return yield* Effect.provideService(
             httpEffect,
             CurrentUser,
-            subject
-          ).pipe(Effect.annotateLogs({ "user.id": subject.id }));
+            user
+          ).pipe(Effect.annotateLogs({ "user.id": user.id }));
         }),
     });
   })

@@ -11,12 +11,8 @@ import {
   verification,
 } from "@ns-effect-ui/db";
 import type { DatabaseService } from "@ns-effect-ui/db";
-import {
-  AuthBackendError,
-  RoleSchema,
-  Unauthorized,
-} from "@ns-effect-ui/domain";
-import type { Subject } from "@ns-effect-ui/domain";
+import { AuthBackendError, Unauthorized } from "@ns-effect-ui/domain";
+import type { CurrentUser } from "@ns-effect-ui/domain";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
@@ -117,16 +113,6 @@ export const makeAuth = (config: {
     plugins: [bearer()],
     secret: config.secret,
     trustedOrigins: [...config.trustedOrigins],
-    user: {
-      additionalFields: {
-        role: {
-          defaultValue: "viewer",
-          input: false,
-          required: false,
-          type: "string",
-        },
-      },
-    },
   });
 };
 
@@ -171,8 +157,6 @@ export class BetterAuth extends Context.Service<
 
 const SessionUser = Schema.Struct({
   id: Schema.String,
-  name: Schema.String,
-  role: RoleSchema,
 });
 
 export const CurrentUserProviderLive = Layer.effect(
@@ -200,10 +184,8 @@ export const CurrentUserProviderLive = Layer.effect(
         sessionUser
       ).pipe(Effect.mapError((cause) => new AuthBackendError({ cause })));
 
-      const subject: Subject = {
+      const subject: CurrentUser["Service"] = {
         id: decodedUser.id,
-        name: decodedUser.name,
-        role: decodedUser.role,
       };
 
       return subject;

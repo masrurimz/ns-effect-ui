@@ -4,13 +4,7 @@ import { Effect, Option, Schema } from "effect";
 import { McpClient, McpProtocol } from "effect/ai";
 import type { McpSchema } from "effect/ai";
 
-import {
-  TestApi,
-  TestApiLive,
-  baseUrl,
-  promoteToAdmin,
-  signUp,
-} from "./support/test-api.ts";
+import { TestApiLive, baseUrl, signUp } from "./support/test-api.ts";
 
 const requireTool = Effect.fn("requireTool")(
   (tools: readonly McpSchema.Tool[], name: string) =>
@@ -67,11 +61,8 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
   "mcp over http",
   (it) => {
     it.effect("initializes, lists tools, creates and lists tasks", () =>
-      Effect.gen(function* adminMcp() {
-        const { databaseUrl } = yield* TestApi;
-        const { token, userId } = yield* signUp("admin-mcp@example.com");
-
-        yield* promoteToAdmin(databaseUrl, userId);
+      Effect.gen(function* chairMcp() {
+        const { token } = yield* signUp("chair-mcp@example.com");
 
         yield* createAndList().pipe(
           Effect.provide(

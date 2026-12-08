@@ -96,7 +96,7 @@ const Registrations = Layer.unwrap(
       provides: CurrentUser | CurrentSubject;
     }>()((effect, { headers }) =>
       Effect.gen(function* authenticate() {
-        const subject = yield* provider
+        const user = yield* provider
           .get(headers)
           .pipe(
             Effect.mapError((error) =>
@@ -112,7 +112,7 @@ const Registrations = Layer.unwrap(
           accessRepo
         ).pipe(
           Effect.provideService(Database, db),
-          Effect.provideService(CurrentUser, subject),
+          Effect.provideService(CurrentUser, user),
           Effect.catchTag(
             "TenantSelectionRequired",
             () =>

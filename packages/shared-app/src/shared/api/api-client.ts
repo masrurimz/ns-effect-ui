@@ -225,11 +225,7 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
             }),
         });
 
-        const testUser = {
-          id: "test-user",
-          name: "Test User",
-          role: "admin" as const,
-        };
+        const testUser = { id: "test-user" };
 
         const provider = Layer.succeed(CurrentUserProvider, {
           get: () => Effect.succeed(testUser),

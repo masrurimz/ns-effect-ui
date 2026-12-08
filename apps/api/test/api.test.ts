@@ -12,7 +12,6 @@ import {
   TestApiLive,
   baseUrl,
   membersForUser,
-  promoteToAdmin,
   signUp,
 } from "./support/test-api.ts";
 
@@ -217,12 +216,9 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
       })
     );
 
-    it.effect("lets an admin create, toggle and delete a task over RPC", () =>
-      Effect.gen(function* adminRpc() {
-        const { databaseUrl } = yield* TestApi;
-        const { token, userId } = yield* signUp("admin-rpc@example.com");
-
-        yield* promoteToAdmin(databaseUrl, userId);
+    it.effect("lets a chair create, toggle and delete a task over RPC", () =>
+      Effect.gen(function* chairRpc() {
+        const { token } = yield* signUp("chair-rpc@example.com");
 
         const client = yield* rpcClient(token);
 

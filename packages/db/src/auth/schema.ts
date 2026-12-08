@@ -13,7 +13,6 @@ export const user = pgTable(
     id: text("id").primaryKey(),
     image: text("image"),
     name: text("name").notNull(),
-    role: text("role").default("viewer"),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [

@@ -1,7 +1,6 @@
 import { expect } from "@effect/vitest";
-import { AccessRepo, Database, user } from "@ns-effect-ui/db";
+import { AccessRepo, Database } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
-import { eq } from "drizzle-orm";
 import { ConfigProvider, Context, Effect, Layer, Schema } from "effect";
 import {
   FetchHttpClient,
@@ -81,22 +80,6 @@ export const signUp = Effect.fn("signUp")(function* signUp(email: string) {
     userId: body.user.id,
   };
 });
-
-export const promoteToAdmin = Effect.fn("promoteToAdmin")(
-  function* promoteToAdmin(databaseUrl: string, userId: string) {
-    yield* Effect.gen(function* promote() {
-      const db = yield* Database;
-
-      yield* db.update(user).set({ role: "admin" }).where(eq(user.id, userId));
-    }).pipe(
-      Effect.provide(Database.layer),
-      Effect.provideService(
-        ConfigProvider.ConfigProvider,
-        ConfigProvider.fromUnknown({ DATABASE_URL: databaseUrl })
-      )
-    );
-  }
-);
 
 export const membersForUser = Effect.fn("membersForUser")(
   function* membersForUser(databaseUrl: string, userId: string) {
