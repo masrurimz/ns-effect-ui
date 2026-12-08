@@ -1,12 +1,16 @@
 import { CurrentUserProvider } from "@ns-effect-ui/contracts";
 import {
+  Database,
   account,
+  orgKinds,
+  orgPaths,
   orgs,
   seats,
   session,
   user,
   verification,
 } from "@ns-effect-ui/db";
+import type { DatabaseService } from "@ns-effect-ui/db";
 import {
   AuthBackendError,
   RoleSchema,
@@ -19,46 +23,67 @@ import { bearer } from "better-auth/plugins/bearer";
 import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
 import { Config, Context, Effect, Layer, Redacted, Schema } from "effect";
 
-const personalOrgOf = (userId: string) =>
-  `p${userId.toLowerCase().replaceAll(/[^a-z0-9]/gu, "")}`;
+const baseKinds = ["board", "committee", "team", "personal"] as const;
 
 export const seedPersonalOrg = (
-  db: PgRemoteDatabase,
+  db: DatabaseService,
   userId: string,
   name: string
 ) =>
   Effect.gen(function* seedPersonalOrgEffect() {
-    const orgId = personalOrgOf(userId);
-    yield* Effect.tryPromise({
-      catch: (cause) => new AuthBackendError({ cause }),
-      try: () =>
-        db
-          .insert(orgs)
-          .values({
-            id: orgId,
-            kind: "personal",
-            name: name === "" ? "Personal" : name,
-            path: orgId,
-          })
-          .onConflictDoNothing(),
-    });
-    yield* Effect.tryPromise({
-      catch: (cause) => new AuthBackendError({ cause }),
-      try: () =>
-        db
-          .insert(seats)
-          .values({
-            id: `seat-${orgId}`,
-            orgId,
-            roleKey: "chair",
-            userId,
-          })
-          .onConflictDoNothing(),
-    });
+    const orgId = `p${crypto.randomUUID().replaceAll("-", "")}`;
+
+    yield* db
+      .withTenant(
+        orgId,
+        Effect.gen(function* seedInTenant() {
+          yield* db
+            .insert(orgKinds)
+            .values(
+              baseKinds.map((kind) => ({
+                baseKind: kind,
+                id: kind,
+                tenantId: orgId,
+              }))
+            )
+            .onConflictDoNothing();
+
+          yield* db
+            .insert(orgs)
+            .values({
+              id: orgId,
+              kindId: "personal",
+              name: name === "" ? "Personal" : name,
+              tenantId: orgId,
+            })
+            .onConflictDoNothing();
+
+          yield* db
+            .insert(orgPaths)
+            .values([
+              { hierarchy: "ledger", orgId, path: orgId, tenantId: orgId },
+              { hierarchy: "structure", orgId, path: orgId, tenantId: orgId },
+            ])
+            .onConflictDoNothing();
+
+          yield* db
+            .insert(seats)
+            .values({
+              id: `seat-${orgId}`,
+              orgId,
+              roleKey: "chair",
+              tenantId: orgId,
+              userId,
+            })
+            .onConflictDoNothing();
+        })
+      )
+      .pipe(Effect.mapError((cause) => new AuthBackendError({ cause })));
   });
 
 export const makeAuth = (config: {
   readonly db: PgRemoteDatabase;
+  readonly tenantDb: DatabaseService;
   readonly secret: string;
   readonly baseURL: string;
   readonly trustedOrigins: readonly string[];
@@ -77,7 +102,7 @@ export const makeAuth = (config: {
         create: {
           after: (createdUser) =>
             Effect.runPromise(
-              seedPersonalOrg(config.db, createdUser.id, createdUser.name)
+              seedPersonalOrg(config.tenantDb, createdUser.id, createdUser.name)
             ),
         },
       },
@@ -109,6 +134,7 @@ export class BetterAuth extends Context.Service<
     Layer.effect(
       BetterAuth,
       Effect.gen(function* makeBetterAuth() {
+        const tenantDb = yield* Database;
         const secret = yield* Config.Redacted("BETTER_AUTH_SECRET");
         const baseURL = yield* Config.URL("BETTER_AUTH_URL");
 
@@ -129,11 +155,12 @@ export class BetterAuth extends Context.Service<
             baseURL: baseURL.toString(),
             db,
             secret: Redacted.value(secret),
+            tenantDb,
             trustedOrigins,
           }),
         });
       })
-    );
+    ).pipe(Layer.provide(Database.layer));
 }
 
 const SessionUser = Schema.Struct({

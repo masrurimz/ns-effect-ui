@@ -105,10 +105,54 @@ describe("Access service", () => {
         "task.toggle",
         { id: "t3", type: "Task" },
         undefined,
+        {},
         (resource) => Effect.succeed(resource.id)
       );
 
       expect(id).toBe("t3");
+    }).pipe(asMember)
+  );
+
+  it.effect("writeMany passes locked before rows and returns after rows", () =>
+    Effect.gen(function* writeManyBody() {
+      const access = yield* Access;
+
+      const changed = yield* access.writeMany(
+        "task.toggle",
+        { ids: ["t3"] },
+        undefined,
+        {},
+        (before) =>
+          Effect.succeed(
+            before.map((resource) => ({ after: resource, id: resource.id }))
+          )
+      );
+
+      expect(changed.map((change) => change.id)).toEqual(["t3"]);
+    }).pipe(asMember)
+  );
+
+  it.effect("writeMany fails Forbidden when an id is refused", () =>
+    Effect.gen(function* writeManyRefused() {
+      const access = yield* Access;
+
+      const error = yield* Effect.flip(
+        access.writeMany(
+          "task.toggle",
+          { ids: ["t3", "t1"] },
+          undefined,
+          {},
+          (before) =>
+            Effect.succeed(
+              before
+                .filter((resource) => resource.id === "t3")
+                .map((resource) => ({ after: resource, id: resource.id }))
+            )
+        )
+      );
+
+      expect(error._tag).toBe("Forbidden");
+      expect(error.message).toContain("1 of 2");
     }).pipe(asMember)
   );
 

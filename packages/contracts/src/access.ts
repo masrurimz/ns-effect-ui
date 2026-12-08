@@ -22,6 +22,8 @@ import type {
 } from "@ns-effect-ui/domain";
 import { Context, Effect, Layer } from "effect";
 
+import { InviteRejected } from "./invite-rejected.ts";
+
 export type Model = typeof model;
 
 export type Config = Model["config"];
@@ -53,6 +55,13 @@ export interface WriteManyContext {
   readonly approvalId?: string;
 }
 
+export { InviteRejected } from "./invite-rejected.ts";
+
+export interface WriteChange {
+  readonly after: unknown;
+  readonly id: string;
+}
+
 export interface AccessService {
   readonly require: <A extends ActionName<Config>>(
     action: A,
@@ -61,12 +70,14 @@ export interface AccessService {
     Authorized<ActionResourceName<Config, A>>,
     Forbidden | NotFound | DatabaseError
   >;
-  readonly write: <A extends WriteOrCreateAction<Config>, E, T, R>(
+  readonly write: <A extends WriteOrCreateAction<Config>, E, P, T, R>(
     action: A,
     ref: Ref<ActionResourceName<Config, A>>,
     context: WriteContext<A>,
+    payload: P,
     body: (
-      resource: Authorized<ActionResourceName<Config, A>>
+      resource: Authorized<ActionResourceName<Config, A>>,
+      payload: P
     ) => Effect.Effect<T, E, R>
   ) => Effect.Effect<T, Forbidden | NotFound | DatabaseError | E, R>;
   readonly writeMany: <A extends WriteAction<Config>, P, E, R>(
@@ -77,10 +88,10 @@ export interface AccessService {
     context: WriteManyContext | undefined,
     payload: P,
     body: (
-      scope: ScopeFilter<Config, A>,
+      before: readonly Authorized<Config["actions"][A]["on"]>[],
       payload: P
-    ) => Effect.Effect<readonly string[], E, R>
-  ) => Effect.Effect<readonly string[], Forbidden | DatabaseError | E, R>;
+    ) => Effect.Effect<readonly WriteChange[], E, R>
+  ) => Effect.Effect<readonly WriteChange[], Forbidden | DatabaseError | E, R>;
   readonly filter: <A extends NoContextAction<Config>>(
     action: A
   ) => Effect.Effect<ScopeFilter<Config, A>>;
@@ -91,6 +102,11 @@ export interface AccessService {
       readonly context?: ConditionValue;
     }[]
   ) => Effect.Effect<readonly Decision[], DatabaseError>;
+  readonly acceptInvite: (input: {
+    readonly email: string;
+    readonly tokenHash: string;
+    readonly userId: string;
+  }) => Effect.Effect<void, InviteRejected | DatabaseError>;
   readonly grants: Effect.Effect<Grants>;
 }
 
@@ -162,7 +178,49 @@ export class Access extends Context.Service<Access, AccessService>()(
         return yield* deny(resource, decision);
       });
 
+    const writeMany = <A extends WriteAction<Config>, P, E, R>(
+      action: A,
+      refs: { readonly ids: readonly string[] },
+      _context: WriteManyContext | undefined,
+      payload: P,
+      body: (
+        before: readonly Authorized<Config["actions"][A]["on"]>[],
+        payload: P
+      ) => Effect.Effect<readonly WriteChange[], E, R>
+    ): Effect.Effect<
+      readonly WriteChange[],
+      Forbidden | DatabaseError | E,
+      R
+    > =>
+      Effect.gen(function* run() {
+        const ids = [...new Set(refs.ids)];
+
+        const resourceType: Config["actions"][A]["on"] =
+          model.config.actions[action].on;
+
+        const before = ids.map((id) => resolve({ id, type: resourceType }));
+
+        const changed = yield* body(before, payload);
+        const changedIds = new Set(changed.map((change) => change.id));
+        const missing = ids.filter((id) => !changedIds.has(id));
+
+        if (missing.length > 0) {
+          return yield* new Forbidden({
+            decisionId: grants.version,
+            message: `Forbidden: ${missing.length} of ${ids.length} rows refused`,
+            rules: [
+              `bulk:requested:${ids.length}`,
+              `bulk:missing:${missing.length}`,
+            ],
+          });
+        }
+
+        return changed;
+      });
+
     const service: AccessService = {
+      acceptInvite: () =>
+        Effect.fail(new InviteRejected({ reason: "invite-not-found" })),
       check: (items) =>
         Effect.succeed(
           model.check(
@@ -180,19 +238,13 @@ export class Access extends Context.Service<Access, AccessService>()(
         Effect.gen(function* run() {
           return yield* checkOne(action, ref);
         }),
-      write: (action, ref, context, body) =>
+      write: (action, ref, context, payload, body) =>
         Effect.gen(function* run() {
           const resource = yield* checkOne(action, ref, context);
 
-          return yield* body(resource);
+          return yield* body(resource, payload);
         }),
-      writeMany: (action, refs, _context, payload, body) =>
-        Effect.gen(function* run() {
-          const scope = model.scopeFilter(grants, action);
-          const scoped = { ...scope, ids: [...new Set(refs.ids)] };
-
-          return yield* body(scoped, payload);
-        }),
+      writeMany,
     };
 
     return Layer.succeed(Access, service);

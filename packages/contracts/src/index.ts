@@ -1,4 +1,4 @@
-export { Access } from "./access.ts";
+export { Access, InviteRejected } from "./access.ts";
 
 export type {
   Authorized,
@@ -6,6 +6,7 @@ export type {
   Model,
   Ref,
   ResourceFacts,
+  WriteChange,
   WriteContext,
   WriteManyContext,
 } from "./access.ts";
