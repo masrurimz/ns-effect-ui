@@ -545,7 +545,7 @@ The server checks every request again. The client's answer only shows or hides c
 
 ### Identity
 
-- Rename `packages/auth` to `packages/identity` in unit C.
+- Identity lives in `packages/identity`.
 - Remove the `admin` plugin. Keep `bearer`. Identity owns users, sessions, accounts, bearer tokens, agent principals and delegations, and API keys.
 - Access owns role grants and the decision. Identity proves who is calling and passes an authenticated subject to it.
 - Org structure is not an identity concern. It stays in the `orgs` feature folder in each of domain, contracts, db, and api.
@@ -599,7 +599,7 @@ Units 1 and 2 are built. The following units amend them and complete the integra
 | --- | --- | --- |
 | A | Extend the engine with named hierarchies, kind rules, tagged agent subjects, bounded delegation, and property tests. Keep `decide` fixed and pure. | Engine property tests cover hierarchy isolation, delegation intersections, forbids, and SQL-equivalent scope semantics. |
 | B | Add typed hierarchy paths, dated edges and change events, tenant ids and forced RLS, immutable owner snapshots, audit columns and privileges, approvals, and delegations. | Postgres tests cover RLS under the app role, migrations, reorgs, lock races, audit, and SQL parity with `decide`. |
-| C | Rename `packages/auth` to `packages/identity`. Move handlers to `Access`, add tenant and denial middleware, grants and AuthZEN endpoints, and delete legacy domain `can()`. Keep the access package's client `can`. | API and RPC tests cover authorization, transaction rollback, audit, and legacy caller removal. |
+| C | Use `packages/identity` for identity. Move handlers to `Access`, add tenant and denial middleware, grants and AuthZEN endpoints, and delete legacy domain `can()`. Keep the access package's client `can`. | API and RPC tests cover authorization, transaction rollback, audit, and legacy caller removal. |
 | D | Add MCP agent authentication, delegation, approval binding and consumption, and agent read audit. | MCP tests cover expired and revoked delegation, approval failure and replay, user-grant intersection, and agent reads. |
 
 ## Trade-offs
@@ -667,4 +667,4 @@ D1 to D10 were ratified in the first design. D4, D6, and D10 are amended below. 
 | D18 | What does audit record? | Retain actor, human subject, act chain, approval, and before and after values. Record agent reads and deny app-role updates and deletes. |
 | D19 | How does a write handle revocation? | Reload seats `FOR SHARE` and lock the other mutable authorization facts until commit. |
 | D20 | Can modules extend the decision algorithm? | No. Modules declare resource facts, including the stored capability-owner snapshot. The core never reads capability tables, and `decide` remains one fixed pure function. |
-| D21 | Rename `packages/auth` to `packages/identity`. | Yes, in unit C. Identity owns who is calling. Access owns what they may do. |
+| D21 | Where does identity live? | In `packages/identity`. Identity owns who is calling. Access owns what they may do. |

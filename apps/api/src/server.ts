@@ -4,7 +4,6 @@ import {
   BunServices,
 } from "@effect/platform-bun";
 import { PgClient } from "@effect/sql-pg";
-import { BetterAuth, CurrentUserProviderLive } from "@ns-effect-ui/auth";
 import {
   Api,
   CurrentUserHttpLive,
@@ -13,6 +12,7 @@ import {
 } from "@ns-effect-ui/contracts";
 import { Database, TasksRepo } from "@ns-effect-ui/db";
 import { AuthBackendError } from "@ns-effect-ui/domain";
+import { BetterAuth, CurrentUserProviderLive } from "@ns-effect-ui/identity";
 import { Config, Effect, Layer, Option, Predicate } from "effect";
 import { SecureRandom } from "effect/crypto";
 import {

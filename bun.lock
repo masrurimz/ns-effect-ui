@@ -29,10 +29,10 @@
       "dependencies": {
         "@effect/platform-bun": "4.2.1",
         "@effect/sql-pg": "4.2.1",
-        "@ns-effect-ui/auth": "workspace:*",
         "@ns-effect-ui/contracts": "workspace:*",
         "@ns-effect-ui/db": "workspace:*",
         "@ns-effect-ui/domain": "workspace:*",
+        "@ns-effect-ui/identity": "workspace:*",
         "drizzle-orm": "1.0.0-rc.6",
         "effect": "4.2.1",
       },
@@ -117,18 +117,6 @@
         "effect": "4.2.1",
       },
     },
-    "packages/auth": {
-      "name": "@ns-effect-ui/auth",
-      "version": "0.1.0",
-      "dependencies": {
-        "@ns-effect-ui/contracts": "workspace:*",
-        "@ns-effect-ui/db": "workspace:*",
-        "@ns-effect-ui/domain": "workspace:*",
-        "better-auth": "1.7.30",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1",
-      },
-    },
     "packages/contracts": {
       "name": "@ns-effect-ui/contracts",
       "version": "0.1.0",
@@ -157,6 +145,18 @@
       "version": "0.1.0",
       "dependencies": {
         "@ns-effect-ui/access": "workspace:*",
+        "effect": "4.2.1",
+      },
+    },
+    "packages/identity": {
+      "name": "@ns-effect-ui/identity",
+      "version": "0.1.0",
+      "dependencies": {
+        "@ns-effect-ui/contracts": "workspace:*",
+        "@ns-effect-ui/db": "workspace:*",
+        "@ns-effect-ui/domain": "workspace:*",
+        "better-auth": "1.7.30",
+        "drizzle-orm": "1.0.0-rc.6",
         "effect": "4.2.1",
       },
     },
@@ -541,13 +541,13 @@
 
     "@ns-effect-ui/api": ["@ns-effect-ui/api@workspace:apps/api"],
 
-    "@ns-effect-ui/auth": ["@ns-effect-ui/auth@workspace:packages/auth"],
-
     "@ns-effect-ui/contracts": ["@ns-effect-ui/contracts@workspace:packages/contracts"],
 
     "@ns-effect-ui/db": ["@ns-effect-ui/db@workspace:packages/db"],
 
     "@ns-effect-ui/domain": ["@ns-effect-ui/domain@workspace:packages/domain"],
+
+    "@ns-effect-ui/identity": ["@ns-effect-ui/identity@workspace:packages/identity"],
 
     "@ns-effect-ui/linux": ["@ns-effect-ui/linux@workspace:apps/linux"],
 

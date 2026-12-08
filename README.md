@@ -84,7 +84,7 @@ packages/
   domain/                  Shared models, tagged errors, and access rules
   contracts/               API contracts
   db/                      Database schema and migrations
-  auth/                    Better Auth configuration
+  identity/                Better Auth configuration
   ui-nativescript/         Vendored mobile host
   ui-nativescript-desktop/ Vendored desktop hosts
 docs/                      Design, CI, benchmark, and research notes

@@ -11,10 +11,10 @@
   "dependencies": {
     "@effect/platform-bun": "4.2.1",
     "@effect/sql-pg": "4.2.1",
-    "@ns-effect-ui/auth": "workspace:*",
     "@ns-effect-ui/contracts": "workspace:*",
     "@ns-effect-ui/db": "workspace:*",
     "@ns-effect-ui/domain": "workspace:*",
+    "@ns-effect-ui/identity": "workspace:*",
     "drizzle-orm": "1.0.0-rc.6",
     "effect": "4.2.1"
   },
