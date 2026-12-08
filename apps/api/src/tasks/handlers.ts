@@ -1,7 +1,6 @@
 import { TasksRepo } from "@ns-effect-ui/db";
-import type { DatabaseError } from "@ns-effect-ui/db";
 import { can, CurrentUser, Forbidden } from "@ns-effect-ui/domain";
-import type { Action, Priority } from "@ns-effect-ui/domain";
+import type { Action, DatabaseError, Priority } from "@ns-effect-ui/domain";
 import { Effect } from "effect";
 
 const dieDatabaseError = (error: DatabaseError) => Effect.die(error);

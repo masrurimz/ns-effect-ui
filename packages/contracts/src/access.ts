@@ -6,6 +6,7 @@ import {
   subjectId,
 } from "@ns-effect-ui/domain";
 import type {
+  DatabaseError,
   ConditionValue,
   ActionContextFor,
   ActionName,
@@ -52,23 +53,25 @@ export interface AccessService {
     ref: Ref<ActionResourceName<Config, A>>
   ) => Effect.Effect<
     Authorized<ActionResourceName<Config, A>>,
-    Forbidden | NotFound
+    Forbidden | NotFound | DatabaseError
   >;
-  readonly write: <A extends WriteOrCreateAction<Config>, E, T>(
+  readonly write: <A extends WriteOrCreateAction<Config>, E, T, R>(
     action: A,
     ref: Ref<ActionResourceName<Config, A>>,
     context: WriteContext<A>,
     body: (
       resource: Authorized<ActionResourceName<Config, A>>
-    ) => Effect.Effect<T, E>
-  ) => Effect.Effect<T, Forbidden | NotFound | E>;
-  readonly writeMany: <A extends WriteAction<Config>, E, T>(
+    ) => Effect.Effect<T, E, R>
+  ) => Effect.Effect<T, Forbidden | NotFound | DatabaseError | E, R>;
+  readonly writeMany: <A extends WriteAction<Config>, E, R>(
     action: A,
     refs: {
       readonly ids: readonly string[];
     },
-    body: (scope: ScopeFilter<Config, A>) => Effect.Effect<T, E>
-  ) => Effect.Effect<T, Forbidden | E>;
+    body: (
+      scope: ScopeFilter<Config, A>
+    ) => Effect.Effect<readonly string[], E, R>
+  ) => Effect.Effect<readonly string[], Forbidden | DatabaseError | E, R>;
   readonly filter: <A extends NoContextAction<Config>>(
     action: A
   ) => Effect.Effect<ScopeFilter<Config, A>>;
@@ -78,7 +81,7 @@ export interface AccessService {
       readonly ref: Ref;
       readonly context?: ConditionValue;
     }[]
-  ) => Effect.Effect<readonly Decision[]>;
+  ) => Effect.Effect<readonly Decision[], DatabaseError>;
   readonly grants: Effect.Effect<Grants>;
 }
 
