@@ -1,7 +1,21 @@
+export { AccessRepo } from "./access/access-repo.ts";
+
+export type { AccessRef, AccessRepoService } from "./access/access-repo.ts";
+
+export { scopeWhere } from "./access/scope-where.ts";
+
 export { Database } from "./database.ts";
 
-export { DatabaseError } from "./database-error.ts";
-
-export { account, session, tasks, user, verification } from "./schema.ts";
+export {
+  accessDecisions,
+  account,
+  orgs,
+  roleOverrides,
+  seats,
+  session,
+  tasks,
+  user,
+  verification,
+} from "./schema.ts";
 
 export { TasksRepo } from "./tasks/tasks.ts";

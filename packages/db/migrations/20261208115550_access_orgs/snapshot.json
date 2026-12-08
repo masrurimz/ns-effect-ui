@@ -1,0 +1,990 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "e99bc6fa-65d4-480d-bd1e-03aafd910f31",
+  "prevIds": ["3b248e9d-2307-4eeb-bd41-a5b22ee9ca14"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "access_decisions"],
+      "writes": [
+        "s|tbl|public.access_decisions",
+        "n|tbl|public.access_decisions",
+        "e|tbl|public.access_decisions",
+        "n|rel|public.access_decisions",
+        "n|type|public.access_decisions",
+        "n|rel|public.access_decisions_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "orgs"],
+      "writes": [
+        "s|tbl|public.orgs",
+        "n|tbl|public.orgs",
+        "e|tbl|public.orgs",
+        "n|rel|public.orgs",
+        "n|type|public.orgs",
+        "n|rel|public.orgs_pkey",
+        "n|rel|public.orgs_path_key"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "role_overrides"],
+      "writes": [
+        "s|tbl|public.role_overrides",
+        "n|tbl|public.role_overrides",
+        "e|tbl|public.role_overrides",
+        "n|rel|public.role_overrides",
+        "n|type|public.role_overrides",
+        "n|rel|public.role_overrides_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "seats"],
+      "writes": [
+        "s|tbl|public.seats",
+        "n|tbl|public.seats",
+        "e|tbl|public.seats",
+        "n|rel|public.seats",
+        "n|type|public.seats",
+        "n|rel|public.seats_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "tasks", "org_id"],
+      "writes": [
+        "s|col|public.tasks.org_id",
+        "n|col|public.tasks.org_id",
+        "e|col|public.tasks.org_id"
+      ],
+      "reads": ["n|tbl|public.tasks", "n|sch|public"]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "access_decisions",
+        "access_decisions_subject_idx"
+      ],
+      "writes": [
+        "s|idx|public.access_decisions_subject_idx",
+        "n|idx|public.access_decisions_subject_idx",
+        "e|idx|public.access_decisions_subject_idx",
+        "n|rel|public.access_decisions_subject_idx"
+      ],
+      "reads": [
+        "n|tbl|public.access_decisions",
+        "n|sch|public",
+        "n|col|public.access_decisions.subject_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "orgs", "orgs_parent_idx"],
+      "writes": [
+        "s|idx|public.orgs_parent_idx",
+        "n|idx|public.orgs_parent_idx",
+        "e|idx|public.orgs_parent_idx",
+        "n|rel|public.orgs_parent_idx"
+      ],
+      "reads": [
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.orgs.parent_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "seats", "seats_user_idx"],
+      "writes": [
+        "s|idx|public.seats_user_idx",
+        "n|idx|public.seats_user_idx",
+        "e|idx|public.seats_user_idx",
+        "n|rel|public.seats_user_idx"
+      ],
+      "reads": [
+        "n|tbl|public.seats",
+        "n|sch|public",
+        "n|col|public.seats.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": ["index", "public", "seats", "seats_org_idx"],
+      "writes": [
+        "s|idx|public.seats_org_idx",
+        "n|idx|public.seats_org_idx",
+        "e|idx|public.seats_org_idx",
+        "n|rel|public.seats_org_idx"
+      ],
+      "reads": [
+        "n|tbl|public.seats",
+        "n|sch|public",
+        "n|col|public.seats.org_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "orgs"],
+      "writes": [
+        "s|fk|public.orgs.orgs_parent_id_orgs_id_fkey",
+        "n|fk|public.orgs.orgs_parent_id_orgs_id_fkey",
+        "e|fk|public.orgs.orgs_parent_id_orgs_id_fkey",
+        "n|con|public.orgs.orgs_parent_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.orgs.parent_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "role_overrides"],
+      "writes": [
+        "s|fk|public.role_overrides.role_overrides_org_id_orgs_id_fkey",
+        "n|fk|public.role_overrides.role_overrides_org_id_orgs_id_fkey",
+        "e|fk|public.role_overrides.role_overrides_org_id_orgs_id_fkey",
+        "n|con|public.role_overrides.role_overrides_org_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.role_overrides",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.role_overrides.org_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "seats"],
+      "writes": [
+        "s|fk|public.seats.seats_org_id_orgs_id_fkey",
+        "n|fk|public.seats.seats_org_id_orgs_id_fkey",
+        "e|fk|public.seats.seats_org_id_orgs_id_fkey",
+        "n|con|public.seats.seats_org_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.seats",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.seats.org_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "seats"],
+      "writes": [
+        "s|fk|public.seats.seats_user_id_user_id_fkey",
+        "n|fk|public.seats.seats_user_id_user_id_fkey",
+        "e|fk|public.seats.seats_user_id_user_id_fkey",
+        "n|con|public.seats.seats_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.seats",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.seats.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "tasks"],
+      "writes": [
+        "s|fk|public.tasks.tasks_org_id_orgs_id_fkey",
+        "n|fk|public.tasks.tasks_org_id_orgs_id_fkey",
+        "e|fk|public.tasks.tasks_org_id_orgs_id_fkey",
+        "n|con|public.tasks.tasks_org_id_orgs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.tasks",
+        "n|sch|public",
+        "n|tbl|public.orgs",
+        "n|sch|public",
+        "n|col|public.tasks.org_id",
+        "n|col|public.orgs.id",
+        "e|uniqueness|public.orgs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "access_decisions",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "orgs",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "role_overrides",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "seats",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "action",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "decision",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "reasons",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "resource_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "resource_type",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "subject_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "ends_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "parent_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "path",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "action",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "org_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "role_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "scope",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "org_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "role_key",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "valid_from",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "valid_to",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "org_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "access_decisions_subject_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "subject_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_parent_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "parent_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "seats_user_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "seats_org_idx",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "org_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_parent_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["parent_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "role_overrides_org_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["org_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "seats_org_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["org_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "seats_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": ["user_id"],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "tasks_org_id_orgs_id_fkey",
+        "nameExplicit": false,
+        "columns": ["org_id"],
+        "schemaTo": "public",
+        "tableTo": "orgs",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "role_overrides_pkey",
+        "columns": ["org_id", "role_key", "action"],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "access_decisions_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "seats",
+        "name": "seats_pkey",
+        "columns": ["id"],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_path_key",
+        "nameExplicit": false,
+        "columns": ["path"],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "access_decisions",
+        "name": "access_decisions_decision",
+        "value": "\"decision\" IN ('allow','deny')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_id_format",
+        "value": "\"id\" ~ '^[a-z0-9]+$'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "orgs",
+        "name": "orgs_path_format",
+        "value": "\"path\" ~ '^[a-z0-9]+(.[a-z0-9]+)*$'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "role_overrides_scope",
+        "value": "\"scope\" IN ('self','own_org','subtree')",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "role_overrides_role",
+        "value": "\"role_key\" <> ''",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "role_overrides",
+        "name": "role_overrides_locked",
+        "value": "\"action\" NOT IN ('org.create','org.role.edit','org.seat.assign_chair','org.seat.assign_member','org.seat.assign_officer','org.seat.remove')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -1,11 +1,12 @@
-import { TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
+import { DatabaseError, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
 import type { Priority, Task } from "@ns-effect-ui/domain";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 
-import { DatabaseError } from "../database-error.ts";
+import { seats } from "../access/schema.ts";
 import { Database } from "../database.ts";
+import { orgs } from "../orgs/schema.ts";
 import { tasks } from "./schema.ts";
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
@@ -71,6 +72,27 @@ export class TasksRepo extends Context.Service<
           readonly priority: Priority;
         }
       ) {
+        const roots = yield* db
+          .select({ id: orgs.id })
+          .from(seats)
+          .innerJoin(orgs, eq(seats.orgId, orgs.id))
+          .where(
+            and(
+              eq(seats.userId, ownerId),
+              eq(seats.roleKey, "chair"),
+              sql`${orgs.parentId} IS NULL`
+            )
+          )
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const [root] = roots;
+
+        if (root === undefined) {
+          return yield* new DatabaseError({
+            cause: new Error("personal org missing"),
+          });
+        }
+
         const task: Task = {
           done: false,
           id: yield* random.uuidV7(),
@@ -84,6 +106,7 @@ export class TasksRepo extends Context.Service<
           .values({
             done: task.done,
             id: task.id,
+            orgId: root.id,
             ownerId,
             priority: task.priority,
             tag: task.tag,
