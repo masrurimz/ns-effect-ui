@@ -9,14 +9,13 @@ import {
   TasksRpc,
 } from "@ns-effect-ui/contracts";
 import { Database } from "@ns-effect-ui/db";
-import { drizzle } from "drizzle-orm/pg-proxy";
-import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
-import { Context, Effect, Layer, ManagedRuntime, Redacted } from "effect";
+import { Effect, Layer, Redacted } from "effect";
 import { SecureRandom } from "effect/crypto";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { AuthDb, AuthDbLive } from "./auth-db.ts";
 import { config } from "./config.ts";
 import type { AppConfig } from "./config.ts";
 import {
@@ -64,51 +63,6 @@ const authRoute = (auth: Auth) =>
     )
   );
 
-class AuthDb extends Context.Service<
-  AuthDb,
-  { readonly db: PgRemoteDatabase }
->()("@ns-effect-ui/api/AuthDb") {}
-
-const authDbLayer = Layer.unwrap(
-  Effect.gen(function* buildAuthDb() {
-    const pgClient = yield* PgClient.PgClient;
-
-    const runtime = yield* Effect.acquireRelease(
-      Effect.sync(() =>
-        ManagedRuntime.make(Layer.succeed(PgClient.PgClient, pgClient))
-      ),
-      (opened) => Effect.promise(() => opened.dispose())
-    );
-
-    const callback = (
-      sql: string,
-      params: readonly unknown[],
-      method: "all" | "execute"
-    ) =>
-      runtime.runPromise(
-        Effect.gen(function* execute() {
-          const client = yield* PgClient.PgClient;
-
-          const statement = client.unsafe(sql, params);
-
-          if (method === "all") {
-            const rows = yield* statement.values;
-
-            return { rows: rows.map((row) => [...row]) };
-          }
-
-          yield* statement.raw;
-
-          return { rows: [] };
-        })
-      );
-
-    const db: PgRemoteDatabase = drizzle(callback);
-
-    return Layer.succeed(AuthDb, { db });
-  })
-);
-
 const apiLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(healthLive),
   Layer.provide(tasksApiLive),
@@ -146,7 +100,7 @@ export const makeApp = (cfg: AppConfig) =>
         Layer.provide(CurrentUserProviderLive(auth))
       );
     })
-  ).pipe(Layer.provideMerge(authDbLayer));
+  ).pipe(Layer.provideMerge(AuthDbLive));
 
 export const main = Effect.gen(function* main() {
   const cfg = yield* config;

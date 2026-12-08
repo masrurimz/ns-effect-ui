@@ -19,7 +19,11 @@ export const makeAuth = (config: {
 
   return betterAuth({
     baseURL: config.baseURL,
-    database: drizzleAdapter(config.db, { provider: "pg", schema }),
+    database: drizzleAdapter(config.db, {
+      provider: "pg",
+      schema,
+      transaction: true,
+    }),
     emailAndPassword: { enabled: true },
     plugins: [
       admin({ adminRoles: ["admin"], defaultRole: "viewer" }),
