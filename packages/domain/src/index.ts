@@ -1,3 +1,5 @@
+export { ApprovalPending } from "./errors/approval-pending.ts";
+
 export { AuthBackendError } from "./errors/auth-backend-error.ts";
 
 export { DatabaseError } from "./errors/database-error.ts";

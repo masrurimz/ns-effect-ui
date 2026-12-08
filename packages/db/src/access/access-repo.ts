@@ -27,8 +27,10 @@ import { invites, orgPaths, orgs } from "../orgs/schema.ts";
 import { tasks } from "../tasks/schema.ts";
 import {
   accessDecisions,
+  agentCredentials,
   agentDelegations,
   agents,
+  approvals,
   roleOverrides,
   seats,
 } from "./schema.ts";
@@ -39,10 +41,45 @@ export interface AccessRef {
   readonly hierarchy?: string | undefined;
 }
 
+export type ApprovalRow = typeof approvals.$inferSelect;
+
 export interface TenantMember {
   readonly tenantId: string;
   readonly orgId: string | null;
   readonly roleKey: string | null;
+}
+
+export interface AgentRecord {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly ownerUserId: string;
+  readonly name: string;
+  readonly createdAt: Date;
+  readonly disabledAt: Date | null;
+}
+
+export interface AgentCredentialRecord {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly agentId: string;
+  readonly tokenHash: string;
+  readonly createdAt: Date;
+  readonly disabledAt: Date | null;
+}
+
+export interface DelegationRecord extends Delegation {
+  readonly id: string;
+  readonly delegatingUserId: string;
+}
+
+export interface DelegationInput {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly agentId: string;
+  readonly delegatingUserId: string;
+  readonly allowedActions: readonly string[];
+  readonly anchors: readonly Delegation["anchors"][number][];
+  readonly expiresAt: Date;
 }
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
@@ -170,6 +207,77 @@ export interface AccessRepoService {
   readonly loadDelegations: (
     agentId: string
   ) => Effect.Effect<readonly Delegation[], DatabaseError>;
+  readonly createAgent: (input: {
+    readonly id: string;
+    readonly tenantId: string;
+    readonly ownerUserId: string;
+    readonly name: string;
+  }) => Effect.Effect<AgentRecord, DatabaseError>;
+  readonly loadAgent: (
+    agentId: string
+  ) => Effect.Effect<Option.Option<AgentRecord>, DatabaseError>;
+  readonly revokeAgent: (input: {
+    readonly agentId: string;
+    readonly ownerUserId: string;
+    readonly tenantId: string;
+  }) => Effect.Effect<boolean, DatabaseError>;
+  readonly createAgentCredential: (input: {
+    readonly id: string;
+    readonly tenantId: string;
+    readonly agentId: string;
+    readonly tokenHash: string;
+  }) => Effect.Effect<AgentCredentialRecord, DatabaseError>;
+  readonly loadAgentCredentialByTokenHash: (
+    tokenHash: string
+  ) => Effect.Effect<Option.Option<AgentCredentialRecord>, DatabaseError>;
+  readonly loadAgentCredentialById: (
+    credentialId: string
+  ) => Effect.Effect<Option.Option<AgentCredentialRecord>, DatabaseError>;
+  readonly revokeAgentCredential: (input: {
+    readonly credentialId: string;
+    readonly ownerUserId: string;
+    readonly tenantId: string;
+  }) => Effect.Effect<boolean, DatabaseError>;
+  readonly createDelegation: (
+    input: DelegationInput
+  ) => Effect.Effect<DelegationRecord, DatabaseError>;
+  readonly loadDelegationById: (
+    delegationId: string,
+    agentId?: string
+  ) => Effect.Effect<Option.Option<DelegationRecord>, DatabaseError>;
+  readonly revokeDelegation: (input: {
+    readonly delegationId: string;
+    readonly delegatingUserId: string;
+    readonly tenantId: string;
+  }) => Effect.Effect<boolean, DatabaseError>;
+  readonly createApproval: (input: {
+    readonly id: string;
+    readonly tenantId: string;
+    readonly agentId: string;
+    readonly delegationId: string;
+    readonly action: string;
+    readonly resourceType: string;
+    readonly resourceId: string;
+    readonly digest: string;
+    readonly expiresAt: Date;
+  }) => Effect.Effect<ApprovalRow, DatabaseError>;
+  readonly loadApproval: (
+    approvalId: string
+  ) => Effect.Effect<Option.Option<ApprovalRow>, DatabaseError>;
+  readonly loadActiveDelegationRecord: (
+    agentId: string
+  ) => Effect.Effect<Option.Option<DelegationRecord>, DatabaseError>;
+  readonly setApprovalApprover: (input: {
+    readonly approvalId: string;
+    readonly approverId: string;
+  }) => Effect.Effect<boolean, DatabaseError>;
+  readonly consumeApproval: (input: {
+    readonly approvalId: string;
+  }) => Effect.Effect<boolean, DatabaseError>;
+  readonly loadOrgIdByPath: (
+    hierarchy: string,
+    path: string
+  ) => Effect.Effect<Option.Option<string>, DatabaseError>;
   readonly searchDelegations: (
     delegatingUserId: string
   ) => Effect.Effect<readonly Delegation[], DatabaseError>;
@@ -473,6 +581,17 @@ export class AccessRepo extends Context.Service<
           };
         });
 
+      const toDelegationRecord = (
+        row: typeof agentDelegations.$inferSelect
+      ): Effect.Effect<DelegationRecord, DatabaseError> =>
+        Effect.gen(function* toDelegationRecordEffect() {
+          return {
+            ...(yield* toDelegation(row)),
+            delegatingUserId: row.delegatingUserId,
+            id: row.id,
+          };
+        });
+
       const loadDelegations = Effect.fn("db.loadDelegations")(
         function* loadDelegations(agentId: string) {
           const rows = yield* db
@@ -529,6 +648,378 @@ export class AccessRepo extends Context.Service<
           return yield* Effect.all(
             rows.map(({ delegation }) => toDelegation(delegation))
           );
+        }
+      );
+
+      const createAgent = Effect.fn("db.createAgent")(
+        function* createAgent(input: {
+          readonly id: string;
+          readonly tenantId: string;
+          readonly ownerUserId: string;
+          readonly name: string;
+        }) {
+          const [row] = yield* db
+            .insert(agents)
+            .values({
+              id: input.id,
+              name: input.name,
+              ownerUserId: input.ownerUserId,
+              tenantId: input.tenantId,
+            })
+            .returning()
+            .pipe(Effect.mapError(toDatabaseError));
+
+          if (row === undefined) {
+            return yield* new DatabaseError({
+              cause: new Error("agent creation returned no row"),
+            });
+          }
+
+          return row;
+        }
+      );
+
+      const loadAgent = Effect.fn("db.loadAgent")(function* loadAgent(
+        agentId: string
+      ) {
+        const [row] = yield* db
+          .select()
+          .from(agents)
+          .where(eq(agents.id, agentId))
+          .limit(1)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        return row === undefined ? Option.none() : Option.some(row);
+      });
+
+      const revokeAgent = Effect.fn("db.revokeAgent")(
+        function* revokeAgent(input: {
+          readonly agentId: string;
+          readonly ownerUserId: string;
+          readonly tenantId: string;
+        }) {
+          const now = DateTime.toDateUtc(yield* DateTime.now);
+
+          const rows = yield* db
+            .update(agents)
+            .set({ disabledAt: now })
+            .where(
+              and(
+                eq(agents.id, input.agentId),
+                eq(agents.tenantId, input.tenantId),
+                eq(agents.ownerUserId, input.ownerUserId),
+                isNull(agents.disabledAt)
+              )
+            )
+            .returning({ id: agents.id })
+            .pipe(Effect.mapError(toDatabaseError));
+
+          if (rows.length === 0) {
+            return false;
+          }
+
+          yield* db
+            .update(agentCredentials)
+            .set({ disabledAt: now })
+            .where(
+              and(
+                eq(agentCredentials.agentId, input.agentId),
+                eq(agentCredentials.tenantId, input.tenantId),
+                isNull(agentCredentials.disabledAt)
+              )
+            )
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return true;
+        }
+      );
+
+      const createAgentCredential = Effect.fn("db.createAgentCredential")(
+        function* createAgentCredential(input: {
+          readonly id: string;
+          readonly tenantId: string;
+          readonly agentId: string;
+          readonly tokenHash: string;
+        }) {
+          const [row] = yield* db
+            .insert(agentCredentials)
+            .values({
+              agentId: input.agentId,
+              id: input.id,
+              tenantId: input.tenantId,
+              tokenHash: input.tokenHash,
+            })
+            .returning()
+            .pipe(Effect.mapError(toDatabaseError));
+
+          if (row === undefined) {
+            return yield* new DatabaseError({
+              cause: new Error("agent credential creation returned no row"),
+            });
+          }
+
+          return row;
+        }
+      );
+
+      const loadAgentCredentialByTokenHash = Effect.fn(
+        "db.loadAgentCredentialByTokenHash"
+      )(function* loadAgentCredentialByTokenHash(tokenHash: string) {
+        const [row] = yield* db
+          .select()
+          .from(agentCredentials)
+          .where(eq(agentCredentials.tokenHash, tokenHash))
+          .limit(1)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        return row === undefined ? Option.none() : Option.some(row);
+      });
+
+      const loadAgentCredentialById = Effect.fn("db.loadAgentCredentialById")(
+        function* loadAgentCredentialById(credentialId: string) {
+          const [row] = yield* db
+            .select()
+            .from(agentCredentials)
+            .where(eq(agentCredentials.id, credentialId))
+            .limit(1)
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return row === undefined ? Option.none() : Option.some(row);
+        }
+      );
+
+      const revokeAgentCredential = Effect.fn("db.revokeAgentCredential")(
+        function* revokeAgentCredential(input: {
+          readonly credentialId: string;
+          readonly ownerUserId: string;
+          readonly tenantId: string;
+        }) {
+          const rows = yield* db
+            .execute(
+              sql`UPDATE agent_credentials ac SET disabled_at = now() FROM agents a WHERE ac.id = ${input.credentialId} AND ac.tenant_id = ${input.tenantId} AND a.tenant_id = ac.tenant_id AND a.id = ac.agent_id AND a.owner_user_id = ${input.ownerUserId} AND ac.disabled_at IS NULL RETURNING ac.id`
+            )
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return rows.rows.length === 1;
+        }
+      );
+
+      const createDelegation = Effect.fn("db.createDelegation")(
+        function* createDelegation(input: DelegationInput) {
+          const [row] = yield* db
+            .insert(agentDelegations)
+            .values({
+              agentId: input.agentId,
+              allowedActions: [...input.allowedActions],
+              anchors: input.anchors.map((anchor) => ({
+                hierarchy: anchor.hierarchy,
+                path: anchor.path,
+              })),
+              delegatingUserId: input.delegatingUserId,
+              expiresAt: input.expiresAt,
+              id: input.id,
+              tenantId: input.tenantId,
+            })
+            .returning()
+            .pipe(Effect.mapError(toDatabaseError));
+
+          if (row === undefined) {
+            return yield* new DatabaseError({
+              cause: new Error("delegation creation returned no row"),
+            });
+          }
+
+          return yield* toDelegationRecord(row);
+        }
+      );
+
+      const loadDelegationById = Effect.fn("db.loadDelegationById")(
+        function* loadDelegationById(delegationId: string, agentId?: string) {
+          const [row] = yield* db
+            .select()
+            .from(agentDelegations)
+            .where(
+              agentId === undefined
+                ? eq(agentDelegations.id, delegationId)
+                : and(
+                    eq(agentDelegations.id, delegationId),
+                    eq(agentDelegations.agentId, agentId)
+                  )
+            )
+            .limit(1)
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return row === undefined
+            ? Option.none()
+            : Option.some(yield* toDelegationRecord(row));
+        }
+      );
+
+      const loadOrgIdByPath = Effect.fn("db.loadOrgIdByPath")(
+        function* loadOrgIdByPath(hierarchyName: string, orgPath: string) {
+          const [row] = yield* db
+            .select({ orgId: orgPaths.orgId })
+            .from(orgPaths)
+            .where(
+              and(
+                eq(orgPaths.hierarchy, hierarchyName),
+                eq(orgPaths.path, orgPath)
+              )
+            )
+            .limit(1)
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return row === undefined ? Option.none() : Option.some(row.orgId);
+        }
+      );
+
+      const revokeDelegation = Effect.fn("db.revokeDelegation")(
+        function* revokeDelegation(input: {
+          readonly delegationId: string;
+          readonly delegatingUserId: string;
+          readonly tenantId: string;
+        }) {
+          const rows = yield* db
+            .update(agentDelegations)
+            .set({ revokedAt: DateTime.toDateUtc(yield* DateTime.now) })
+            .where(
+              and(
+                eq(agentDelegations.id, input.delegationId),
+                eq(agentDelegations.tenantId, input.tenantId),
+                eq(agentDelegations.delegatingUserId, input.delegatingUserId),
+                isNull(agentDelegations.revokedAt)
+              )
+            )
+            .returning({ id: agentDelegations.id })
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return rows.length === 1;
+        }
+      );
+
+      const loadActiveDelegationRecord = Effect.fn(
+        "db.loadActiveDelegationRecord"
+      )(function* loadActiveDelegationRecord(agentId: string) {
+        const rows = yield* db
+          .select({ delegation: agentDelegations })
+          .from(agentDelegations)
+          .innerJoin(
+            agents,
+            and(
+              eq(agents.tenantId, agentDelegations.tenantId),
+              eq(agents.id, agentDelegations.agentId),
+              eq(agents.ownerUserId, agentDelegations.delegatingUserId)
+            )
+          )
+          .where(
+            and(
+              eq(agentDelegations.agentId, agentId),
+              isNull(agentDelegations.revokedAt),
+              gt(agentDelegations.expiresAt, sql`now()`)
+            )
+          )
+          .orderBy(desc(agentDelegations.createdAt))
+          .limit(1)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const [row] = rows;
+
+        return row === undefined
+          ? Option.none()
+          : Option.some(yield* toDelegationRecord(row.delegation));
+      });
+
+      const createApproval = Effect.fn("db.createApproval")(
+        function* createApproval(input: {
+          readonly id: string;
+          readonly tenantId: string;
+          readonly agentId: string;
+          readonly delegationId: string;
+          readonly action: string;
+          readonly resourceType: string;
+          readonly resourceId: string;
+          readonly digest: string;
+          readonly expiresAt: Date;
+        }) {
+          const [row] = yield* db
+            .insert(approvals)
+            .values({
+              action: input.action,
+              agentId: input.agentId,
+              delegationId: input.delegationId,
+              digest: input.digest,
+              expiresAt: input.expiresAt,
+              id: input.id,
+              resourceId: input.resourceId,
+              resourceType: input.resourceType,
+              tenantId: input.tenantId,
+            })
+            .returning()
+            .pipe(Effect.mapError(toDatabaseError));
+
+          if (row === undefined) {
+            return yield* new DatabaseError({
+              cause: new Error("approval creation returned no row"),
+            });
+          }
+
+          return row;
+        }
+      );
+
+      const loadApproval = Effect.fn("db.loadApproval")(function* loadApproval(
+        approvalId: string
+      ) {
+        const [row] = yield* db
+          .select()
+          .from(approvals)
+          .where(eq(approvals.id, approvalId))
+          .limit(1)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        return row === undefined ? Option.none() : Option.some(row);
+      });
+
+      const setApprovalApprover = Effect.fn("db.setApprovalApprover")(
+        function* setApprovalApprover(input: {
+          readonly approvalId: string;
+          readonly approverId: string;
+        }) {
+          const rows = yield* db
+            .update(approvals)
+            .set({ approverId: input.approverId })
+            .where(
+              and(
+                eq(approvals.id, input.approvalId),
+                eq(approvals.status, "pending"),
+                isNull(approvals.approverId)
+              )
+            )
+            .returning({ id: approvals.id })
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return rows.length === 1;
+        }
+      );
+
+      const consumeApproval = Effect.fn("db.consumeApproval")(
+        function* consumeApproval(input: { readonly approvalId: string }) {
+          const rows = yield* db
+            .update(approvals)
+            .set({
+              consumedAt: DateTime.toDateUtc(yield* DateTime.now),
+              status: "consumed",
+            })
+            .where(
+              and(
+                eq(approvals.id, input.approvalId),
+                eq(approvals.status, "pending")
+              )
+            )
+            .returning({ id: approvals.id })
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return rows.length === 1;
         }
       );
 
@@ -710,10 +1201,22 @@ export class AccessRepo extends Context.Service<
       );
 
       return AccessRepo.of({
+        consumeApproval,
+        createAgent,
+        createAgentCredential,
+        createApproval,
+        createDelegation,
         insertSeat,
+        loadActiveDelegationRecord,
+        loadAgent,
+        loadAgentCredentialById,
+        loadAgentCredentialByTokenHash,
+        loadApproval,
+        loadDelegationById,
         loadDelegations,
         loadFacts: (refs) => loadFactsWith(refs, false),
         loadFactsLocked: (refs) => loadFactsWith(refs, true),
+        loadOrgIdByPath,
         loadOverrides,
         loadSeats,
         loadSubjects,
@@ -722,7 +1225,11 @@ export class AccessRepo extends Context.Service<
         lookupInvite,
         markInviteUsed,
         recordDecision,
+        revokeAgent,
+        revokeAgentCredential,
+        revokeDelegation,
         searchDelegations,
+        setApprovalApprover,
       });
     })
   );
@@ -740,10 +1247,26 @@ export class AccessRepo extends Context.Service<
       );
 
     return Layer.succeed(AccessRepo, {
+      consumeApproval: () => Effect.succeed(false),
+      createAgent: () =>
+        Effect.die(new Error("repository not available in test layer")),
+      createAgentCredential: () =>
+        Effect.die(new Error("repository not available in test layer")),
+      createApproval: () =>
+        Effect.die(new Error("repository not available in test layer")),
+      createDelegation: () =>
+        Effect.die(new Error("repository not available in test layer")),
       insertSeat: () => Effect.succeed([]),
+      loadActiveDelegationRecord: () => Effect.succeed(Option.none()),
+      loadAgent: () => Effect.succeed(Option.none()),
+      loadAgentCredentialById: () => Effect.succeed(Option.none()),
+      loadAgentCredentialByTokenHash: () => Effect.succeed(Option.none()),
+      loadApproval: () => Effect.succeed(Option.none()),
+      loadDelegationById: () => Effect.succeed(Option.none()),
       loadDelegations: () => Effect.succeed([]),
       loadFacts: (refs) => Effect.succeed(match(refs)),
       loadFactsLocked: (refs) => Effect.succeed(match(refs)),
+      loadOrgIdByPath: () => Effect.succeed(Option.none()),
       loadOverrides: () => Effect.succeed(facts.overrides ?? []),
       loadSeats: () => Effect.succeed(facts.seats ?? []),
       loadSubjects: () => Effect.succeed([]),
@@ -752,7 +1275,11 @@ export class AccessRepo extends Context.Service<
       lookupInvite: () => Effect.succeed(Option.none()),
       markInviteUsed: () => Effect.void,
       recordDecision: () => Effect.void,
+      revokeAgent: () => Effect.succeed(false),
+      revokeAgentCredential: () => Effect.succeed(false),
+      revokeDelegation: () => Effect.succeed(false),
       searchDelegations: () => Effect.succeed([]),
+      setApprovalApprover: () => Effect.succeed(false),
     });
   }
 }

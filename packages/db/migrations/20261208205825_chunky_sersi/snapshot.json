@@ -1,0 +1,29 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a8b42fc9-0aff-4d4f-9221-a0da0e473077",
+  "prevIds": ["832d4cc6-eff2-4d8c-9faf-6cd052cda2c9"],
+  "footprints": [
+    {
+      "statementType": "alter_column",
+      "statementTarget": ["column", "public", "approvals", "approver_id"],
+      "writes": ["s|colprop|public.approvals.approver_id.notNull"],
+      "reads": [
+        "n|tbl|public.approvals",
+        "n|sch|public",
+        "n|col|public.approvals.approver_id"
+      ],
+      "sqlHash": "e7d0e8b8b6bd22ae"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"approvals\",\"approver_id\"]",
+      "set": {
+        "notNull": false
+      }
+    }
+  ]
+}

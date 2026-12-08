@@ -99,6 +99,26 @@ export const agents = pgTable(
   ]
 );
 
+export const agentCredentials = pgTable(
+  "agent_credentials",
+  {
+    agentId: text("agent_id").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    disabledAt: timestamp("disabled_at"),
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+  },
+  (table) => [
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+      name: "agent_credentials_agent_fkey",
+    }),
+    index("agent_credentials_agent_idx").on(table.tenantId, table.agentId),
+  ]
+);
+
 export const agentDelegations = pgTable(
   "agent_delegations",
   {
@@ -135,9 +155,7 @@ export const approvals = pgTable(
   {
     action: text("action").notNull(),
     agentId: text("agent_id").notNull(),
-    approverId: text("approver_id")
-      .notNull()
-      .references(() => user.id),
+    approverId: text("approver_id").references(() => user.id),
     consumedAt: timestamp("consumed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     delegationId: text("delegation_id").notNull(),

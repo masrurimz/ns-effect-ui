@@ -1,11 +1,15 @@
 export { AccessRepo } from "./access/access-repo.ts";
 
-export type {
-  AccessRef,
-  AccessRepoService,
-  InviteLookup,
-  InviteRow,
-  TenantMember,
+export type { AccessRepoService } from "./access/access-repo.ts";
+
+export {
+  type AccessRef,
+  type AgentCredentialRecord,
+  type AgentRecord,
+  type ApprovalRow,
+  type DelegationRecord,
+  type InviteRow,
+  type TenantMember,
 } from "./access/access-repo.ts";
 
 export { scopeWhere } from "./access/scope-where.ts";
@@ -14,9 +18,12 @@ export { Database, currentTenantId, listDueReorgTenants } from "./database.ts";
 
 export type { DatabaseClient, DatabaseService } from "./database.ts";
 
+export { sql } from "drizzle-orm";
+
 export {
   accessDecisions,
   account,
+  agentCredentials,
   agentDelegations,
   agents,
   approvals,

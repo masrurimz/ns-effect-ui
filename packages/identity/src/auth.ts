@@ -7,6 +7,7 @@ import {
   orgs,
   seats,
   session,
+  sql,
   user,
   verification,
 } from "@ns-effect-ui/db";
@@ -163,11 +164,66 @@ export const CurrentUserProviderLive = Layer.effect(
   CurrentUserProvider,
   Effect.gen(function* makeCurrentUserProvider() {
     const { auth } = yield* BetterAuth;
+    const db = yield* Database;
 
     const get = Effect.fn("auth.getCurrentUser")(function* getCurrentUser(
       headers: Record<string, string>
     ) {
       const requestHeaders = new Headers(Object.entries(headers));
+      const authorization = headers.authorization ?? headers.Authorization;
+
+      if (authorization !== undefined) {
+        const [scheme, token] = authorization.split(" ");
+
+        if (scheme === "Bearer" && token?.startsWith("agt_") === true) {
+          const digest = yield* Effect.tryPromise({
+            catch: (cause) => new AuthBackendError({ cause }),
+            try: () =>
+              globalThis.crypto.subtle.digest(
+                "SHA-256",
+                new TextEncoder().encode(token)
+              ),
+          });
+
+          const tokenHash = [...new Uint8Array(digest)]
+            .map((byte) => byte.toString(16).padStart(2, "0"))
+            .join("");
+
+          const rows = yield* db
+            .execute(
+              sql`SELECT tenant_id, agent_id, owner_user_id, credential_active FROM agent_credential_by_token_hash(${tokenHash})`
+            )
+            .pipe(Effect.mapError((cause) => new AuthBackendError({ cause })));
+
+          const [row] = rows.rows;
+
+          if (row === undefined) {
+            return yield* new Unauthorized({ message: "Unauthorized" });
+          }
+
+          const decoded = yield* Schema.decodeUnknownEffect(
+            Schema.Struct({
+              agent_id: Schema.String,
+              credential_active: Schema.Boolean,
+              owner_user_id: Schema.String,
+              tenant_id: Schema.String,
+            })
+          )(row).pipe(
+            Effect.mapError((cause) => new AuthBackendError({ cause }))
+          );
+
+          if (!decoded.credential_active) {
+            return yield* new Unauthorized({ message: "Unauthorized" });
+          }
+
+          return {
+            agentId: decoded.agent_id,
+            delegatingUserId: decoded.owner_user_id,
+            id: decoded.owner_user_id,
+            principalType: "Agent",
+          } satisfies CurrentUser["Service"];
+        }
+      }
 
       const result = yield* Effect.tryPromise({
         catch: (cause) => new AuthBackendError({ cause }),
@@ -193,4 +249,4 @@ export const CurrentUserProviderLive = Layer.effect(
 
     return CurrentUserProvider.of({ get });
   })
-);
+).pipe(Layer.provide(Database.layer));

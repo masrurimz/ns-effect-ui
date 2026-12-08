@@ -1,0 +1,1 @@
+ALTER TABLE "approvals" ALTER COLUMN "approver_id" DROP NOT NULL;

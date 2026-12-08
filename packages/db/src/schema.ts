@@ -10,6 +10,7 @@ export {
 
 export {
   accessDecisions,
+  agentCredentials,
   agentDelegations,
   agents,
   approvals,
