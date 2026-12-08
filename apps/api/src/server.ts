@@ -23,6 +23,7 @@ import {
   listHandler,
   toggleHandler,
 } from "./handlers.ts";
+import { McpLive } from "./mcp.ts";
 
 const tasksRpcLive = TasksRpc.toLayer({
   "tasks.create": (payload) => createHandler(payload),
@@ -96,7 +97,7 @@ export const makeApp = (cfg: AppConfig) =>
         Layer.provide(CurrentUserHttpLive)
       );
 
-      return Layer.mergeAll(rpcLive, apiLive, authRoute(auth)).pipe(
+      return Layer.mergeAll(rpcLive, apiLive, McpLive, authRoute(auth)).pipe(
         Layer.provide(CurrentUserProviderLive(auth))
       );
     })

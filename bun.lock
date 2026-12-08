@@ -156,6 +156,17 @@
         "effect": "4.2.1",
       },
     },
+    "packages/llm": {
+      "name": "@ns-effect-ui/llm",
+      "version": "0.1.0",
+      "dependencies": {
+        "effect": "4.2.1",
+      },
+      "devDependencies": {
+        "@effect/vitest": "4.2.1",
+        "@types/node": "^24.0.0",
+      },
+    },
     "packages/shared-app": {
       "name": "@ns-effect-ui/shared",
       "version": "0.1.0",
@@ -537,6 +548,8 @@
     "@ns-effect-ui/domain": ["@ns-effect-ui/domain@workspace:packages/domain"],
 
     "@ns-effect-ui/linux": ["@ns-effect-ui/linux@workspace:apps/linux"],
+
+    "@ns-effect-ui/llm": ["@ns-effect-ui/llm@workspace:packages/llm"],
 
     "@ns-effect-ui/macos": ["@ns-effect-ui/macos@workspace:apps/macos"],
 

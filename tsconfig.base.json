@@ -31,12 +31,15 @@
           "effect/crypto",
           "effect/process",
           "@effect/platform-bun",
-          "@effect/platform-node"
+          "@effect/platform-node",
+          "effect/ai",
+          "effect/encoding"
         ],
         "allowedExperimentalApis": [
           "effect/ui",
           "@effect/ui-nativescript",
-          "@effect/ui-nativescript-desktop"
+          "@effect/ui-nativescript-desktop",
+          "effect/ai"
         ],
         "diagnosticSeverity": {
           "allOfMapToForEach": "off",
