@@ -1,22 +1,35 @@
 export { AuthBackendError } from "./errors/auth-backend-error.ts";
 
+export { DatabaseError } from "./errors/database-error.ts";
+
 export { forbids, model, roles } from "./access.ts";
 
 export { orgId, path, roleName, seatId, subjectId } from "@ns-effect-ui/access";
+
+export {
+  and,
+  context,
+  DeniedSchema,
+  not,
+  or,
+  resource,
+} from "@ns-effect-ui/access";
 
 export type {
   AnyAccessModel,
   ActionContextFor,
   ActionName,
   ActionResourceName,
+  Condition,
   ConditionValue,
   ContextField,
-  DecideInput,
+  NoContextAction,
   Decision,
   Grants,
-  NoContextAction,
+  Operand,
   Override,
   ResourceValue,
+  Scope,
   ScopeFilter,
   Seat,
   SubjectValue,
