@@ -31,6 +31,7 @@ import { Data, DateTime, Effect, Layer, Option, Result } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { CurrentSubject } from "./current-subject.ts";
+import { DenialRecorder } from "./request-context.ts";
 
 type Config = typeof model.config;
 
@@ -234,6 +235,24 @@ export const AccessLive = Layer.effect(
 
     const grants = yield* db.withTenant(tenantId, compileForSubject(subject));
 
+    const recordAudits = Effect.fn("access.recordAudits")(
+      function* recordAudits(entries: readonly AuditEntry[]) {
+        const recorder = yield* Effect.serviceOption(DenialRecorder);
+
+        if (Option.isSome(recorder)) {
+          for (const entry of entries) {
+            yield* recorder.value.record(entry);
+          }
+
+          return yield* Effect.void;
+        }
+
+        yield* withTenant(tenantId, insertAudit(entries));
+
+        return yield* Effect.void;
+      }
+    );
+
     const writeMany = <A extends WriteAction<Config>, P, E, R>(
       action: A,
       refs: { readonly ids: readonly string[] },
@@ -379,9 +398,11 @@ export const AccessLive = Layer.effect(
         Effect.catchIf(
           (error): error is RowsRefused => error instanceof RowsRefused,
           (refused) =>
-            withTenant(tenantId, insertAudit(refused.entries)).pipe(
-              Effect.andThen(Effect.fail(refused.failure))
-            )
+            Effect.gen(function* recordRefused() {
+              yield* recordAudits(refused.entries);
+
+              return yield* refused.failure;
+            })
         )
       );
     };
@@ -569,7 +590,7 @@ export const AccessLive = Layer.effect(
               ])
             );
 
-            return items.map((item) =>
+            const decisions = items.map((item) =>
               evaluate(
                 grants,
                 item.action,
@@ -578,6 +599,36 @@ export const AccessLive = Layer.effect(
                 item.context
               )
             );
+
+            const audits: AuditEntry[] = [];
+
+            for (const [index, item] of items.entries()) {
+              const decision = decisions[index];
+
+              if (decision !== undefined && !decision.allowed) {
+                audits.push(
+                  denial(
+                    item.action,
+                    subjectUserId(grants.subject),
+                    item.ref,
+                    decision.reasons
+                  )
+                );
+              } else if (decision?.allowed && grants.subject.type === "Agent") {
+                audits.push({
+                  action: item.action,
+                  decision: "allow",
+                  reasons: decision.reasons,
+                  resourceId: item.ref.id,
+                  resourceType: item.ref.type,
+                  subjectId: subjectUserId(grants.subject),
+                });
+              }
+            }
+
+            yield* recordAudits(audits);
+
+            return decisions;
           })
         ),
       filter: (action) => Effect.succeed(model.scopeFilter(grants, action)),
@@ -594,10 +645,23 @@ export const AccessLive = Layer.effect(
             const decision = evaluate(grants, action, resource);
 
             if (decision.allowed) {
+              if (grants.subject.type === "Agent") {
+                yield* recordAudits([
+                  {
+                    action,
+                    decision: "allow",
+                    reasons: decision.reasons,
+                    resourceId: ref.id,
+                    resourceType: ref.type,
+                    subjectId: subjectUserId(grants.subject),
+                  },
+                ]);
+              }
+
               return authorized(resource, ref);
             }
 
-            yield* insertAudit([
+            yield* recordAudits([
               denial(
                 action,
                 subjectUserId(grants.subject),
@@ -630,7 +694,7 @@ export const AccessLive = Layer.effect(
               );
 
               if (!decision.allowed) {
-                yield* insertAudit([
+                yield* recordAudits([
                   denial(
                     action,
                     subjectUserId(grants.subject),
