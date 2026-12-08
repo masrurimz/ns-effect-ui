@@ -1,8 +1,9 @@
 import {
   Forbidden,
   NotFound,
+  hierarchy,
   model,
-  path,
+  placement,
   subjectId,
 } from "@ns-effect-ui/domain";
 import type {
@@ -28,6 +29,7 @@ export type Config = Model["config"];
 export interface Ref<R extends string = string> {
   readonly type: R;
   readonly id: string;
+  readonly hierarchy?: string;
 }
 
 export type Authorized<R extends string = string> = ResourceValue & {
@@ -47,6 +49,10 @@ export type WriteContext<A extends ActionName<Config>> =
     ? undefined
     : ActionContextFor<Config, A>;
 
+export interface WriteManyContext {
+  readonly approvalId?: string;
+}
+
 export interface AccessService {
   readonly require: <A extends ActionName<Config>>(
     action: A,
@@ -63,13 +69,16 @@ export interface AccessService {
       resource: Authorized<ActionResourceName<Config, A>>
     ) => Effect.Effect<T, E, R>
   ) => Effect.Effect<T, Forbidden | NotFound | DatabaseError | E, R>;
-  readonly writeMany: <A extends WriteAction<Config>, E, R>(
+  readonly writeMany: <A extends WriteAction<Config>, P, E, R>(
     action: A,
     refs: {
       readonly ids: readonly string[];
     },
+    context: WriteManyContext | undefined,
+    payload: P,
     body: (
-      scope: ScopeFilter<Config, A>
+      scope: ScopeFilter<Config, A>,
+      payload: P
     ) => Effect.Effect<readonly string[], E, R>
   ) => Effect.Effect<readonly string[], Forbidden | DatabaseError | E, R>;
   readonly filter: <A extends NoContextAction<Config>>(
@@ -94,9 +103,10 @@ export class Access extends Context.Service<Access, AccessService>()(
 
       const base = {
         facts: keyed?.facts ?? {},
+        hierarchy: hierarchy(ref.hierarchy ?? "ledger"),
         id: ref.id,
-        placements: (keyed?.placements ?? []).map((placement) =>
-          path(placement)
+        placements: (keyed?.placements ?? []).map((item) =>
+          placement(ref.hierarchy ?? "ledger", item)
         ),
         type: ref.type,
       };
@@ -176,12 +186,12 @@ export class Access extends Context.Service<Access, AccessService>()(
 
           return yield* body(resource);
         }),
-      writeMany: (action, refs, body) =>
+      writeMany: (action, refs, _context, payload, body) =>
         Effect.gen(function* run() {
           const scope = model.scopeFilter(grants, action);
           const scoped = { ...scope, ids: [...new Set(refs.ids)] };
 
-          return yield* body(scoped);
+          return yield* body(scoped, payload);
         }),
     };
 

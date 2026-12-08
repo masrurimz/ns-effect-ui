@@ -7,6 +7,7 @@ export type {
   Ref,
   ResourceFacts,
   WriteContext,
+  WriteManyContext,
 } from "./access.ts";
 
 export { Api } from "./api.ts";

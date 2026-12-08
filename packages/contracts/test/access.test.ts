@@ -4,7 +4,7 @@ import type { FactStore } from "@ns-effect-ui/contracts";
 import {
   model,
   orgId,
-  path,
+  placement,
   roleName,
   seatId,
   subjectId,
@@ -20,7 +20,7 @@ const memberGrants = model.compileGrants(
     {
       id: seatId("member-ab"),
       orgId: orgId("a"),
-      orgPath: path("a.b"),
+      placements: [placement("ledger", "a.b")],
       role: roleName("member"),
       userId: subjectId("u2"),
       validFrom,
@@ -35,7 +35,7 @@ const chairGrants = model.compileGrants(
     {
       id: seatId("chair-a"),
       orgId: orgId("a"),
-      orgPath: path("a"),
+      placements: [placement("ledger", "a")],
       role: roleName("chair"),
       userId: subjectId("u1"),
       validFrom,
@@ -141,7 +141,7 @@ describe("Access service", () => {
       const access = yield* Access;
       const snapshot = yield* access.grants;
 
-      expect(snapshot.subjectId).toBe("u2");
+      expect(snapshot.subject.id).toBe("u2");
     }).pipe(asMember)
   );
 });

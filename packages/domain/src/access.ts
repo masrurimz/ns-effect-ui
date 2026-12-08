@@ -6,34 +6,68 @@ const UserId = Schema.String;
 export const model = Access.model(
   {
     actions: {
-      "org.create": { kind: "create", on: "Org" },
-      "org.read": { kind: "read", on: "Org" },
-      "org.role.edit": { kind: "write", on: "Org" },
-      "org.seat.assign_chair": { kind: "write", on: "Org" },
-      "org.seat.assign_member": {
-        context: Schema.Struct({ targetUserId: UserId }),
+      "delegation.create": { hierarchy: "ref", kind: "write", on: "Org" },
+      "org.create": { hierarchy: "ref", kind: "create", on: "Org" },
+      "org.invite": {
+        allHierarchies: true,
+        hierarchy: "ref",
         kind: "write",
         on: "Org",
       },
-      "org.seat.assign_officer": { kind: "write", on: "Org" },
+      "org.read": { hierarchy: "ref", kind: "read", on: "Org" },
+      "org.role.edit": { hierarchy: "ref", kind: "write", on: "Org" },
+      "org.seat.assign_chair": {
+        allHierarchies: true,
+        hierarchy: "ref",
+        kind: "write",
+        on: "Org",
+      },
+      "org.seat.assign_member": {
+        allHierarchies: true,
+        context: Schema.Struct({ targetUserId: UserId }),
+        hierarchy: "ref",
+        kind: "write",
+        on: "Org",
+      },
+      "org.seat.assign_officer": {
+        allHierarchies: true,
+        hierarchy: "ref",
+        kind: "write",
+        on: "Org",
+      },
       "org.seat.remove": {
         context: Schema.Struct({ targetUserId: UserId }),
+        hierarchy: "ref",
         kind: "write",
         on: "Org",
       },
-      "task.create": { kind: "create", on: "Org" },
-      "task.delete": { kind: "write", on: "Task" },
-      "task.read": { kind: "read", on: "Task" },
-      "task.toggle": { kind: "write", on: "Task" },
+      "task.create": { hierarchy: "ledger", kind: "create", on: "Org" },
+      "task.delete": { hierarchy: "ledger", kind: "write", on: "Task" },
+      "task.read": { hierarchy: "ledger", kind: "read", on: "Task" },
+      "task.toggle": { hierarchy: "ledger", kind: "write", on: "Task" },
     },
     ceiling: "chair",
+    hierarchies: {
+      ledger: {
+        board: [],
+        committee: ["board"],
+        team: ["board", "committee"],
+      },
+      structure: {
+        board: [],
+        committee: ["board"],
+        team: ["board", "committee"],
+      },
+    },
     locked: [
       "org.create",
+      "org.invite",
       "org.role.edit",
       "org.seat.assign_chair",
       "org.seat.assign_member",
       "org.seat.assign_officer",
       "org.seat.remove",
+      "delegation.create",
     ],
     resources: {
       Org: { read: "org.read" },
@@ -54,7 +88,9 @@ export const model = Access.model(
     ],
     roles: {
       chair: {
+        "delegation.create": "subtree",
         "org.create": "subtree",
+        "org.invite": "subtree",
         "org.read": "tree",
         "org.role.edit": "own_org",
         "org.seat.assign_chair": "subtree",
@@ -67,6 +103,7 @@ export const model = Access.model(
         "task.toggle": "subtree",
       },
       member: {
+        "delegation.create": "own_org",
         "org.read": "tree",
         "task.create": "own_org",
         "task.delete": "self",
@@ -74,6 +111,8 @@ export const model = Access.model(
         "task.toggle": "self",
       },
       officer: {
+        "delegation.create": "own_org",
+        "org.invite": "own_org",
         "org.read": "tree",
         "org.seat.assign_member": "own_org",
         "task.create": "own_org",

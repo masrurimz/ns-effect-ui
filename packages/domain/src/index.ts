@@ -4,7 +4,17 @@ export { DatabaseError } from "./errors/database-error.ts";
 
 export { forbids, model, roles } from "./access.ts";
 
-export { orgId, path, roleName, seatId, subjectId } from "@ns-effect-ui/access";
+export {
+  hierarchy,
+  orgId,
+  path,
+  placement,
+  roleName,
+  seatId,
+  subjectId,
+  userSubject,
+  validKindEdge,
+} from "@ns-effect-ui/access";
 
 export {
   and,
@@ -13,11 +23,14 @@ export {
   not,
   or,
   resource,
+  subjectUserId,
 } from "@ns-effect-ui/access";
 
 export type {
   AnyAccessModel,
   ActionContextFor,
+  Delegation,
+  DelegationAnchor,
   ActionName,
   ActionResourceName,
   Condition,
@@ -29,9 +42,11 @@ export type {
   Operand,
   Override,
   ResourceValue,
+  Placement,
   Scope,
   ScopeFilter,
   Seat,
+  Subject as AccessSubject,
   SubjectValue,
   WriteAction,
   WriteOrCreateAction,
