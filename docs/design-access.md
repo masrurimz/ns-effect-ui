@@ -128,46 +128,52 @@ This code is a sketch of the proposed API.
 
 ```ts
 // packages/domain/src/access.ts
-export const model = Access.model({
-  resources: {
-    Org: { read: "org.read" },
-    Task: { read: "task.read", owner: true, facts: ["done"] },
-  },
-  actions: {
-    "task.read": { on: "Task", kind: "read" },
-    "task.create": { on: "Org", kind: "create" },
-    "task.toggle": { on: "Task", kind: "write" },
-    "task.delete": { on: "Task", kind: "write" },
-    "org.read": { on: "Org", kind: "read" },
-    "org.create": { on: "Org", kind: "create" },
-    "org.role.edit": { on: "Org", kind: "write" },
-    "org.seat.assign_member": {
-      on: "Org",
-      kind: "write",
-      context: Schema.Struct({ targetUserId: UserId }),
+export const model = Access.model(
+  {
+    resources: {
+      Org: { read: "org.read" },
+      Task: { read: "task.read", owner: true, facts: ["done"] },
     },
-    // assign_officer, assign_chair, and org.seat.remove have the same shape
+    actions: {
+      "task.read": { on: "Task", kind: "read" },
+      "task.create": { on: "Org", kind: "create" },
+      "task.toggle": { on: "Task", kind: "write" },
+      "task.delete": { on: "Task", kind: "write" },
+      "org.read": { on: "Org", kind: "read" },
+      "org.create": { on: "Org", kind: "create" },
+      "org.role.edit": { on: "Org", kind: "write" },
+      "org.seat.assign_member": {
+        on: "Org",
+        kind: "write",
+        context: Schema.Struct({ targetUserId: UserId }),
+      },
+      // assign_officer, assign_chair, and org.seat.remove have the same shape
+    },
+    ceiling: "chair",
+    // overrides can never widen these
+    locked: ["org.create", "org.role.edit", "org.seat.assign_member" /* ... */],
   },
-  ceiling: "chair",
-});
+  (policy) => ({
+    roles: {
+      chair: { "task.read": "subtree", "task.delete": "subtree" /* ... */ },
+      officer: { "task.read": "subtree", "task.delete": "self" /* ... */ },
+      member: { "task.read": "own_org", "task.delete": "self" /* ... */ },
+    },
+    forbids: [
+      policy
+        .forbid(
+          "org.seat.assign_member",
+          "org.seat.assign_officer",
+          "org.seat.assign_chair",
+          "org.seat.remove"
+        )
+        .named("no-self-seat")
+        .when(policy.context("targetUserId").eq(policy.subject("id"))),
+    ],
+  })
+);
 
-export const roles = model.roles({
-  chair: { "task.read": "subtree", "task.delete": "subtree" /* ... */ },
-  officer: { "task.read": "subtree", "task.delete": "self" /* ... */ },
-  member: { "task.read": "own_org", "task.delete": "self" /* ... */ },
-});
-
-export const forbids = [
-  model
-    .forbid(
-      "org.seat.assign_member",
-      "org.seat.assign_officer",
-      "org.seat.assign_chair",
-      "org.seat.remove"
-    )
-    .named("no-self-seat")
-    .when(context("targetUserId").eq(subject("id"))),
-];
+export const { roles, forbids } = model;
 
 // apps/api write handler
 const toggle = (id: TaskId) =>

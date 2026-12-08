@@ -21,51 +21,58 @@ import { DateTime } from "effect";
 import * as Schema from "effect/Schema";
 import { describe, expect } from "vitest";
 
-const model = Access.model({
-  actions: {
-    "org.create": { kind: "create", on: "Org" },
-    "org.read": { kind: "read", on: "Org" },
-    "org.seat.assign_member": {
-      context: Schema.Struct({ targetUserId: Schema.String }),
-      kind: "write",
-      on: "Org",
+const model = Access.model(
+  {
+    actions: {
+      "org.create": { kind: "create", on: "Org" },
+      "org.read": { kind: "read", on: "Org" },
+      "org.seat.assign_member": {
+        context: Schema.Struct({ targetUserId: Schema.String }),
+        kind: "write",
+        on: "Org",
+      },
+      "task.create": { kind: "create", on: "Org" },
+      "task.delete": { kind: "write", on: "Task" },
+      "task.read": { kind: "read", on: "Task" },
+      "task.toggle": { kind: "write", on: "Task" },
     },
-    "task.create": { kind: "create", on: "Org" },
-    "task.delete": { kind: "write", on: "Task" },
-    "task.read": { kind: "read", on: "Task" },
-    "task.toggle": { kind: "write", on: "Task" },
+    ceiling: "chair",
+    locked: ["org.create", "org.seat.assign_member"],
+    resources: {
+      Org: { read: "org.read" },
+      Task: { facts: ["done"], owner: true, read: "task.read" },
+    },
   },
-  ceiling: "chair",
-  resources: {
-    Org: { read: "org.read" },
-    Task: { facts: ["done"], owner: true, read: "task.read" },
-  },
-});
+  (policy) => ({
+    forbids: [
+      policy
+        .forbid("org.seat.assign_member")
+        .named("no-self-seat")
+        .when(policy.context("targetUserId").eq(policy.subject("id"))),
+    ],
+    roles: {
+      chair: {
+        "org.read": "tree",
+        "org.seat.assign_member": "subtree",
+        "task.create": "subtree",
+        "task.delete": "subtree",
+        "task.read": "subtree",
+        "task.toggle": "subtree",
+      },
+      member: {
+        "org.read": "tree",
+        "task.create": "own_org",
+        "task.delete": "self",
+        "task.read": "own_org",
+        "task.toggle": "self",
+      },
+    },
+  })
+);
 
 type Config = typeof model.config;
 
-const roles = model.roles({
-  chair: {
-    "org.read": "tree",
-    "org.seat.assign_member": "subtree",
-    "task.create": "subtree",
-    "task.delete": "subtree",
-    "task.read": "subtree",
-    "task.toggle": "subtree",
-  },
-  member: {
-    "org.read": "tree",
-    "task.create": "own_org",
-    "task.delete": "self",
-    "task.read": "own_org",
-    "task.toggle": "self",
-  },
-});
-
-model
-  .forbid("org.seat.assign_member")
-  .named("no-self-seat")
-  .when(model.context("targetUserId").eq(model.subject("id")));
+const { roles } = model;
 
 const now = DateTime.makeUnsafe("2026-12-08T00:00:00Z");
 

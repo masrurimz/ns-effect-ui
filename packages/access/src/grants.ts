@@ -47,11 +47,6 @@ export interface Override {
   readonly scope: Scope;
 }
 
-const lockedActions = new Set(["org.create", "org.role.edit"]);
-
-const isLockedAction = (action: string): boolean =>
-  lockedActions.has(action) || action.startsWith("org.seat.");
-
 const validSeat = (seat: Seat, now: DateTime.Utc): boolean => {
   if (DateTime.isGreaterThan(seat.validFrom, now)) {
     return false;
@@ -132,7 +127,7 @@ const isLockedOverride = <C extends ModelConfig>(
     return true;
   }
 
-  if (isLockedAction(override.action)) {
+  if (model.locked.has(override.action)) {
     return true;
   }
 

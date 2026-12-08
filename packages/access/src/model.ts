@@ -54,6 +54,7 @@ export interface ModelConfig {
   readonly actions: Record<string, Readonly<ActionDef>>;
   readonly subject?: Schema.Schema<unknown>;
   readonly ceiling: string;
+  readonly locked?: readonly string[];
 }
 
 export type ModelResources<C extends ModelConfig> = C["resources"];
@@ -196,17 +197,7 @@ export interface NamedForbidBuilder {
   when: (condition: ConditionInput) => Forbid;
 }
 
-export interface AccessModel<C extends ModelConfig = ModelConfig> {
-  readonly config: C;
-  readonly resources: ModelResources<C>;
-  readonly actions: ModelActions<C>;
-  readonly ceiling: string;
-  readonly forbids: readonly Forbid[];
-  roles: <
-    const T extends Record<string, Partial<Record<ActionName<C>, Scope>>>,
-  >(
-    table: RoleTableInput<C, T>
-  ) => NormalizedRoleTable<C, string>;
+export interface PolicyBuilders<C extends ModelConfig> {
   forbid: (...actions: [ActionName<C>, ...ActionName<C>[]]) => ForbidBuilder;
   resource: <F extends FactName<C>>(field: F) => OperandBuilder<"resource", F>;
   subject: <F extends SubjectField<C>>(
@@ -215,6 +206,24 @@ export interface AccessModel<C extends ModelConfig = ModelConfig> {
   context: <F extends ContextField<C, ActionName<C>>>(
     field: F
   ) => OperandBuilder<"context", F>;
+}
+
+export interface Policy<
+  C extends ModelConfig,
+  T extends Record<string, Partial<Record<ActionName<C>, Scope>>>,
+> {
+  readonly roles: RoleTableInput<C, T>;
+  readonly forbids?: readonly Forbid[];
+}
+
+export interface AccessModel<C extends ModelConfig = ModelConfig> {
+  readonly config: C;
+  readonly resources: ModelResources<C>;
+  readonly actions: ModelActions<C>;
+  readonly ceiling: string;
+  readonly locked: ReadonlySet<string>;
+  readonly roles: NormalizedRoleTable<C, string>;
+  readonly forbids: readonly Forbid[];
   compileGrants: (
     seats: readonly Seat[],
     overrides: readonly Override[],
@@ -300,11 +309,30 @@ const normalizeRoles = <C extends ModelConfig>(
   );
 };
 
-export const model = <const C extends ModelConfig>(
-  config: C
+const builders = <C extends ModelConfig>(): PolicyBuilders<C> => ({
+  context: (field) => contextOperand(field),
+  forbid: (...actions) => ({
+    named: (name) => ({
+      when: (conditionInput) => ({
+        actions,
+        condition: toCondition(conditionInput),
+        name,
+      }),
+    }),
+  }),
+  resource: (field) => resourceOperand(field),
+  subject: (field) => subjectOperand(field),
+});
+
+export const model = <
+  const C extends ModelConfig,
+  const T extends Record<string, Partial<Record<ActionName<C>, Scope>>>,
+>(
+  config: C,
+  policy: (builder: PolicyBuilders<C>) => Policy<C, T>
 ): AccessModel<C> => {
-  const forbids: Forbid[] = [];
-  let roleTable: NormalizedRoleTable<C, string> = Object.fromEntries([]);
+  const { forbids = [], roles: table } = policy(builders<C>());
+  const roles = normalizeRoles(config, table);
 
   const self: AccessModel<C> = {
     actions: config.actions,
@@ -314,37 +342,16 @@ export const model = <const C extends ModelConfig>(
     ceiling: config.ceiling,
     check: (grants, items) => checkDecisions(self, grants, items),
     compileGrants: (seats, overrides, now, subjectId) =>
-      compileGrants(self, roleTable, seats, overrides, now, subjectId),
+      compileGrants(self, roles, seats, overrides, now, subjectId),
     config,
-    context: (field) => contextOperand(field),
     decide: (grants, input) => decideWith(self, grants, input),
-    forbid: (...actions) => ({
-      named: (name) => ({
-        when: (conditionInput) => {
-          const forbid: Forbid = {
-            actions,
-            condition: toCondition(conditionInput),
-            name,
-          };
-
-          forbids.push(forbid);
-
-          return forbid;
-        },
-      }),
-    }),
     forbids,
+    locked: new Set(config.locked),
     readActionFor: (resource) => readAction(config, resource),
-    resource: (field) => resourceOperand(field),
     resources: config.resources,
-    roles: (table) => {
-      roleTable = normalizeRoles(config, table);
-
-      return roleTable;
-    },
+    roles,
     scopeFilter: (grants, action) => filterGrants(self, grants, action),
     secondPass: (grants, input) => secondPassDecision(self, grants, input),
-    subject: (field) => subjectOperand(field),
   };
 
   return self;
