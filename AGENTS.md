@@ -1,0 +1,27 @@
+# AGENTS.md
+
+## Layout
+
+- `packages/shared-app/` holds the shared Effect UI app. It has no host code.
+- `apps/web`, `apps/mobile`, `apps/linux`, `apps/macos` and `apps/windows` hold host entry points only. Desktop apps mount the shared app.
+- `packages/ui-nativescript/` and `packages/ui-nativescript-desktop/` are vendored upstream code. See their `VENDORED.md`. Never edit them. Never import them outside the apps that need them.
+- `scripts/` holds the oxlint plugins and the Android bench. `tools/oxlint/anti-slop/` holds vendored lint rules. See `PROVENANCE.md`.
+
+## Dependency rule
+
+- `packages/shared-app` may import `effect` and `@effect/ui` packages only. It may not import host packages, `node:` builtins, or app code.
+- Host apps import `packages/shared-app` and the vendored UI packages. They may not import each other.
+- Fix violations in code. Do not weaken a rule to make a violation pass.
+
+## Tooling
+
+- Use Bun only. Run `bun install`. Run `bun <file>`. Never run `npm install` or `pnpm install`.
+- Run one check command: `bun run check`. It runs lint, format, typecheck, per-workspace checks, and tests.
+- Read `node_modules/effect/AGENTS.md` before you write Effect code.
+
+## Fence
+
+- Lint runs `oxlint` with the `ultracite` core config, the local plugins in `scripts/`, and the anti-slop rules in `tools/oxlint/anti-slop/`. Format runs `oxfmt`. Types run `effect-tsrs --strict` per workspace tsconfig.
+- Kept rules: no comments in code, no manual Effect runtime in tests, anti-slop pattern rules, and the Effect language-service diagnostics in `tsconfig.base.json`.
+- Skipped rules: `xstate-effect` (this repo has no XState), `jsdoc/require-param-description` and `jsdoc/require-returns-description` (this repo does not use JSDoc), `unicorn/throw-new-error` (the repo throws typed errors and `Error` literals).
+- The gate must report zero violations. A disable directive needs a `-- reason` and a line in the PR report.

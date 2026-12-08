@@ -2,13 +2,20 @@
   "name": "ns-effect-ui",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
-  "license": "MIT",
   "description": "One Effect UI codebase on Web, iOS and Android through NativeScript and MasonKit",
-  "packageManager": "bun@1.4.4",
-  "workspaces": ["packages/*", "apps/*"],
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "type": "module",
   "scripts": {
-    "check": "bun --filter '*' check",
+    "lint": "oxlint",
+    "fmt": "oxfmt --check .",
+    "fmt:write": "oxfmt --write .",
+    "typecheck": "for project in packages/shared-app/tsconfig.json apps/*/tsconfig.json; do effect-tsrs diagnostics --project \"$project\" --strict || exit $?; done",
+    "typecheck:fast": "for project in packages/shared-app/tsconfig.json apps/*/tsconfig.json; do tsrs --noEmit -p \"$project\" || exit $?; done",
+    "check": "bun run lint && bun run fmt && bun run typecheck && bun --filter '*' check && bun run test",
     "test": "vitest run --maxWorkers=2",
     "test:watch": "vitest --maxWorkers=2",
     "dev:web": "bun --filter @ns-effect-ui/web dev",
@@ -26,10 +33,21 @@
   },
   "devDependencies": {
     "@effect/vitest": "^4.2.1",
+    "@oxlint/plugins": "1.88.0",
     "@types/node": "^24.0.0",
+    "@yielded/effect-tsrs": "0.2.0",
     "happy-dom": "^21.0.4",
-    "typescript": "^5.9.3",
+    "oxfmt": "0.74.0",
+    "oxlint": "1.88.0",
+    "oxlint-tsgolint": "7.0.2004",
+    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
+    "typescript": "5.9.3",
+    "ultracite": "8.0.1",
     "vitest": "^4.0.8"
   },
-  "trustedDependencies": ["@tailwindcss/oxide", "esbuild"]
+  "packageManager": "bun@1.4.4",
+  "trustedDependencies": [
+    "@tailwindcss/oxide",
+    "esbuild"
+  ]
 }
