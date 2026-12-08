@@ -2,18 +2,16 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import type * as Redacted from "effect/Redacted";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-export const tokenValueSchema = Schema.Redacted(Schema.String);
+const StoredTokenSchema = Schema.NonEmptyString;
 
 export const decodeStoredToken = (
   raw: string | null
 ): Option.Option<Redacted.Redacted> =>
-  Option.fromNullishOr(raw).pipe(
-    Option.flatMap((value) =>
-      Schema.decodeUnknownOption(tokenValueSchema)(value)
-    )
+  Schema.decodeUnknownOption(StoredTokenSchema)(raw).pipe(
+    Option.map((value) => Redacted.make(value))
   );
 
 export interface TokenStoreService {

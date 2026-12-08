@@ -27,11 +27,7 @@ export { AuthFailure, AuthFailureReasonSchema } from "./api/auth-failure.ts";
 
 export type { AuthFailureReason } from "./api/auth-failure.ts";
 
-export {
-  decodeStoredToken,
-  TokenStore,
-  tokenValueSchema,
-} from "./api/token-store.ts";
+export { decodeStoredToken, TokenStore } from "./api/token-store.ts";
 
 export type { TokenStoreService } from "./api/token-store.ts";
 
