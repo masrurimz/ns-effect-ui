@@ -117,6 +117,9 @@ export class TestPostgres extends Context.Service<
       yield* run("bun", ["run", "src/migrate.ts"], {
         DATABASE_URL: urlFor(templateName),
       });
+      yield* run("bun", ["run", "src/migrate.ts"], {
+        DATABASE_URL: urlFor(templateName),
+      });
 
       const database = Effect.acquireRelease(
         Effect.gen(function* createDatabase() {
