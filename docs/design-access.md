@@ -188,7 +188,7 @@ const toggleMany = (ids: ReadonlyArray<TaskId>) =>
     { type: "Task", ids },
     undefined,
     undefined,
-    (scope) => toggleTasks(scope)
+    (before, payload) => toggleTasks(before, payload)
   );
 
 // apps/api list handler
@@ -209,7 +209,7 @@ The compiler enforces eight rules:
 - `require` accepts only `read` actions. `write` accepts `write` and `create` actions. `writeMany` accepts `write` actions.
 - A `read` action cannot declare context.
 - A forbid condition on a resource column that the model does not list under `facts` does not compile.
-- `toggleTask` takes the value that `access.write` passes to it, and `toggleTasks` takes the scope that `access.writeMany` passes to it. A handler that skips the check does not compile.
+- `toggleTask` takes the locked resource that `access.write` passes to it. `toggleTasks` takes the locked rows and payload that `access.writeMany` passes to it. A handler that skips the check does not compile.
 
 ### Policy table to ratify
 
@@ -301,8 +301,9 @@ The model, the role table, and the forbids are code in `packages/domain`, and th
 | Method | Returns | Use |
 | --- | --- | --- |
 | `require(action, ref)` | `Effect<Authorized<Action, Resource>, Forbidden \| NotFound>` | Check one resource before a read |
-| `write(action, ref, context, payload, body)` | `Effect<A, Forbidden \| NotFound \| E>` | Check and change one resource in one transaction. `context` carries action context and, for an agent, its approval id. `payload` is the decoded request payload passed to the body. |
-| `writeMany(action, refs, context, payload, body)` | `Effect<ReadonlyArray<Id>, Forbidden \| E>` | Change many rows of one type with one guarded statement. `context` carries an agent's approval id. `payload` is the decoded request payload. |
+| `write(action, ref, context, payload, body)` | `Effect<A, Forbidden \| NotFound \| DatabaseError \| E>` | Check and change one resource in one transaction. `context` carries the action context and, for an agent, its approval id. The body receives the locked resource and the decoded payload and returns the changed row as `after`; AccessLive writes the audit `before`/`after`. |
+| `writeMany(action, refs, context, payload, body)` | `Effect<ReadonlyArray<WriteChange>, Forbidden \| DatabaseError \| E>` | Change many rows of one type with one guarded statement. `context` carries an agent's approval id. `payload` is the decoded request payload. The body receives the locked before rows and the payload, and returns one `WriteChange` per id with `id` and `after`. AccessLive writes an audit row with the before and after values for each change. If any requested id is refused, AccessLive rolls back the transaction and fails with `Forbidden`. |
+| `acceptInvite(input)` | `Effect<void, DatabaseError \| InviteRejected>` | Accept an invite in the invite's tenant. Input is `tokenHash`, `email`, and `userId`. The lookup uses the `SECURITY DEFINER` `invite_by_token` function. Inside one `withTenant` transaction AccessLive locks the invite, checks it is unused and unexpired and that the email matches and the acceptor is not the inviter, reloads the inviter's seats and overrides with locks, and runs `compileGrants` and `decide` in TypeScript for `org.invite` and the role's assign action in every hierarchy of the target org. On allow it inserts the seat, marks the invite used, and writes the audit. On deny it returns `InviteRejected` and the invite stays unused. |
 | `filter(action)` | `Effect<ScopeFilter>` | Limit a list query to the rows the subject may read |
 | `check(items)` | `Effect<ReadonlyArray<Decision>>` | Answer questions and grant nothing. Each item has its own action, ref, and context. The AuthZEN endpoints use it. |
 | `grants` | `Effect<Grants>` | Send the subject's own grants to the client |
@@ -550,7 +551,7 @@ The server checks every request again. The client's answer only shows or hides c
 - Access owns role grants and the decision. Identity proves who is calling and passes an authenticated subject to it.
 - Org structure is not an identity concern. It stays in the `orgs` feature folder in each of domain, contracts, db, and api.
 - Sign-up is product configuration. A self-serve product creates a personal tenant root and a `chair` seat in one transaction. An invite-only product such as AKH adds the user to the inviting tenant through an invite. The tenant root is the root of every hierarchy in that tenant.
-- Invite creation checks `org.invite` and the role's assign action on the target org in every hierarchy where the org has a current placement. Acceptance uses the bootstrap path because the invitee has no seat yet. The `SECURITY DEFINER` function `accept_invite(token)` checks expiry, single use, and the authenticated user's email against the invite. It rejects the accepting user if that user is the inviter. In the same transaction, it locks and reloads the inviter's seats and overrides, then locks the invite, target org, and current path rows in the order in Writes and bulk operations. It runs `decide` again for `org.invite` and the role's assign action in every hierarchy where the target org has a current placement. If any decision denies, acceptance fails and the invite remains unused. Otherwise it creates the seat for the named role and consumes the invite atomically.
+- Invite creation checks `org.invite` and the role's assign action on the target org in every hierarchy where the org has a current placement. Acceptance uses the bootstrap path because the invitee has no seat yet. SQL never decides: the SECURITY DEFINER function `invite_by_token(token_hash)` only looks the invite up by token hash and returns its tenant, target org, role, inviter, email, expiry, and used marker; EXECUTE is revoked from PUBLIC and granted to the app role. TypeScript then runs one transaction under the app role with `app.tenant_id` set from that lookup: it locks the invite row, checks it is unused and unexpired, the authenticated email matches, and the accepter is not the inviter; it locks and reloads the inviter's seats and overrides in the lock order, runs `decide` again for `org.invite` and the role's assign action in every hierarchy where the target org has a current placement, and on allow inserts the seat, marks the invite used, and audits; on deny it fails with a typed error and the invite stays unused. `list_due_reorg_tenants(now)` stays SECURITY DEFINER and returns tenant ids only.
 - Seed data creates one example tree with a board, a committee, and a team. The tests and the demo use it. No environment variable creates a privileged user.
 
 ### Migration of existing data

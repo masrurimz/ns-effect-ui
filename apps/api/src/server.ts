@@ -10,7 +10,7 @@ import {
   CurrentUserRpcLive,
   TasksRpc,
 } from "@ns-effect-ui/contracts";
-import { Database, TasksRepo } from "@ns-effect-ui/db";
+import { AccessRepo, Database, TasksRepo } from "@ns-effect-ui/db";
 import { AuthBackendError } from "@ns-effect-ui/domain";
 import { BetterAuth, CurrentUserProviderLive } from "@ns-effect-ui/identity";
 import { Config, Effect, Layer, Option, Predicate } from "effect";
@@ -26,6 +26,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { OtlpSerialization, OtlpTracer } from "effect/observability";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { AccessLive } from "./access/access-live.ts";
 import { AuthDb, AuthDbLive } from "./auth/auth-db.ts";
 import { McpLive } from "./mcp.ts";
 import {
@@ -55,6 +56,16 @@ const TasksRepoLive = TasksRepo.layer.pipe(
   Layer.provide(SecureRandom.layerWebCrypto)
 );
 
+const AccessRepoLive = AccessRepo.layer.pipe(Layer.provide(Database.layer));
+
+const TaskHandlersLive = Layer.mergeAll(TasksRepoLive, AccessRepoLive);
+
+const AccessLiveFull = AccessLive.pipe(
+  Layer.provide(AccessRepo.layer),
+  Layer.provide(Database.layer),
+  Layer.provide(SecureRandom.layerWebCrypto)
+);
+
 const BetterAuthLive = Layer.unwrap(
   AuthDb.pipe(Effect.map(({ db }) => BetterAuth.layer(db)))
 );
@@ -70,18 +81,42 @@ const CurrentUserProviderFull = CurrentUserProviderLive.pipe(
 const tasksRpcLive = Layer.unwrap(
   Effect.gen(function* buildTasksRpc() {
     const repo = yield* TasksRepo;
+    const accessRepo = yield* AccessRepo;
 
     return TasksRpc.toLayer({
       "tasks.create": (payload) =>
-        Effect.provideService(createHandler(payload), TasksRepo, repo),
+        Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
+          Effect.provideService(AccessRepo, accessRepo),
+          Effect.provide(AccessLiveFull),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
       "tasks.delete": (payload) =>
-        Effect.provideService(deleteHandler(payload.id), TasksRepo, repo),
-      "tasks.list": () => Effect.provideService(listHandler(), TasksRepo, repo),
+        Effect.provideService(deleteHandler(payload.id), TasksRepo, repo).pipe(
+          Effect.provide(AccessLiveFull),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
+      "tasks.list": () =>
+        Effect.provideService(listHandler(), TasksRepo, repo).pipe(
+          Effect.provideService(AccessRepo, accessRepo),
+          Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
       "tasks.toggle": (payload) =>
-        Effect.provideService(toggleHandler(payload.id), TasksRepo, repo),
+        Effect.provideService(toggleHandler(payload.id), TasksRepo, repo).pipe(
+          Effect.provide(AccessLiveFull),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
     });
   })
-).pipe(Layer.provide(TasksRepoLive));
+).pipe(Layer.provide(TaskHandlersLive));
 
 const healthLive = HttpApiBuilder.group(Api, "health", (endpoints) =>
   endpoints.handle("health", () => Effect.succeed({ status: "ok" as const }))
@@ -92,15 +127,39 @@ const tasksApiLive = HttpApiBuilder.group(
   "tasks",
   Effect.fn(function* buildTasksHandlers(handlers) {
     const repo = yield* TasksRepo;
+    const accessRepo = yield* AccessRepo;
 
     return handlers.handleAll({
       create: ({ payload }) =>
-        Effect.provideService(createHandler(payload), TasksRepo, repo),
-      list: () => Effect.provideService(listHandler(), TasksRepo, repo),
+        Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
+          Effect.provideService(AccessRepo, accessRepo),
+          Effect.provide(AccessLiveFull),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
+      list: () =>
+        Effect.provideService(listHandler(), TasksRepo, repo).pipe(
+          Effect.provideService(AccessRepo, accessRepo),
+          Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
       remove: ({ params }) =>
-        Effect.provideService(deleteHandler(params.id), TasksRepo, repo),
+        Effect.provideService(deleteHandler(params.id), TasksRepo, repo).pipe(
+          Effect.provide(AccessLiveFull),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
       toggle: ({ params }) =>
-        Effect.provideService(toggleHandler(params.id), TasksRepo, repo),
+        Effect.provideService(toggleHandler(params.id), TasksRepo, repo).pipe(
+          Effect.provide(AccessLiveFull),
+          Effect.catchTag("DatabaseError", Effect.die),
+          Effect.catchTag("ConfigError", Effect.die),
+          Effect.catchTag("SqlError", Effect.die)
+        ),
     });
   })
 );
@@ -158,7 +217,7 @@ export const AppLive = Layer.mergeAll(
   authRoute
 ).pipe(
   Layer.provide(
-    Layer.mergeAll(CurrentUserProviderFull, BetterAuthFull, TasksRepoLive)
+    Layer.mergeAll(CurrentUserProviderFull, BetterAuthFull, TaskHandlersLive)
   )
 );
 
@@ -171,7 +230,6 @@ const ObservabilityLive = Layer.unwrap(
     }
 
     return OtlpTracer.layer({
-      resource: { serviceName: "ns-effect-ui-api" },
       url: url.value.toString(),
     }).pipe(
       Layer.provide(OtlpSerialization.layerJson),
@@ -180,7 +238,7 @@ const ObservabilityLive = Layer.unwrap(
   })
 );
 
-export const main = Effect.gen(function* main() {
+export const main = Effect.gen(function* buildMain() {
   const port = yield* Config.Port("PORT").pipe(Config.withDefault(3000));
 
   return yield* Layer.launch(

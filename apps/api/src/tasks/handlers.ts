@@ -1,62 +1,165 @@
-import { TasksRepo } from "@ns-effect-ui/db";
-import { can, CurrentUser, Forbidden } from "@ns-effect-ui/domain";
-import type { Action, DatabaseError, Priority } from "@ns-effect-ui/domain";
-import { Effect } from "effect";
+import { Access } from "@ns-effect-ui/contracts";
+import { AccessRepo, Database, TasksRepo } from "@ns-effect-ui/db";
+import type { NotFound, Priority } from "@ns-effect-ui/domain";
+import {
+  CurrentUser,
+  DatabaseError,
+  Forbidden,
+  model,
+  TaskNotFound,
+  TaskSchema,
+} from "@ns-effect-ui/domain";
+import { Effect, Schema } from "effect";
 
 const dieDatabaseError = (error: DatabaseError) => Effect.die(error);
 
-const ownerFor = Effect.fn("ownerFor")(function* ownerFor(action: Action) {
+export const listHandler = Effect.fn("tasks.list")(function* listHandler() {
+  const access = yield* Access;
+  const accessRepo = yield* AccessRepo;
+  const db = yield* Database;
+  const repo = yield* TasksRepo;
   const subject = yield* CurrentUser;
+  const [member] = yield* accessRepo.loadTenantMembers(subject.id);
+  const tenantId = member?.tenantId;
 
-  if (!can(subject, action)) {
-    return yield* new Forbidden({
-      decisionId: subject.id,
-      message: "Forbidden",
-      rules: [`role:${subject.role}`],
+  if (tenantId === undefined) {
+    return yield* new DatabaseError({
+      cause: new Error("tenant context missing"),
     });
   }
 
-  return subject.id;
-});
-
-export const listHandler = Effect.fn("tasks.list")(function* listHandler() {
-  const repo = yield* TasksRepo;
-
-  return yield* repo
-    .listTasks(yield* ownerFor("task.read"))
+  return yield* db
+    .withTenant(
+      tenantId,
+      Effect.gen(function* listScoped() {
+        return yield* repo.listScoped(yield* access.filter("task.read"));
+      })
+    )
     .pipe(Effect.catchTag("DatabaseError", dieDatabaseError));
 });
 
 export const createHandler = Effect.fn("tasks.create")(
   function* createHandler(input: {
     readonly title: string;
+    readonly orgId?: string;
     readonly tag: string;
     readonly priority: Priority;
   }) {
-    const repo = yield* TasksRepo;
+    const operation = Effect.gen(function* createInPersonalOrg() {
+      const access = yield* Access;
+      const accessRepo = yield* AccessRepo;
+      const repo = yield* TasksRepo;
+      const subject = yield* CurrentUser;
 
-    return yield* repo
-      .createTask(yield* ownerFor("task.create"), input)
-      .pipe(Effect.catchTag("DatabaseError", dieDatabaseError));
+      const members =
+        input.orgId === undefined
+          ? yield* accessRepo.loadTenantMembers(subject.id)
+          : [];
+
+      const root = members.find(
+        (member) =>
+          member.orgId === member.tenantId && member.roleKey === "chair"
+      );
+
+      const targetOrgId = input.orgId ?? root?.orgId ?? null;
+
+      if (targetOrgId === null) {
+        return yield* new DatabaseError({
+          cause: new Error("personal org missing"),
+        });
+      }
+
+      const { hierarchy } = model.config.actions["task.create"];
+
+      return yield* access.write(
+        "task.create",
+        { hierarchy, id: targetOrgId, type: "Org" },
+        undefined,
+        input,
+        (resource, payload) =>
+          Effect.gen(function* createOnOrg() {
+            const placement = resource.placements.find(
+              (item) => item.hierarchy === hierarchy
+            );
+
+            if (placement === undefined) {
+              return yield* new DatabaseError({
+                cause: new Error("task create hierarchy missing"),
+              });
+            }
+
+            return yield* repo.createTask(subject.id, {
+              ...payload,
+              ledgerPath: placement.path,
+              orgId: resource.id,
+            });
+          })
+      );
+    });
+
+    return yield* operation.pipe(
+      Effect.catchTag(
+        "NotFound",
+        (error: NotFound) => new TaskNotFound({ id: error.id })
+      ),
+      Effect.catchTag("DatabaseError", dieDatabaseError)
+    );
   }
 );
 
 export const toggleHandler = Effect.fn("tasks.toggle")(function* toggleHandler(
   id: string
 ) {
+  const access = yield* Access;
   const repo = yield* TasksRepo;
+  const scope = yield* access.filter("task.toggle");
 
-  return yield* repo
-    .toggleTask(yield* ownerFor("task.toggle"), id)
+  const changed = yield* access
+    .writeMany("task.toggle", { ids: [id] }, undefined, {}, (before) =>
+      repo.toggleLocked(before, scope)
+    )
     .pipe(Effect.catchTag("DatabaseError", dieDatabaseError));
+
+  const [first] = changed;
+
+  if (first === undefined) {
+    return yield* new Forbidden({
+      decisionId: "task.toggle",
+      message: "Forbidden",
+      rules: [`task:${id}`],
+    });
+  }
+
+  const parsed = yield* Schema.decodeUnknownEffect(TaskSchema)(
+    first.after
+  ).pipe(
+    Effect.mapError((cause) => new DatabaseError({ cause })),
+    Effect.catchTag("DatabaseError", dieDatabaseError)
+  );
+
+  return parsed;
 });
 
 export const deleteHandler = Effect.fn("tasks.delete")(function* deleteHandler(
   id: string
 ) {
+  const access = yield* Access;
   const repo = yield* TasksRepo;
+  const scope = yield* access.filter("task.delete");
 
-  return yield* repo
-    .deleteTask(yield* ownerFor("task.delete"), id)
+  const changed = yield* access
+    .writeMany("task.delete", { ids: [id] }, undefined, {}, (before) =>
+      repo.deleteLocked(before, scope)
+    )
     .pipe(Effect.catchTag("DatabaseError", dieDatabaseError));
+
+  if (changed.length === 0) {
+    return yield* new Forbidden({
+      decisionId: "task.delete",
+      message: "Forbidden",
+      rules: [`task:${id}`],
+    });
+  }
+
+  return yield* Effect.void;
 });

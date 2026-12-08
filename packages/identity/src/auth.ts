@@ -22,6 +22,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { bearer } from "better-auth/plugins/bearer";
 import type { PgRemoteDatabase } from "drizzle-orm/pg-proxy";
 import { Config, Context, Effect, Layer, Redacted, Schema } from "effect";
+import { SecureRandom } from "effect/crypto";
 
 const baseKinds = ["board", "committee", "team", "personal"] as const;
 
@@ -31,7 +32,8 @@ export const seedPersonalOrg = (
   name: string
 ) =>
   Effect.gen(function* seedPersonalOrgEffect() {
-    const orgId = `p${crypto.randomUUID().replaceAll("-", "")}`;
+    const random = yield* SecureRandom.SecureRandom;
+    const orgId = `p${(yield* random.uuidV4()).replaceAll("-", "")}`;
 
     yield* db
       .withTenant(
@@ -102,7 +104,11 @@ export const makeAuth = (config: {
         create: {
           after: (createdUser) =>
             Effect.runPromise(
-              seedPersonalOrg(config.tenantDb, createdUser.id, createdUser.name)
+              seedPersonalOrg(
+                config.tenantDb,
+                createdUser.id,
+                createdUser.name
+              ).pipe(Effect.provide(SecureRandom.layerWebCrypto))
             ),
         },
       },

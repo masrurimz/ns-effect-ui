@@ -1,9 +1,14 @@
 import { expect, layer } from "@effect/vitest";
-import { Database, orgs, seats } from "@ns-effect-ui/db";
-import { eq } from "drizzle-orm";
+import { Database, orgKinds, orgPaths, orgs, seats } from "@ns-effect-ui/db";
+import { and, eq } from "drizzle-orm";
 import { ConfigProvider, Effect } from "effect";
 
-import { TestApi, TestApiLive, signUp } from "../support/test-api.ts";
+import {
+  TestApi,
+  TestApiLive,
+  membersForUser,
+  signUp,
+} from "../support/test-api.ts";
 
 layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
   "sign-up seeding",
@@ -18,19 +23,38 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
           env: { DATABASE_URL: api.databaseUrl },
         });
 
+        const [member] = yield* membersForUser(api.databaseUrl, userId);
+
+        const tenantId = yield* Effect.fromNullishOr(member?.tenantId).pipe(
+          Effect.orDie
+        );
+
         const rows = yield* Effect.gen(function* readSeats() {
           const db = yield* Database;
 
-          return yield* db
-            .select({
-              kind: orgs.kind,
-              orgId: orgs.id,
-              orgPath: orgs.path,
-              role: seats.roleKey,
+          return yield* db.withTenant(
+            tenantId,
+            Effect.gen(function* selectSeats() {
+              return yield* db
+                .select({
+                  kind: orgKinds.baseKind,
+                  orgId: orgs.id,
+                  orgPath: orgPaths.path,
+                  role: seats.roleKey,
+                })
+                .from(seats)
+                .innerJoin(orgs, eq(seats.orgId, orgs.id))
+                .innerJoin(orgKinds, eq(orgs.kindId, orgKinds.id))
+                .innerJoin(
+                  orgPaths,
+                  and(
+                    eq(orgPaths.orgId, orgs.id),
+                    eq(orgPaths.hierarchy, "structure")
+                  )
+                )
+                .where(eq(seats.userId, userId));
             })
-            .from(seats)
-            .innerJoin(orgs, eq(seats.orgId, orgs.id))
-            .where(eq(seats.userId, userId));
+          );
         }).pipe(
           Effect.provide(Database.layer),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)

@@ -1,5 +1,5 @@
 import { expect } from "@effect/vitest";
-import { Database, user } from "@ns-effect-ui/db";
+import { AccessRepo, Database, user } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
 import { eq } from "drizzle-orm";
 import { ConfigProvider, Context, Effect, Layer, Schema } from "effect";
@@ -90,6 +90,22 @@ export const promoteToAdmin = Effect.fn("promoteToAdmin")(
       yield* db.update(user).set({ role: "admin" }).where(eq(user.id, userId));
     }).pipe(
       Effect.provide(Database.layer),
+      Effect.provideService(
+        ConfigProvider.ConfigProvider,
+        ConfigProvider.fromUnknown({ DATABASE_URL: databaseUrl })
+      )
+    );
+  }
+);
+
+export const membersForUser = Effect.fn("membersForUser")(
+  function* membersForUser(databaseUrl: string, userId: string) {
+    return yield* Effect.gen(function* readMembers() {
+      const repo = yield* AccessRepo;
+
+      return yield* repo.loadTenantMembers(userId);
+    }).pipe(
+      Effect.provide(AccessRepo.layer.pipe(Layer.provideMerge(Database.layer))),
       Effect.provideService(
         ConfigProvider.ConfigProvider,
         ConfigProvider.fromUnknown({ DATABASE_URL: databaseUrl })

@@ -4,6 +4,11 @@ import {
   AccessRepo,
   Database,
   accessDecisions,
+  agentDelegations,
+  agents,
+  invites,
+  orgKinds,
+  orgPaths,
   orgs,
   scopeWhere,
   seats,
@@ -12,24 +17,27 @@ import {
 } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
 import { CurrentUser } from "@ns-effect-ui/domain";
-import type { ScopeFilter, Subject } from "@ns-effect-ui/domain";
-import { and, eq, inArray } from "drizzle-orm";
-import { ConfigProvider, DateTime, Effect, Layer } from "effect";
+import type { ScopeFilter } from "@ns-effect-ui/domain";
+import { eq, inArray } from "drizzle-orm";
+import {
+  ConfigProvider,
+  DateTime,
+  Effect,
+  Layer,
+  Predicate,
+  Schema,
+} from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { AccessLive } from "../../src/access/access-live.ts";
-
-const subjectOf = (id: string): Subject => ({
-  id,
-  name: id,
-  role: "viewer",
-});
 
 const accessAs = (userId: string) =>
   AccessLive.pipe(
     Layer.provide(AccessRepo.layer),
     Layer.provide(SecureRandom.layerWebCrypto),
-    Layer.provide(Layer.succeed(CurrentUser, subjectOf(userId)))
+    Layer.provide(
+      Layer.succeed(CurrentUser, { id: userId, name: userId, role: "viewer" })
+    )
   );
 
 const asUser = <A, E, R>(
@@ -53,13 +61,43 @@ const inTree = <A, E>(self: Effect.Effect<A, E, Database>) =>
     );
   });
 
-const task = (id: string, orgId: string, ownerId: string) => ({
+const acceptInviteAs = (userId: string) =>
+  asUser(userId, (access) =>
+    access.acceptInvite({
+      email: "invitee@example.com",
+      tokenHash: "c".repeat(64),
+      userId,
+    })
+  );
+
+const eitherOf = <E, R>(effect: Effect.Effect<void, E, R>) =>
+  Effect.match(effect, {
+    onFailure: (error) => ({ error, failed: true as const }),
+    onSuccess: () => ({ failed: false as const }),
+  });
+
+const tenantId = "tenant";
+
+const TaskResource = Schema.Struct({
+  facts: Schema.Struct({ done: Schema.Boolean }),
+});
+
+const TaskFact = Schema.Struct({ done: Schema.Boolean });
+
+const task = (
+  id: string,
+  orgId: string,
+  ownerId: string,
+  ledgerPath: string
+) => ({
   done: false,
   id,
+  ledgerPath,
   orgId,
   ownerId,
   priority: "low",
   tag: "core",
+  tenantId,
   title: id,
 });
 
@@ -68,63 +106,89 @@ const since = DateTime.toDateUtc(DateTime.makeUnsafe("2020-01-01T00:00:00Z"));
 const seedTree = Effect.gen(function* seedTree() {
   const db = yield* Database;
 
-  yield* db.insert(user).values(
-    ["chair", "eastmember", "westmember"].map((id) => ({
-      email: `${id}@example.com`,
-      id,
-      name: id,
-    }))
+  yield* db.withTenant(
+    tenantId,
+    Effect.gen(function* seedTenant() {
+      yield* db.insert(user).values(
+        [
+          "agent-1",
+          "chair",
+          "eastmember",
+          "invitee",
+          "inviter",
+          "westmember",
+        ].map((id) => ({
+          email: `${id}@example.com`,
+          id,
+          name: id,
+        }))
+      );
+
+      yield* db.insert(orgKinds).values([
+        { baseKind: "board", id: "board", tenantId },
+        { baseKind: "committee", id: "committee", tenantId },
+        { baseKind: "team", id: "team", tenantId },
+        { baseKind: "personal", id: "personal", tenantId },
+      ]);
+
+      yield* db.insert(orgs).values([
+        { id: "root", kindId: "board", name: "Root", tenantId },
+        { id: "east", kindId: "team", name: "East", tenantId },
+        { id: "west", kindId: "team", name: "West", tenantId },
+      ]);
+
+      yield* db.insert(orgPaths).values([
+        { hierarchy: "ledger", orgId: "root", path: "root", tenantId },
+        { hierarchy: "ledger", orgId: "east", path: "root.east", tenantId },
+        { hierarchy: "ledger", orgId: "west", path: "root.west", tenantId },
+        { hierarchy: "structure", orgId: "root", path: "root", tenantId },
+        { hierarchy: "structure", orgId: "east", path: "root.east", tenantId },
+        { hierarchy: "structure", orgId: "west", path: "root.west", tenantId },
+      ]);
+
+      yield* db.insert(agents).values({
+        id: "agt_agent-1",
+        name: "agent-1",
+        ownerUserId: "chair",
+        tenantId,
+      });
+
+      yield* db.insert(seats).values([
+        {
+          id: "seat-chair",
+          orgId: "root",
+          roleKey: "chair",
+          tenantId,
+          userId: "chair",
+          validFrom: since,
+        },
+        {
+          id: "seat-east",
+          orgId: "east",
+          roleKey: "member",
+          tenantId,
+          userId: "eastmember",
+          validFrom: since,
+        },
+        {
+          id: "seat-west",
+          orgId: "west",
+          roleKey: "member",
+          tenantId,
+          userId: "westmember",
+          validFrom: since,
+        },
+      ]);
+
+      yield* db
+        .insert(tasks)
+        .values([
+          task("task-east-mine", "east", "eastmember", "root.east"),
+          task("task-east-other", "east", "someone", "root.east"),
+          task("task-west", "west", "westmember", "root.west"),
+        ]);
+    })
   );
-
-  yield* db.insert(orgs).values([
-    { id: "root", kind: "board", name: "Root", parentId: null, path: "root" },
-    {
-      id: "east",
-      kind: "team",
-      name: "East",
-      parentId: "root",
-      path: "root.east",
-    },
-    {
-      id: "west",
-      kind: "team",
-      name: "West",
-      parentId: "root",
-      path: "root.west",
-    },
-  ]);
-
-  yield* db.insert(seats).values([
-    {
-      id: "seat-chair",
-      orgId: "root",
-      roleKey: "chair",
-      userId: "chair",
-      validFrom: since,
-    },
-    {
-      id: "seat-east",
-      orgId: "east",
-      roleKey: "member",
-      userId: "eastmember",
-      validFrom: since,
-    },
-    {
-      id: "seat-west",
-      orgId: "west",
-      roleKey: "member",
-      userId: "westmember",
-      validFrom: since,
-    },
-  ]);
-
-  yield* db
-    .insert(tasks)
-    .values([
-      task("task-east-mine", "east", "eastmember"),
-      task("task-east-other", "east", "someone"),
-      task("task-west", "west", "westmember"),
-    ]);
 });
 
 const markDone = (id: string) =>
@@ -134,7 +198,7 @@ const markDone = (id: string) =>
     yield* db.update(tasks).set({ done: true }).where(eq(tasks.id, id));
   });
 
-const toggleMany = (scope: ScopeFilter) =>
+const toggleMany = (before: readonly { readonly id: string }[]) =>
   Effect.gen(function* toggleRows() {
     const db = yield* Database;
 
@@ -142,51 +206,94 @@ const toggleMany = (scope: ScopeFilter) =>
       .update(tasks)
       .set({ done: true })
       .where(
-        and(scopeWhere(tasks, scope), inArray(tasks.id, [...(scope.ids ?? [])]))
+        inArray(
+          tasks.id,
+          before.map((row) => row.id)
+        )
       )
-      .returning({ id: tasks.id });
+      .returning({ done: tasks.done, id: tasks.id });
 
-    return rows.map((row) => row.id);
+    return rows.map((row) => ({ after: row, id: row.id }));
   });
 
 const taskDone = (id: string) =>
   Effect.gen(function* readTaskDone() {
     const db = yield* Database;
 
-    const [row] = yield* db
-      .select({ done: tasks.done })
-      .from(tasks)
-      .where(eq(tasks.id, id));
+    return yield* db.withTenant(
+      tenantId,
+      Effect.gen(function* selectDone() {
+        const [row] = yield* db
+          .select({ done: tasks.done })
+          .from(tasks)
+          .where(eq(tasks.id, id));
 
-    return row?.done;
+        return row?.done;
+      })
+    );
   });
 
 const auditRows = Effect.gen(function* readAuditRows() {
   const db = yield* Database;
-  const rows = yield* db.select().from(accessDecisions);
 
-  return rows
-    .map((row) => ({
-      action: row.action,
-      decision: row.decision,
-      reasons: row.reasons,
-      resourceId: row.resourceId,
-      resourceType: row.resourceType,
-      subjectId: row.subjectId,
-    }))
-    .toSorted((a, b) => (a.resourceId ?? "").localeCompare(b.resourceId ?? ""));
+  return yield* db.withTenant(
+    tenantId,
+    Effect.gen(function* selectAudit() {
+      const rows = yield* db.select().from(accessDecisions);
+
+      return rows
+        .map((row) => ({
+          action: row.action,
+          decision: row.decision,
+          reasons: row.reasons,
+          resourceId: row.resourceId,
+          resourceType: row.resourceType,
+          subjectId: row.subjectId,
+        }))
+        .toSorted((a, b) =>
+          (a.resourceId ?? "").localeCompare(b.resourceId ?? "")
+        );
+    })
+  );
+});
+
+const auditValues = Effect.gen(function* readAuditValues() {
+  const db = yield* Database;
+
+  return yield* db.withTenant(
+    tenantId,
+    Effect.gen(function* selectAuditValues() {
+      const rows = yield* db.select().from(accessDecisions);
+
+      return rows
+        .filter((row) => row.decision === "allow")
+        .map((row) => ({
+          after: row.after,
+          before: row.before,
+          resourceId: row.resourceId,
+        }))
+        .toSorted((a, b) =>
+          (a.resourceId ?? "").localeCompare(b.resourceId ?? "")
+        );
+    })
+  );
 });
 
 const visibleTaskIds = (filter: ScopeFilter) =>
   Effect.gen(function* listVisibleTasks() {
     const db = yield* Database;
 
-    const rows = yield* db
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(scopeWhere(tasks, filter));
+    return yield* db.withTenant(
+      tenantId,
+      Effect.gen(function* selectTasks() {
+        const rows = yield* db
+          .select({ id: tasks.id })
+          .from(tasks)
+          .where(scopeWhere(tasks, filter));
 
-    return rows.map((row) => row.id).toSorted();
+        return rows.map((row) => row.id).toSorted();
+      })
+    );
   });
 
 layer(TestPostgres.layer, {
@@ -254,6 +361,7 @@ layer(TestPostgres.layer, {
             "task.toggle",
             { id: "task-east-mine", type: "Task" },
             undefined,
+            undefined,
             () => markDone("task-east-mine")
           )
         );
@@ -284,6 +392,7 @@ layer(TestPostgres.layer, {
             access.write(
               "task.toggle",
               { id: "task-east-other", type: "Task" },
+              undefined,
               undefined,
               () => markDone("task-east-other")
             )
@@ -362,7 +471,7 @@ layer(TestPostgres.layer, {
             )
           );
 
-          expect([...changed].toSorted()).toEqual([
+          expect(changed.map((change) => change.id).toSorted()).toEqual([
             "task-east-mine",
             "task-west",
           ]);
@@ -389,6 +498,37 @@ layer(TestPostgres.layer, {
               subjectId: "chair",
             },
           ]);
+
+          const values = yield* auditValues;
+
+          const decoded = yield* Effect.all(
+            values.map((value) =>
+              Effect.gen(function* decode() {
+                const before = yield* Schema.decodeUnknownEffect(TaskResource)(
+                  value.before
+                );
+
+                const after = yield* Schema.decodeUnknownEffect(TaskFact)(
+                  value.after
+                );
+
+                return {
+                  afterDone: after.done,
+                  beforeDone: before.facts.done,
+                  resourceId: value.resourceId,
+                };
+              })
+            )
+          );
+
+          expect(decoded).toEqual([
+            {
+              afterDone: true,
+              beforeDone: false,
+              resourceId: "task-east-mine",
+            },
+            { afterDone: true, beforeDone: false, resourceId: "task-west" },
+          ]);
         })
       )
   );
@@ -408,5 +548,418 @@ layer(TestPostgres.layer, {
         ]);
       })
     )
+  );
+  it.effect(
+    "agent list and write stay inside the delegation intersection",
+    () =>
+      inTree(
+        Effect.gen(function* agentLimited() {
+          yield* seedTree;
+
+          const db = yield* Database;
+
+          yield* db.withTenant(
+            tenantId,
+            db.insert(agentDelegations).values({
+              agentId: "agt_agent-1",
+              allowedActions: ["task.read", "task.toggle"],
+              anchors: [{ hierarchy: "ledger", path: "root.east" }],
+              delegatingUserId: "chair",
+              expiresAt: DateTime.toDateUtc(
+                DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+              ),
+              id: "delegation-1",
+              tenantId,
+            })
+          );
+
+          const filter = yield* asUser("agt_agent-1", (access) =>
+            access.filter("task.read")
+          );
+
+          expect(yield* visibleTaskIds(filter)).toEqual([
+            "task-east-mine",
+            "task-east-other",
+          ]);
+
+          yield* asUser("agt_agent-1", (access) =>
+            access.write(
+              "task.toggle",
+              { id: "task-east-mine", type: "Task" },
+              undefined,
+              undefined,
+              () => markDone("task-east-mine")
+            )
+          );
+
+          const error = yield* Effect.flip(
+            asUser("agt_agent-1", (access) =>
+              access.write(
+                "task.toggle",
+                { id: "task-west", type: "Task" },
+                undefined,
+                undefined,
+                () => markDone("task-west")
+              )
+            )
+          );
+
+          expect(error._tag).toBe("NotFound");
+
+          const deleteError = yield* Effect.flip(
+            asUser("agt_agent-1", (access) =>
+              access.write(
+                "task.delete",
+                { id: "task-east-mine", type: "Task" },
+                undefined,
+                undefined,
+                () => markDone("task-east-mine")
+              )
+            )
+          );
+
+          expect(deleteError._tag).toBe("Forbidden");
+        })
+      )
+  );
+
+  it.effect("revoked and expired delegations grant nothing", () =>
+    inTree(
+      Effect.gen(function* deadDelegation() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          db.insert(agentDelegations).values({
+            agentId: "agt_agent-1",
+            allowedActions: ["task.read", "task.toggle"],
+            anchors: [{ hierarchy: "ledger", path: "root" }],
+            delegatingUserId: "chair",
+            expiresAt: since,
+            id: "delegation-revoked",
+            revokedAt: since,
+            tenantId,
+          })
+        );
+
+        const filter = yield* asUser("agt_agent-1", (access) =>
+          access.filter("task.read")
+        );
+
+        expect(yield* visibleTaskIds(filter)).toEqual([]);
+      })
+    )
+  );
+
+  it.effect("handler without a tenant fails closed", () =>
+    inTree(
+      Effect.gen(function* noTenant() {
+        yield* seedTree;
+
+        const error = yield* Effect.flip(
+          asUser("ghost", (access) =>
+            access.write(
+              "task.toggle",
+              { id: "task-east-mine", type: "Task" },
+              undefined,
+              undefined,
+              () => markDone("task-east-mine")
+            )
+          )
+        );
+
+        expect(error._tag).toBe("DatabaseError");
+      })
+    )
+  );
+
+  it.effect("inviter cannot accept their own invite", () =>
+    inTree(
+      Effect.gen(function* ownInvite() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          db.insert(invites).values({
+            email: "chair@example.com",
+            expiresAt: since,
+            id: "invite-own",
+            invitedBy: "chair",
+            roleKey: "member",
+            targetOrgId: "east",
+            tenantId,
+            tokenHash: "a".repeat(64),
+          })
+        );
+
+        const error = yield* Effect.flip(
+          asUser("chair", (access) =>
+            access.acceptInvite({
+              email: "chair@example.com",
+              tokenHash: "a".repeat(64),
+              userId: "chair",
+            })
+          )
+        );
+
+        expect(error._tag).toBe("InviteRejected");
+      })
+    )
+  );
+
+  it.effect("removed inviter's invite creates no seat and stays unused", () =>
+    inTree(
+      Effect.gen(function* removedInviter() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          Effect.gen(function* endSeat() {
+            yield* db
+              .update(seats)
+              .set({
+                validTo: DateTime.toDateUtc(
+                  DateTime.makeUnsafe("2021-01-01T00:00:00Z")
+                ),
+              })
+              .where(eq(seats.userId, "westmember"));
+          })
+        );
+
+        yield* db.withTenant(
+          tenantId,
+          db.insert(invites).values({
+            email: "invitee@example.com",
+            expiresAt: DateTime.toDateUtc(
+              DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+            ),
+            id: "invite-removed",
+            invitedBy: "westmember",
+            roleKey: "member",
+            targetOrgId: "west",
+            tenantId,
+            tokenHash: "b".repeat(64),
+          })
+        );
+
+        const error = yield* Effect.flip(
+          asUser("invitee", (access) =>
+            access.acceptInvite({
+              email: "invitee@example.com",
+              tokenHash: "b".repeat(64),
+              userId: "invitee",
+            })
+          )
+        );
+
+        expect(error._tag).toBe("InviteRejected");
+
+        const inviteeSeats = yield* db.withTenant(
+          tenantId,
+          db.select().from(seats).where(eq(seats.userId, "invitee"))
+        );
+
+        expect(inviteeSeats).toEqual([]);
+
+        const [invite] = yield* db.withTenant(
+          tenantId,
+          db.select().from(invites).where(eq(invites.id, "invite-removed"))
+        );
+
+        expect(invite?.usedAt).toBeNull();
+      })
+    )
+  );
+
+  it.effect("two concurrent accepts create one seat", () =>
+    inTree(
+      Effect.gen(function* concurrentAccepts() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          Effect.gen(function* more() {
+            yield* db.insert(user).values([
+              {
+                email: "invitee2@example.com",
+                id: "invitee2",
+                name: "invitee2",
+              },
+            ]);
+
+            yield* db.insert(invites).values({
+              email: "invitee@example.com",
+              expiresAt: DateTime.toDateUtc(
+                DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+              ),
+              id: "invite-race",
+              invitedBy: "chair",
+              roleKey: "member",
+              targetOrgId: "east",
+              tenantId,
+              tokenHash: "c".repeat(64),
+            });
+          })
+        );
+
+        const results = yield* Effect.all(
+          [
+            eitherOf(acceptInviteAs("invitee")),
+            eitherOf(acceptInviteAs("invitee2")),
+          ],
+          { concurrency: 2 }
+        );
+
+        const lefts = results.filter((result) => result.failed);
+
+        expect(lefts).toHaveLength(1);
+
+        const [left] = lefts;
+
+        if (left === undefined) {
+          return;
+        }
+
+        expect(Predicate.isTagged("InviteRejected")(left.error)).toBe(true);
+
+        const newSeats = yield* db.withTenant(
+          tenantId,
+          Effect.gen(function* count() {
+            const rows = yield* db
+              .select()
+              .from(seats)
+              .where(inArray(seats.userId, ["invitee", "invitee2"]));
+
+            return rows.length;
+          })
+        );
+
+        expect(newSeats).toBe(1);
+      })
+    )
+  );
+  it.effect("chair placed in both hierarchies can invite", () =>
+    inTree(
+      Effect.gen(function* inviteAllowed() {
+        yield* seedTree;
+
+        const db = yield* Database;
+
+        yield* db.withTenant(
+          tenantId,
+          db.insert(invites).values({
+            email: "invitee@example.com",
+            expiresAt: DateTime.toDateUtc(
+              DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+            ),
+            id: "invite-both-hierarchies",
+            invitedBy: "chair",
+            roleKey: "member",
+            targetOrgId: "east",
+            tenantId,
+            tokenHash: "c".repeat(64),
+          })
+        );
+
+        yield* acceptInviteAs("invitee");
+
+        const newSeats = yield* db.withTenant(
+          tenantId,
+          db.select().from(seats).where(eq(seats.userId, "invitee"))
+        );
+
+        expect(newSeats).toHaveLength(1);
+      })
+    )
+  );
+
+  it.effect(
+    "ledger-only seat holder cannot assign on a dual-hierarchy org",
+    () =>
+      inTree(
+        Effect.gen(function* assignForbidden() {
+          yield* seedTree;
+
+          const db = yield* Database;
+
+          yield* db.withTenant(
+            tenantId,
+            Effect.gen(function* ledgerOnly() {
+              yield* db.insert(user).values({
+                email: "ledgerchair@example.com",
+                id: "ledgerchair",
+                name: "ledgerchair",
+              });
+
+              yield* db.insert(orgs).values([
+                {
+                  id: "ledgeronly",
+                  kindId: "team",
+                  name: "Ledger Only",
+                  tenantId,
+                },
+                {
+                  id: "target",
+                  kindId: "team",
+                  name: "Target",
+                  tenantId,
+                },
+              ]);
+
+              yield* db.insert(orgPaths).values([
+                {
+                  hierarchy: "ledger",
+                  orgId: "ledgeronly",
+                  path: "ledgeronly",
+                  tenantId,
+                },
+                {
+                  hierarchy: "ledger",
+                  orgId: "target",
+                  path: "ledgeronly.target",
+                  tenantId,
+                },
+                {
+                  hierarchy: "structure",
+                  orgId: "target",
+                  path: "structure.target",
+                  tenantId,
+                },
+              ]);
+
+              yield* db.insert(seats).values({
+                id: "seat-ledgerchair",
+                orgId: "ledgeronly",
+                roleKey: "chair",
+                tenantId,
+                userId: "ledgerchair",
+                validFrom: since,
+              });
+            })
+          );
+
+          const error = yield* Effect.flip(
+            asUser("ledgerchair", (access) =>
+              access.write(
+                "org.seat.assign_member",
+                { id: "target", type: "Org" },
+                { targetUserId: "invitee" },
+                undefined,
+                () => Effect.succeed("assigned")
+              )
+            )
+          );
+
+          expect(error._tag).toBe("Forbidden");
+        })
+      )
   );
 });

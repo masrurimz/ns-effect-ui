@@ -1,6 +1,15 @@
-import { Access } from "@ns-effect-ui/contracts";
-import type { Authorized, WriteManyContext } from "@ns-effect-ui/contracts";
-import { AccessRepo, Database, accessDecisions } from "@ns-effect-ui/db";
+import { Access, InviteRejected } from "@ns-effect-ui/contracts";
+import type {
+  Authorized,
+  WriteChange,
+  WriteManyContext,
+} from "@ns-effect-ui/contracts";
+import {
+  AccessRepo,
+  Database,
+  accessDecisions,
+  currentTenantId,
+} from "@ns-effect-ui/db";
 import {
   CurrentUser,
   DatabaseError,
@@ -17,17 +26,20 @@ import type {
   Decision,
   Grants,
   ResourceValue,
-  ScopeFilter,
   WriteAction,
 } from "@ns-effect-ui/domain";
-import { Data, DateTime, Effect, Layer, Result, Schema } from "effect";
+import { Data, DateTime, Effect, Layer, Option, Result } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { SqlError } from "effect/sql";
 
 type Config = typeof model.config;
 
 interface AuditEntry {
+  readonly actChain?: readonly string[] | undefined;
+  readonly actorId?: string | undefined;
+  readonly after?: unknown;
+  readonly approvalId?: string | undefined;
   readonly action: string;
+  readonly before?: unknown;
   readonly decision: "allow" | "deny";
   readonly reasons: readonly string[];
   readonly resourceId: string | null;
@@ -48,11 +60,10 @@ class RowsRefused extends Data.TaggedError("RowsRefused")<{
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
 
-const isSqlError = Schema.is(SqlError.SqlError);
-
-const toTransactionError = <E>(
-  error: E | SqlError.SqlError
-): E | DatabaseError => (isSqlError(error) ? toDatabaseError(error) : error);
+const tenantMissing = () =>
+  new DatabaseError({
+    cause: new Error("tenant context missing"),
+  });
 
 const grantReason = (grant: {
   readonly seatId: string;
@@ -140,23 +151,46 @@ export const AccessLive = Layer.effect(
     const db = yield* Database;
     const random = yield* SecureRandom.SecureRandom;
 
-    const inTransaction = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-      db.transaction(() => effect).pipe(Effect.mapError(toTransactionError));
+    const withTenant = <A, E, R>(
+      tenantId: string | undefined,
+      effect: Effect.Effect<A, E, R>
+    ): Effect.Effect<A, DatabaseError | E, R> =>
+      tenantId === undefined
+        ? Effect.fail(tenantMissing())
+        : db.withTenant(tenantId, effect);
 
     const insertAudit = Effect.fn("access.audit")(function* insertAudit(
       entries: readonly AuditEntry[]
     ) {
       if (entries.length === 0) {
-        return;
+        return yield* Effect.void;
+      }
+
+      const tenantId = yield* currentTenantId(db).pipe(
+        Effect.mapError(toDatabaseError)
+      );
+
+      if (tenantId === undefined) {
+        return yield* Effect.fail(tenantMissing());
       }
 
       const rows = yield* Effect.all(
         entries.map((entry) =>
           random.uuidV4().pipe(
             Effect.map((id) => ({
-              ...entry,
+              actChain: entry.actChain === undefined ? [] : [...entry.actChain],
+              action: entry.action,
+              actorId: entry.actorId ?? entry.subjectId,
+              after: entry.after ?? null,
+              approvalId: entry.approvalId ?? null,
+              before: entry.before ?? null,
+              decision: entry.decision,
               id,
               reasons: [...entry.reasons],
+              resourceId: entry.resourceId,
+              resourceType: entry.resourceType,
+              subjectId: entry.subjectId,
+              tenantId,
             }))
           )
         )
@@ -166,30 +200,66 @@ export const AccessLive = Layer.effect(
         .insert(accessDecisions)
         .values(rows)
         .pipe(Effect.mapError(toDatabaseError));
+
+      return yield* Effect.void;
     });
+
+    const compileForSubject = Effect.fn("access.compileForSubject")(
+      function* compileForSubject(subject: Grants["subject"]) {
+        const delegations =
+          subject.type === "Agent"
+            ? yield* repo.loadDelegations(subject.id)
+            : [];
+
+        const ownerId =
+          subject.type === "Agent" ? subject.delegatingUserId : subject.id;
+
+        const seats = yield* repo.loadSeats(ownerId, true);
+        const overrides = yield* repo.loadOverrides(seats, true);
+        const now = yield* DateTime.now;
+
+        return model.compileGrants(
+          seats,
+          overrides,
+          now,
+          subject,
+          delegations[0]
+        );
+      }
+    );
 
     const loadGrants = Effect.fn("access.loadGrants")(function* loadGrants(
       userId: string
     ) {
-      const [seats, now] = yield* Effect.all([
-        repo.loadSeats(userId),
-        DateTime.now,
-      ]);
+      const members = yield* repo.loadTenantMembers(userId);
+      const [first] = members;
+      const tenantId = first?.tenantId;
 
-      const overrides = yield* repo.loadOverrides(seats);
+      if (tenantId === undefined) {
+        const now = yield* DateTime.now;
 
-      const compiled = model.compileGrants(
-        seats,
-        overrides,
-        now,
-        userSubject(userId)
+        return {
+          grants: model.compileGrants([], [], now, userSubject(userId)),
+          tenantId,
+        };
+      }
+
+      return yield* db.withTenant(
+        tenantId,
+        Effect.gen(function* loadTenantGrants() {
+          const subjects = yield* repo.loadSubjects([userId]);
+          const [subject] = subjects;
+
+          return {
+            grants: yield* compileForSubject(subject ?? userSubject(userId)),
+            tenantId,
+          };
+        })
       );
-
-      return compiled satisfies Grants;
     });
 
     const current = yield* CurrentUser;
-    const grants = yield* loadGrants(current.id);
+    const { grants, tenantId } = yield* loadGrants(current.id);
 
     const writeMany = <A extends WriteAction<Config>, P, E, R>(
       action: A,
@@ -197,20 +267,100 @@ export const AccessLive = Layer.effect(
       _context: WriteManyContext | undefined,
       payload: P,
       body: (
-        scope: ScopeFilter<Config, A>,
+        before: readonly Authorized<Config["actions"][A]["on"]>[],
         payload: P
-      ) => Effect.Effect<readonly string[], E, R>
-    ): Effect.Effect<readonly string[], Forbidden | DatabaseError | E, R> => {
+      ) => Effect.Effect<readonly WriteChange[], E, R>
+    ): Effect.Effect<
+      readonly WriteChange[],
+      Forbidden | DatabaseError | E,
+      R
+    > => {
       const ids = [...new Set(refs.ids)];
       const scope = model.scopeFilter(grants, action);
-      const resourceType = model.config.actions[action].on;
+
+      const resourceType: Config["actions"][A]["on"] =
+        model.config.actions[action].on;
+
       const reasons = scope.grants.map(grantReason);
 
-      return inTransaction(
+      return withTenant(
+        tenantId,
         Effect.gen(function* writeRows() {
-          const rows = yield* body({ ...scope, ids }, payload);
-          const changed = new Set(rows);
-          const missing = ids.filter((id) => !changed.has(id));
+          const lockedGrants = yield* compileForSubject(grants.subject);
+
+          const beforeRows = yield* repo.loadFactsLocked(
+            ids.map((id) => ({ id, type: resourceType }))
+          );
+
+          const beforeById = new Map(
+            beforeRows.map((resource) => [resource.id, resource])
+          );
+
+          const missingBefore = ids.filter((id) => !beforeById.has(id));
+
+          if (missingBefore.length > 0) {
+            const bulk = [
+              `bulk:requested:${ids.length}`,
+              `bulk:missing:${missingBefore.length}`,
+            ];
+
+            return yield* new RowsRefused({
+              entries: [
+                {
+                  action,
+                  decision: "deny",
+                  reasons: bulk,
+                  resourceId: null,
+                  resourceType,
+                  subjectId: subjectUserId(grants.subject),
+                },
+              ],
+              failure: new Forbidden({
+                decisionId: grants.version,
+                message: `Forbidden: ${missingBefore.length} of ${ids.length} rows refused`,
+                rules: bulk,
+              }),
+            });
+          }
+
+          const denied = beforeRows.filter(
+            (resource) => !evaluate(lockedGrants, action, resource).allowed
+          );
+
+          if (denied.length > 0) {
+            const bulk = [
+              `bulk:requested:${ids.length}`,
+              `bulk:missing:${denied.length}`,
+            ];
+
+            return yield* new RowsRefused({
+              entries: [
+                {
+                  action,
+                  decision: "deny",
+                  reasons: bulk,
+                  resourceId: null,
+                  resourceType,
+                  subjectId: subjectUserId(grants.subject),
+                },
+              ],
+              failure: new Forbidden({
+                decisionId: grants.version,
+                message: `Forbidden: ${denied.length} of ${ids.length} rows refused`,
+                rules: bulk,
+              }),
+            });
+          }
+
+          const before: readonly Authorized<Config["actions"][A]["on"]>[] =
+            beforeRows.map((resource) => ({
+              ...resource,
+              type: resourceType,
+            }));
+
+          const changed = yield* body(before, payload);
+          const changedIds = new Set(changed.map((change) => change.id));
+          const missing = ids.filter((id) => !changedIds.has(id));
 
           if (missing.length > 0) {
             const bulk = [
@@ -238,89 +388,273 @@ export const AccessLive = Layer.effect(
           }
 
           yield* insertAudit(
-            rows.map((id): AuditEntry => ({
+            changed.map((change): AuditEntry => ({
               action,
+              after: change.after,
+              before: beforeById.get(change.id) ?? null,
               decision: "allow",
               reasons,
-              resourceId: id,
+              resourceId: change.id,
               resourceType,
               subjectId: subjectUserId(grants.subject),
             }))
           );
 
-          return rows;
+          return changed;
         })
       ).pipe(
         Effect.catchIf(
           (error): error is RowsRefused => error instanceof RowsRefused,
           (refused) =>
-            insertAudit(refused.entries).pipe(
+            withTenant(tenantId, insertAudit(refused.entries)).pipe(
               Effect.andThen(Effect.fail(refused.failure))
             )
         )
       );
     };
 
+    const assignActionByRole = {
+      chair: "org.seat.assign_chair",
+      member: "org.seat.assign_member",
+      officer: "org.seat.assign_officer",
+    } as const;
+
+    const assignActionForRole = (roleKey: string) => {
+      switch (roleKey) {
+        case "chair": {
+          return assignActionByRole.chair;
+        }
+
+        case "member": {
+          return assignActionByRole.member;
+        }
+
+        case "officer": {
+          return assignActionByRole.officer;
+        }
+
+        default: {
+          return null;
+        }
+      }
+    };
+
+    const acceptInvite = (input: {
+      readonly email: string;
+      readonly tokenHash: string;
+      readonly userId: string;
+    }) =>
+      Effect.gen(function* acceptInviteEffect() {
+        const invite = Option.getOrUndefined(
+          yield* repo.lookupInvite(input.tokenHash)
+        );
+
+        if (invite === undefined) {
+          return yield* new InviteRejected({ reason: "invite-not-found" });
+        }
+
+        return yield* db.withTenant(
+          invite.tenantId,
+          Effect.gen(function* acceptLocked() {
+            const lockedInvite = yield* repo.lockInviteForAccept(invite.id);
+
+            if (lockedInvite === null || lockedInvite === undefined) {
+              return yield* new InviteRejected({ reason: "invite-not-found" });
+            }
+
+            const now = yield* DateTime.now;
+            const nowMs = DateTime.toEpochMillis(now);
+            const expiresAt = lockedInvite.expiresAt.getTime();
+            const usedAt = lockedInvite.usedAt?.getTime();
+            const revokedAt = lockedInvite.revokedAt?.getTime();
+
+            if (
+              revokedAt !== undefined ||
+              usedAt !== undefined ||
+              expiresAt <= nowMs ||
+              lockedInvite.email !== input.email ||
+              lockedInvite.invitedBy === input.userId
+            ) {
+              return yield* new InviteRejected({
+                reason: "invite-rejected",
+              });
+            }
+
+            const inviterSeats = yield* repo.loadSeats(
+              lockedInvite.invitedBy,
+              true
+            );
+
+            const inviterOverrides = yield* repo.loadOverrides(
+              inviterSeats,
+              true
+            );
+
+            const inviterGrants = model.compileGrants(
+              inviterSeats,
+              inviterOverrides,
+              now,
+              userSubject(lockedInvite.invitedBy)
+            ) satisfies Grants;
+
+            const orgFacts = yield* repo.loadFactsLocked([
+              { id: lockedInvite.targetOrgId, type: "Org" },
+            ]);
+
+            if (orgFacts.length === 0) {
+              return yield* new InviteRejected({
+                reason: "invite-target-missing",
+              });
+            }
+
+            const assignAction = assignActionForRole(lockedInvite.roleKey);
+
+            if (assignAction === null) {
+              return yield* new InviteRejected({
+                reason: "invite-role-unknown",
+              });
+            }
+
+            const context =
+              assignAction === "org.seat.assign_member"
+                ? { targetUserId: input.userId }
+                : undefined;
+
+            for (const resource of orgFacts) {
+              const inviteDecision = evaluate(
+                inviterGrants,
+                "org.invite",
+                resource
+              );
+
+              const assignDecision = evaluate(
+                inviterGrants,
+                assignAction,
+                resource,
+                context
+              );
+
+              if (!inviteDecision.allowed || !assignDecision.allowed) {
+                return yield* new InviteRejected({
+                  reason: "invite-not-allowed",
+                });
+              }
+            }
+
+            const seatId = yield* random
+              .uuidV4()
+              .pipe(Effect.map((id) => `seat-${id}`));
+
+            const inserted = yield* repo.insertSeat({
+              id: seatId,
+              orgId: lockedInvite.targetOrgId,
+              roleKey: lockedInvite.roleKey,
+              tenantId: lockedInvite.tenantId,
+              userId: input.userId,
+            });
+
+            const [seat] = inserted;
+
+            yield* repo.recordDecision({
+              actChain: [],
+              action: assignAction,
+              actorId: input.userId,
+              after: {
+                roleKey: lockedInvite.roleKey,
+                seatId: seat?.id ?? seatId,
+              },
+              approvalId: undefined,
+              before: null,
+              decision: "allow",
+              id: yield* random.uuidV4(),
+              reasons: ["invite:accepted"],
+              resourceId: lockedInvite.targetOrgId,
+              resourceType: "Org",
+              subjectId: input.userId,
+            });
+            yield* repo.markInviteUsed(lockedInvite.id);
+
+            return yield* Effect.void;
+          })
+        );
+      });
+
     const service: Access["Service"] = {
+      acceptInvite,
       check: (items) =>
-        Effect.gen(function* checkItems() {
-          const resources = yield* repo.loadFacts(
-            items.map((item) => ({ id: item.ref.id, type: item.ref.type }))
-          );
+        withTenant(
+          tenantId,
+          Effect.gen(function* checkItems() {
+            const resources = yield* repo.loadFacts(
+              items.map((item) => ({ id: item.ref.id, type: item.ref.type }))
+            );
 
-          const byKey = new Map(
-            resources.map((resource) => [
-              `${resource.type}:${resource.id}`,
-              resource,
-            ])
-          );
+            const byKey = new Map(
+              resources.map((resource) => [
+                `${resource.type}:${resource.id}`,
+                resource,
+              ])
+            );
 
-          return items.map((item) =>
-            evaluate(
-              grants,
-              item.action,
-              byKey.get(`${item.ref.type}:${item.ref.id}`) ??
-                placeholder(item.ref.id, item.ref.type),
-              item.context
-            )
-          );
-        }),
+            return items.map((item) =>
+              evaluate(
+                grants,
+                item.action,
+                byKey.get(`${item.ref.type}:${item.ref.id}`) ??
+                  placeholder(item.ref.id, item.ref.type),
+                item.context
+              )
+            );
+          })
+        ),
       filter: (action) => Effect.succeed(model.scopeFilter(grants, action)),
       grants: Effect.succeed(grants),
       require: (action, ref) =>
-        Effect.gen(function* requireResource() {
-          const [loaded] = yield* repo.loadFacts([
-            { hierarchy: ref.hierarchy, id: ref.id, type: ref.type },
-          ]);
+        withTenant(
+          tenantId,
+          Effect.gen(function* requireResource() {
+            const [loaded] = yield* repo.loadFacts([
+              { hierarchy: ref.hierarchy, id: ref.id, type: ref.type },
+            ]);
 
-          const resource = loaded ?? placeholder(ref.id, ref.type);
-          const decision = evaluate(grants, action, resource);
+            const resource = loaded ?? placeholder(ref.id, ref.type);
+            const decision = evaluate(grants, action, resource);
 
-          if (decision.allowed) {
-            return authorized(resource, ref);
-          }
+            if (decision.allowed) {
+              return authorized(resource, ref);
+            }
 
-          yield* insertAudit([
-            denial(
-              action,
-              subjectUserId(grants.subject),
-              ref,
-              decision.reasons
-            ),
-          ]);
+            yield* insertAudit([
+              denial(
+                action,
+                subjectUserId(grants.subject),
+                ref,
+                decision.reasons
+              ),
+            ]);
 
-          return yield* denyError(grants, resource, decision);
-        }),
-      write: (action, ref, context, body) =>
+            return yield* denyError(grants, resource, decision);
+          })
+        ),
+      write: (action, ref, context, payload, body) =>
         Effect.gen(function* writeResource() {
-          const outcome = yield* inTransaction(
+          const outcome = yield* withTenant(
+            tenantId,
             Effect.gen(function* writeLocked() {
+              const lockedGrants = yield* compileForSubject(grants.subject);
+
               const [loaded] = yield* repo.loadFactsLocked([
                 { hierarchy: ref.hierarchy, id: ref.id, type: ref.type },
               ]);
 
               const resource = loaded ?? placeholder(ref.id, ref.type);
-              const decision = evaluate(grants, action, resource, context);
+
+              const decision = evaluate(
+                lockedGrants,
+                action,
+                resource,
+                context
+              );
 
               if (!decision.allowed) {
                 yield* insertAudit([
@@ -337,11 +671,13 @@ export const AccessLive = Layer.effect(
                 );
               }
 
-              const value = yield* body(authorized(resource, ref));
+              const value = yield* body(authorized(resource, ref), payload);
 
               yield* insertAudit([
                 {
                   action,
+                  after: value,
+                  before: resource,
                   decision: "allow",
                   reasons: decision.reasons,
                   resourceId: ref.id,

@@ -1,5 +1,5 @@
 import { CreateTask, CurrentUserProvider } from "@ns-effect-ui/contracts";
-import { TasksRepo } from "@ns-effect-ui/db";
+import { AccessRepo, Database, TasksRepo } from "@ns-effect-ui/db";
 import {
   CurrentUser,
   Forbidden,
@@ -8,7 +8,9 @@ import {
 } from "@ns-effect-ui/domain";
 import { Effect, Layer, Predicate, Schema } from "effect";
 import { McpProtocol, McpSchema, McpServer, Tool, Toolkit } from "effect/ai";
+import { SecureRandom } from "effect/crypto";
 
+import { AccessLive } from "./access/access-live.ts";
 import {
   createHandler,
   deleteHandler,
@@ -66,9 +68,16 @@ const TasksToolkit = Toolkit.make(
   DeleteTask
 );
 
+const AccessLiveFull = AccessLive.pipe(
+  Layer.provide(AccessRepo.layer),
+  Layer.provide(Database.layer),
+  Layer.provide(SecureRandom.layerWebCrypto)
+);
+
 const Registrations = Layer.unwrap(
   Effect.gen(function* buildRegistrations() {
     const repo = yield* TasksRepo;
+    const accessRepo = yield* AccessRepo;
     const provider = yield* CurrentUserProvider;
 
     const Auth = McpServer.middleware<{ provides: CurrentUser }>()(
@@ -93,16 +102,46 @@ const Registrations = Layer.unwrap(
       Layer.provide(
         TasksToolkit.toLayer({
           "tasks.create": (input) =>
-            Effect.provideService(createHandler(input), TasksRepo, repo),
+            Effect.provideService(createHandler(input), TasksRepo, repo).pipe(
+              Effect.provideService(AccessRepo, accessRepo),
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            ),
           "tasks.delete": (input) =>
-            Effect.provideService(deleteHandler(input.id), TasksRepo, repo),
+            Effect.provideService(
+              deleteHandler(input.id),
+              TasksRepo,
+              repo
+            ).pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            ),
           "tasks.list": () =>
             Effect.map(
-              Effect.provideService(listHandler(), TasksRepo, repo),
+              Effect.provideService(listHandler(), TasksRepo, repo).pipe(
+                Effect.provideService(AccessRepo, accessRepo),
+                Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
+                Effect.catchTag("DatabaseError", Effect.die),
+                Effect.catchTag("ConfigError", Effect.die),
+                Effect.catchTag("SqlError", Effect.die)
+              ),
               (tasks) => ({ tasks })
             ),
           "tasks.toggle": (input) =>
-            Effect.provideService(toggleHandler(input.id), TasksRepo, repo),
+            Effect.provideService(
+              toggleHandler(input.id),
+              TasksRepo,
+              repo
+            ).pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            ),
         })
       )
     );

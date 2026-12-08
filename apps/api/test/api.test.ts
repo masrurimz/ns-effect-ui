@@ -9,6 +9,7 @@ import {
   TestApi,
   TestApiLive,
   baseUrl,
+  membersForUser,
   promoteToAdmin,
   signUp,
 } from "./support/test-api.ts";
@@ -49,32 +50,55 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
       })
     );
 
-    it.effect("lets a viewer read tasks over REST but not create them", () =>
-      Effect.gen(function* viewerRest() {
-        const { token } = yield* signUp("viewer-rest@example.com");
+    it.effect(
+      "lets a user read their own tasks over REST but not create in another tenant",
+      () =>
+        Effect.gen(function* viewerRest() {
+          const { databaseUrl } = yield* TestApi;
+          const first = yield* signUp("viewer-rest@example.com");
+          const second = yield* signUp("viewer-rest-other@example.com");
 
-        const list = yield* HttpClient.execute(
-          HttpClientRequest.get(`${baseUrl}/api/tasks`).pipe(
-            HttpClientRequest.bearerToken(token)
-          )
-        );
+          const [firstMember] = yield* membersForUser(
+            databaseUrl,
+            first.userId
+          );
 
-        expect(list.status).toBe(200);
-        expect(yield* list.json).toEqual([]);
+          const firstRootOrgId = yield* Effect.fromNullishOr(
+            firstMember?.orgId
+          ).pipe(Effect.orDie);
 
-        const created = yield* HttpClient.execute(
-          HttpClientRequest.post(`${baseUrl}/api/tasks`).pipe(
-            HttpClientRequest.bearerToken(token),
-            HttpClientRequest.bodyJsonUnsafe({
-              priority: "high",
-              tag: "Core",
-              title: "Write tests",
-            })
-          )
-        );
+          const list = yield* HttpClient.execute(
+            HttpClientRequest.get(`${baseUrl}/api/tasks`).pipe(
+              HttpClientRequest.bearerToken(second.token)
+            )
+          );
 
-        expect(created.status).toBe(403);
-      })
+          expect(list.status).toBe(200);
+          expect(yield* list.json).toEqual([]);
+
+          const created = yield* HttpClient.execute(
+            HttpClientRequest.post(`${baseUrl}/api/tasks`).pipe(
+              HttpClientRequest.bearerToken(second.token),
+              HttpClientRequest.bodyJsonUnsafe({
+                orgId: firstRootOrgId,
+                priority: "high",
+                tag: "Core",
+                title: "Write tests",
+              })
+            )
+          );
+
+          expect(created.status).toBe(404);
+
+          const firstList = yield* HttpClient.execute(
+            HttpClientRequest.get(`${baseUrl}/api/tasks`).pipe(
+              HttpClientRequest.bearerToken(first.token)
+            )
+          );
+
+          expect(firstList.status).toBe(200);
+          expect(yield* firstList.json).toEqual([]);
+        })
     );
 
     it.effect("requires a bearer token for tasks RPC", () =>

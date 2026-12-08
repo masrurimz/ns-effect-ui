@@ -5,6 +5,7 @@ export { DatabaseError } from "./errors/database-error.ts";
 export { forbids, model, roles } from "./access.ts";
 
 export {
+  agentSubject,
   hierarchy,
   orgId,
   path,
