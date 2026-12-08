@@ -1,9 +1,9 @@
 import { expect, layer } from "@effect/vitest";
 import { agentSubject } from "@ns-effect-ui/domain";
-import { ConfigProvider, Effect } from "effect";
+import { ConfigProvider, Effect, DateTime, Layer } from "effect";
 
 import { AccessRepo } from "../../src/access/access-repo.ts";
-import { agentDelegations } from "../../src/access/schema.ts";
+import { agentDelegations, agents } from "../../src/access/schema.ts";
 import { user } from "../../src/auth/schema.ts";
 import { Database } from "../../src/database.ts";
 import { TestPostgres } from "../support/postgres.ts";
@@ -12,9 +12,13 @@ const Tenant = "tenant";
 
 const OtherTenant = "other";
 
-const ActiveAgent = "active-agent";
+const ActiveAgent = "agt_active";
 
-const InactiveAgent = "inactive-agent";
+const OtherAgent = "agt_other";
+
+const DisabledAgent = "agt_disabled";
+
+const InactiveAgent = "agt_inactive";
 
 const ActiveUser = "active-user";
 
@@ -24,9 +28,9 @@ const activeDelegation = {
   agentId: ActiveAgent,
   allowedActions: ["task.read"],
   anchors: [],
-  createdAt: new Date("2025-01-01T00:00:00Z"),
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-01T00:00:00Z")),
   delegatingUserId: ActiveUser,
-  expiresAt: new Date("2100-01-01T00:00:00Z"),
+  expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("2100-01-01T00:00:00Z")),
   id: "delegation-active",
   revokedAt: null,
   tenantId: Tenant,
@@ -36,11 +40,11 @@ const revokedDelegation = {
   agentId: ActiveAgent,
   allowedActions: ["task.toggle"],
   anchors: [],
-  createdAt: new Date("2025-01-01T00:00:00Z"),
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-01T00:00:00Z")),
   delegatingUserId: ActiveUser,
-  expiresAt: new Date("2100-01-01T00:00:00Z"),
+  expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("2100-01-01T00:00:00Z")),
   id: "delegation-revoked",
-  revokedAt: new Date("2025-01-02T00:00:00Z"),
+  revokedAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-02T00:00:00Z")),
   tenantId: Tenant,
 };
 
@@ -48,9 +52,9 @@ const expiredDelegation = {
   agentId: ActiveAgent,
   allowedActions: ["task.delete"],
   anchors: [],
-  createdAt: new Date("2025-01-01T00:00:00Z"),
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-01T00:00:00Z")),
   delegatingUserId: ActiveUser,
-  expiresAt: new Date("2000-01-01T00:00:00Z"),
+  expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("2000-01-01T00:00:00Z")),
   id: "delegation-expired",
   revokedAt: null,
   tenantId: Tenant,
@@ -60,11 +64,11 @@ const inactiveRevokedDelegation = {
   agentId: InactiveAgent,
   allowedActions: ["task.read"],
   anchors: [],
-  createdAt: new Date("2025-01-01T00:00:00Z"),
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-01T00:00:00Z")),
   delegatingUserId: InactiveUser,
-  expiresAt: new Date("2100-01-01T00:00:00Z"),
+  expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("2100-01-01T00:00:00Z")),
   id: "delegation-inactive-revoked",
-  revokedAt: new Date("2025-01-02T00:00:00Z"),
+  revokedAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-02T00:00:00Z")),
   tenantId: Tenant,
 };
 
@@ -72,21 +76,21 @@ const inactiveExpiredDelegation = {
   agentId: InactiveAgent,
   allowedActions: ["task.toggle"],
   anchors: [],
-  createdAt: new Date("2025-01-01T00:00:00Z"),
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-01T00:00:00Z")),
   delegatingUserId: InactiveUser,
-  expiresAt: new Date("2000-01-01T00:00:00Z"),
+  expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("2000-01-01T00:00:00Z")),
   id: "delegation-inactive-expired",
   revokedAt: null,
   tenantId: Tenant,
 };
 
 const otherTenantDelegation = {
-  agentId: ActiveAgent,
+  agentId: OtherAgent,
   allowedActions: ["task.delete"],
   anchors: [],
-  createdAt: new Date("2025-01-01T00:00:00Z"),
+  createdAt: DateTime.toDateUtc(DateTime.makeUnsafe("2025-01-01T00:00:00Z")),
   delegatingUserId: ActiveUser,
-  expiresAt: new Date("2200-01-01T00:00:00Z"),
+  expiresAt: DateTime.toDateUtc(DateTime.makeUnsafe("2200-01-01T00:00:00Z")),
   id: "delegation-other-tenant",
   revokedAt: null,
   tenantId: OtherTenant,
@@ -123,6 +127,29 @@ layer(TestPostgres.layer, {
           yield* db.withTenant(
             Tenant,
             Effect.gen(function* seedTenant() {
+              yield* db.insert(agents).values([
+                {
+                  id: ActiveAgent,
+                  name: "Active",
+                  ownerUserId: ActiveUser,
+                  tenantId: Tenant,
+                },
+                {
+                  id: InactiveAgent,
+                  name: "Inactive",
+                  ownerUserId: InactiveUser,
+                  tenantId: Tenant,
+                },
+                {
+                  disabledAt: DateTime.toDateUtc(
+                    DateTime.makeUnsafe("2025-01-03T00:00:00Z")
+                  ),
+                  id: DisabledAgent,
+                  name: "Disabled",
+                  ownerUserId: ActiveUser,
+                  tenantId: Tenant,
+                },
+              ]);
               yield* db
                 .insert(agentDelegations)
                 .values([
@@ -137,7 +164,15 @@ layer(TestPostgres.layer, {
 
           yield* db.withTenant(
             OtherTenant,
-            db.insert(agentDelegations).values(otherTenantDelegation)
+            Effect.gen(function* seedOther() {
+              yield* db.insert(agents).values({
+                id: OtherAgent,
+                name: "Other",
+                ownerUserId: ActiveUser,
+                tenantId: OtherTenant,
+              });
+              yield* db.insert(agentDelegations).values(otherTenantDelegation);
+            })
           );
 
           yield* db.withTenant(
@@ -154,19 +189,39 @@ layer(TestPostgres.layer, {
               expect(searched[0]?.allowedActions).toEqual(["task.read"]);
 
               expect(yield* repo.loadDelegations(InactiveAgent)).toEqual([]);
+              expect(yield* repo.loadDelegations(OtherAgent)).toEqual([]);
               expect(yield* repo.searchDelegations(InactiveUser)).toEqual([]);
 
               const subjects = yield* repo.loadSubjects([
                 ActiveAgent,
-                InactiveAgent,
+                DisabledAgent,
               ]);
 
-              expect(subjects).toEqual([agentSubject(ActiveAgent, ActiveUser)]);
+              expect(subjects).toEqual([
+                agentSubject(ActiveAgent, ActiveUser),
+                agentSubject(DisabledAgent, ActiveUser),
+              ]);
+
+              const tenantMembers = yield* repo.loadTenantMembers(ActiveAgent);
+              expect(tenantMembers).toEqual([
+                { orgId: null, roleKey: null, tenantId: Tenant },
+              ]);
+
+              const disabledMembers =
+                yield* repo.loadTenantMembers(DisabledAgent);
+
+              expect(disabledMembers).toEqual([]);
+
+              const otherMembers = yield* repo.loadTenantMembers(OtherAgent);
+              expect(otherMembers).toEqual([
+                { orgId: null, roleKey: null, tenantId: OtherTenant },
+              ]);
             })
           );
         }).pipe(
-          Effect.provide(AccessRepo.layer),
-          Effect.provide(Database.layer),
+          Effect.provide(
+            AccessRepo.layer.pipe(Layer.provideMerge(Database.layer))
+          ),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)
         );
       })

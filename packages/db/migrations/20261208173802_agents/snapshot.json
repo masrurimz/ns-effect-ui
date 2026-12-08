@@ -1,0 +1,243 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "836022ee-a203-4b60-a1e2-0282fd4ba815",
+  "prevIds": ["00e13c19-ac36-4ad6-9fef-b784226b5f7d"],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": ["table", "public", "agents"],
+      "writes": [
+        "s|tbl|public.agents",
+        "n|tbl|public.agents",
+        "e|tbl|public.agents",
+        "n|rel|public.agents",
+        "n|type|public.agents",
+        "n|rel|public.agents_pkey"
+      ],
+      "reads": ["n|sch|public"]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agent_delegations"],
+      "writes": [
+        "s|fk|public.agent_delegations.agent_delegations_agent_fkey",
+        "n|fk|public.agent_delegations.agent_delegations_agent_fkey",
+        "e|fk|public.agent_delegations.agent_delegations_agent_fkey",
+        "n|con|public.agent_delegations.agent_delegations_agent_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_delegations",
+        "n|sch|public",
+        "n|tbl|public.agents",
+        "n|sch|public",
+        "n|col|public.agent_delegations.tenant_id",
+        "n|col|public.agent_delegations.agent_id",
+        "n|col|public.agents.tenant_id",
+        "n|col|public.agents.id",
+        "e|uniqueness|public.agents.id.tenant_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": ["table", "public", "agents"],
+      "writes": [
+        "s|fk|public.agents.agents_owner_user_id_user_id_fkey",
+        "n|fk|public.agents.agents_owner_user_id_user_id_fkey",
+        "e|fk|public.agents.agents_owner_user_id_user_id_fkey",
+        "n|con|public.agents.agents_owner_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agents",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.agents.owner_user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": ["table", "public", "user"],
+      "writes": [
+        "s|ck|public.user.user_id_not_agent",
+        "n|ck|public.user.user_id_not_agent",
+        "e|ck|public.user.user_id_not_agent",
+        "n|con|public.user.user_id_not_agent"
+      ],
+      "reads": ["n|tbl|public.user", "n|sch|public", "n|col|public.user.id"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "agents",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "tenant_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "owner_user_id",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "created_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "disabled_at",
+        "type": "timestamp",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_delegations",
+        "name": "agent_delegations_agent_fkey",
+        "nameExplicit": true,
+        "columns": ["tenant_id", "agent_id"],
+        "schemaTo": "public",
+        "tableTo": "agents",
+        "columnsTo": ["tenant_id", "id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "agents_owner_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": ["owner_user_id"],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": ["id"],
+        "onUpdate": "NO ACTION",
+        "onDelete": "NO ACTION",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "agents_pkey",
+        "columns": ["tenant_id", "id"],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "agents_id_prefix",
+        "value": "\"id\" LIKE 'agt\\_%' ESCAPE '\\'",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "user",
+        "name": "user_id_not_agent",
+        "value": "\"id\" NOT LIKE 'agt\\_%' ESCAPE '\\'",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

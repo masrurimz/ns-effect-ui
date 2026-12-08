@@ -18,6 +18,7 @@ export {
   accessDecisions,
   account,
   agentDelegations,
+  agents,
   approvals,
   invites,
   orgCapabilities,

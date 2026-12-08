@@ -11,6 +11,7 @@ export {
 export {
   accessDecisions,
   agentDelegations,
+  agents,
   approvals,
   roleOverrides,
   seats,

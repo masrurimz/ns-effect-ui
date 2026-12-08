@@ -81,6 +81,24 @@ export const roleOverrides = pgTable(
   ]
 );
 
+export const agents = pgTable(
+  "agents",
+  {
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    disabledAt: timestamp("disabled_at"),
+    id: text("id").notNull(),
+    name: text("name").notNull(),
+    ownerUserId: text("owner_user_id")
+      .notNull()
+      .references(() => user.id),
+    tenantId: text("tenant_id").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.id], name: "agents_pkey" }),
+    check("agents_id_prefix", sql`${table.id} LIKE 'agt\\_%' ESCAPE '\\'`),
+  ]
+);
+
 export const agentDelegations = pgTable(
   "agent_delegations",
   {
@@ -102,6 +120,11 @@ export const agentDelegations = pgTable(
   },
   (table) => [
     unique("agent_delegations_tenant_id_key").on(table.tenantId, table.id),
+    foreignKey({
+      columns: [table.tenantId, table.agentId],
+      foreignColumns: [agents.tenantId, agents.id],
+      name: "agent_delegations_agent_fkey",
+    }),
     index("agent_delegations_agent_idx").on(table.agentId),
     index("agent_delegations_delegating_user_idx").on(table.delegatingUserId),
   ]

@@ -1,6 +1,6 @@
 import { DatabaseError, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
 import type { Priority, ScopeFilter, Task } from "@ns-effect-ui/domain";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 
@@ -27,6 +27,9 @@ export interface TasksRepoService {
   ) => Effect.Effect<void, TaskNotFound | DatabaseError>;
   readonly listTasks: (
     ownerId: string
+  ) => Effect.Effect<readonly Task[], DatabaseError>;
+  readonly listScoped: (
+    scope: ScopeFilter
   ) => Effect.Effect<readonly Task[], DatabaseError>;
   readonly toggleTask: (
     ownerId: string,
@@ -69,6 +72,19 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
           .from(tasks)
           .where(eq(tasks.ownerId, ownerId))
           .orderBy(asc(tasks.createdAt), asc(tasks.id))
+          .pipe(Effect.mapError(toDatabaseError));
+
+        return yield* decodeTasks(rows).pipe(Effect.mapError(toDatabaseError));
+      });
+
+      const listScoped = Effect.fn("db.listScoped")(function* listScoped(
+        scope: ScopeFilter
+      ) {
+        const rows = yield* db
+          .select(taskColumns)
+          .from(tasks)
+          .where(scopeWhere(tasks, scope))
+          .orderBy(desc(tasks.createdAt), asc(tasks.id))
           .pipe(Effect.mapError(toDatabaseError));
 
         return yield* decodeTasks(rows).pipe(Effect.mapError(toDatabaseError));
@@ -210,6 +226,7 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
         createTask,
         deleteLocked,
         deleteTask,
+        listScoped,
         listTasks,
         toggleLocked,
         toggleTask,

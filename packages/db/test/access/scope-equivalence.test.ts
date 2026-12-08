@@ -196,18 +196,16 @@ const insertTree = (tree: Tree) =>
             tenantId: "tenant",
           }))
         );
-        yield* db
-          .insert(orgPaths)
-          .values(
-            tree.nodes.flatMap((node) => [
-              {
-                hierarchy: "ledger",
-                orgId: node.id,
-                path: node.path,
-                tenantId: "tenant",
-              },
-            ])
-          );
+        yield* db.insert(orgPaths).values(
+          tree.nodes.flatMap((node) => [
+            {
+              hierarchy: "ledger",
+              orgId: node.id,
+              path: node.path,
+              tenantId: "tenant",
+            },
+          ])
+        );
 
         yield* db.insert(seats).values(
           tree.seatRows.map((seat) => ({

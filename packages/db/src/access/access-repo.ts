@@ -2,6 +2,7 @@ import type {
   AccessSubject,
   Delegation,
   Override,
+  Placement,
   ResourceValue,
   Seat,
 } from "@ns-effect-ui/domain";
@@ -17,7 +18,7 @@ import {
   subjectId,
   userSubject,
 } from "@ns-effect-ui/domain";
-import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { Context, DateTime, Effect, Layer, Option, Schema } from "effect";
 
 import { user } from "../auth/schema.ts";
@@ -27,6 +28,7 @@ import { tasks } from "../tasks/schema.ts";
 import {
   accessDecisions,
   agentDelegations,
+  agents,
   roleOverrides,
   seats,
 } from "./schema.ts";
@@ -39,15 +41,15 @@ export interface AccessRef {
 
 export interface TenantMember {
   readonly tenantId: string;
-  readonly orgId: string;
-  readonly roleKey: string;
+  readonly orgId: string | null;
+  readonly roleKey: string | null;
 }
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
 
 const toSeat = (
   row: typeof seats.$inferSelect,
-  orgPath: string,
+  placements: readonly Placement[],
   orgEndsAt: Date | null
 ): Seat => ({
   id: seatId(row.id),
@@ -56,7 +58,7 @@ const toSeat = (
       ? undefined
       : DateTime.makeUnsafe(orgEndsAt.toISOString()),
   orgId: orgId(row.orgId),
-  placements: [placement("ledger", orgPath)],
+  placements,
   role: roleName(row.roleKey),
   userId: subjectId(row.userId),
   validFrom: DateTime.makeUnsafe(row.validFrom.toISOString()),
@@ -109,8 +111,8 @@ const OrgFactRow = Schema.Struct({
 });
 
 const TenantMemberRow = Schema.Struct({
-  org_id: Schema.String,
-  role_key: Schema.String,
+  org_id: Schema.NullOr(Schema.String),
+  role_key: Schema.NullOr(Schema.String),
   tenant_id: Schema.String,
 });
 
@@ -223,6 +225,7 @@ export class AccessRepo extends Context.Service<
         const query = db
           .select({
             endsAt: orgs.endsAt,
+            hierarchy: orgPaths.hierarchy,
             path: orgPaths.path,
             seat: seats,
           })
@@ -235,18 +238,43 @@ export class AccessRepo extends Context.Service<
             orgPaths,
             and(
               eq(seats.tenantId, orgPaths.tenantId),
-              eq(seats.orgId, orgPaths.orgId),
-              eq(orgPaths.hierarchy, "ledger")
+              eq(seats.orgId, orgPaths.orgId)
             )
           )
-          .where(eq(seats.userId, userId));
+          .where(eq(seats.userId, userId))
+          .orderBy(asc(orgPaths.hierarchy), asc(orgPaths.path));
 
         const rows =
           lock === true
             ? yield* query.for("share").pipe(Effect.mapError(toDatabaseError))
             : yield* query.pipe(Effect.mapError(toDatabaseError));
 
-        return rows.map((row) => toSeat(row.seat, row.path, row.endsAt));
+        const grouped = new Map<
+          string,
+          {
+            readonly endsAt: Date | null;
+            readonly placements: Placement[];
+            readonly row: typeof seats.$inferSelect;
+          }
+        >();
+
+        for (const row of rows) {
+          const current = grouped.get(row.seat.id);
+
+          if (current === undefined) {
+            grouped.set(row.seat.id, {
+              endsAt: row.endsAt,
+              placements: [placement(row.hierarchy, row.path)],
+              row: row.seat,
+            });
+          } else {
+            current.placements.push(placement(row.hierarchy, row.path));
+          }
+        }
+
+        return [...grouped.values()].map(({ endsAt, placements, row }) =>
+          toSeat(row, placements, endsAt)
+        );
       });
 
       const loadOverrides = Effect.fn("db.loadOverrides")(
@@ -500,35 +528,21 @@ export class AccessRepo extends Context.Service<
 
         const userIds = new Set(userRows.map((row) => row.id));
 
-        const delegationRows = yield* db
-          .select({
-            agentId: agentDelegations.agentId,
-            delegatingUserId: agentDelegations.delegatingUserId,
-          })
-          .from(agentDelegations)
-          .where(
-            and(
-              inArray(agentDelegations.agentId, uniqueIds),
-              isNull(agentDelegations.revokedAt),
-              gt(agentDelegations.expiresAt, sql`now()`)
-            )
-          )
-          .orderBy(desc(agentDelegations.createdAt))
+        const agentRows = yield* db
+          .select({ id: agents.id, ownerUserId: agents.ownerUserId })
+          .from(agents)
+          .where(inArray(agents.id, uniqueIds))
           .pipe(Effect.mapError(toDatabaseError));
 
-        const delegationByAgent = new Map<string, string>();
-
-        for (const row of delegationRows) {
-          if (!delegationByAgent.has(row.agentId)) {
-            delegationByAgent.set(row.agentId, row.delegatingUserId);
-          }
-        }
+        const ownerByAgent = new Map(
+          agentRows.map((row) => [row.id, row.ownerUserId])
+        );
 
         return uniqueIds.flatMap((id) => {
-          const delegatingUserId = delegationByAgent.get(id);
+          const ownerUserId = ownerByAgent.get(id);
 
-          if (delegatingUserId !== undefined) {
-            return [agentSubject(id, delegatingUserId)];
+          if (ownerUserId !== undefined) {
+            return [agentSubject(id, ownerUserId)];
           }
 
           return userIds.has(id) ? [userSubject(id)] : [];
@@ -668,7 +682,7 @@ export class AccessRepo extends Context.Service<
         function* markInviteUsed(id: string) {
           yield* db
             .update(invites)
-            .set({ usedAt: new Date() })
+            .set({ usedAt: DateTime.toDateUtc(yield* DateTime.now) })
             .where(eq(invites.id, id))
             .pipe(Effect.mapError(toDatabaseError));
         }

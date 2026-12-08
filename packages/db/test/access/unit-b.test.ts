@@ -1,11 +1,12 @@
 import { expect, layer } from "@effect/vitest";
 import { sql } from "drizzle-orm";
-import { ConfigProvider, DateTime, Effect, Option } from "effect";
+import { ConfigProvider, DateTime, Effect, Option, Layer } from "effect";
 
 import { AccessRepo } from "../../src/access/access-repo.ts";
 import {
   accessDecisions,
   agentDelegations,
+  agents,
   approvals,
   seats,
 } from "../../src/access/schema.ts";
@@ -76,7 +77,9 @@ const seedBase = Effect.gen(function* seedBaseRows() {
           roleKey: "chair",
           tenantId: Tenant,
           userId: "writer",
-          validFrom: new Date("2020-01-01T00:00:00Z"),
+          validFrom: DateTime.toDateUtc(
+            DateTime.makeUnsafe("2020-01-01T00:00:00Z")
+          ),
         },
         {
           id: "seat-inviter",
@@ -276,8 +279,9 @@ layer(TestPostgres.layer, {
           const missing = yield* repo.lookupInvite("unknown-token");
           expect(Option.isNone(missing)).toBe(true);
         }).pipe(
-          Effect.provide(AccessRepo.layer),
-          Effect.provide(Database.layer),
+          Effect.provide(
+            AccessRepo.layer.pipe(Layer.provideMerge(Database.layer))
+          ),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)
         );
       })
@@ -296,8 +300,17 @@ layer(TestPostgres.layer, {
           yield* db.withTenant(
             Tenant,
             Effect.gen(function* tenantWork() {
+              yield* db.withTenant(
+                Tenant,
+                db.insert(agents).values({
+                  id: "agt_1",
+                  name: "One",
+                  ownerUserId: "inviter",
+                  tenantId: Tenant,
+                })
+              );
               yield* db.insert(agentDelegations).values({
-                agentId: "agent-1",
+                agentId: "agt_1",
                 allowedActions: ["task.toggle"],
                 anchors: [{ hierarchy: "ledger", path: "root" }],
                 delegatingUserId: "inviter",
@@ -308,7 +321,7 @@ layer(TestPostgres.layer, {
 
               yield* db.insert(approvals).values({
                 action: "task.toggle",
-                agentId: "agent-1",
+                agentId: "agt_1",
                 approverId: "inviter",
                 delegationId: "delegation-1",
                 digest: taskDigest,
@@ -321,9 +334,9 @@ layer(TestPostgres.layer, {
               });
 
               yield* db.insert(accessDecisions).values({
-                actChain: ["agent:agent-1", "user:inviter"],
+                actChain: ["agent:agt_1", "user:inviter"],
                 action: "task.toggle",
-                actorId: "agent-1",
+                actorId: "agt_1",
                 after: { done: true },
                 approvalId: "approval-1",
                 before: { done: false },
@@ -343,8 +356,8 @@ layer(TestPostgres.layer, {
 
               expect(rows).toHaveLength(1);
               const [row] = rows;
-              expect(row?.actorId).toBe("agent-1");
-              expect(row?.actChain).toEqual(["agent:agent-1", "user:inviter"]);
+              expect(row?.actorId).toBe("agt_1");
+              expect(row?.actChain).toEqual(["agent:agt_1", "user:inviter"]);
               expect(row?.before).toEqual({ done: false });
               expect(row?.after).toEqual({ done: true });
               expect(row?.approvalId).toBe("approval-1");
@@ -364,10 +377,65 @@ layer(TestPostgres.layer, {
             })
           );
         }).pipe(
-          Effect.provide(AccessRepo.layer),
-          Effect.provide(Database.layer),
+          Effect.provide(
+            AccessRepo.layer.pipe(Layer.provideMerge(Database.layer))
+          ),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)
         );
       })
+  );
+  it.effect("concurrent lockInviteForAccept serializes and sees used_at", () =>
+    Effect.gen(function* lockTest() {
+      const url = yield* (yield* TestPostgres).database;
+      const provider = ConfigProvider.fromEnv({ env: { DATABASE_URL: url } });
+      yield* Effect.gen(function* check() {
+        const db = yield* Database;
+        yield* seedBase;
+        yield* db.withTenant(
+          Tenant,
+          db.insert(invites).values({
+            email: "lock@example.com",
+            expiresAt: date("2027-01-01T00:00:00Z"),
+            id: "invite-lock",
+            invitedBy: "inviter",
+            roleKey: "member",
+            targetOrgId: "child",
+            tenantId: Tenant,
+            tokenHash:
+              "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          })
+        );
+        const repo = yield* AccessRepo;
+
+        const firstUsed = yield* db.withTenant(
+          Tenant,
+          Effect.gen(function* firstTx() {
+            const locked = yield* repo.lockInviteForAccept("invite-lock");
+
+            yield* repo.markInviteUsed("invite-lock");
+
+            return locked?.usedAt ?? null;
+          })
+        );
+
+        expect(firstUsed).toBeNull();
+
+        const secondUsed = yield* db.withTenant(
+          Tenant,
+          Effect.gen(function* secondTx() {
+            const locked = yield* repo.lockInviteForAccept("invite-lock");
+
+            return locked?.usedAt ?? null;
+          })
+        );
+
+        expect(secondUsed).not.toBeNull();
+      }).pipe(
+        Effect.provide(
+          AccessRepo.layer.pipe(Layer.provideMerge(Database.layer))
+        ),
+        Effect.provideService(ConfigProvider.ConfigProvider, provider)
+      );
+    })
   );
 });

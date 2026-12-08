@@ -1,18 +1,25 @@
-import { boolean, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
-export const user = pgTable("user", {
-  banExpires: timestamp("ban_expires"),
-  banReason: text("ban_reason"),
-  banned: boolean("banned").default(false),
-  createdAt: timestamp("created_at").notNull().defaultNow(),
-  email: text("email").notNull().unique(),
-  emailVerified: boolean("email_verified").notNull().default(false),
-  id: text("id").primaryKey(),
-  image: text("image"),
-  name: text("name").notNull(),
-  role: text("role").default("viewer"),
-  updatedAt: timestamp("updated_at").notNull().defaultNow(),
-});
+export const user = pgTable(
+  "user",
+  {
+    banExpires: timestamp("ban_expires"),
+    banReason: text("ban_reason"),
+    banned: boolean("banned").default(false),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    email: text("email").notNull().unique(),
+    emailVerified: boolean("email_verified").notNull().default(false),
+    id: text("id").primaryKey(),
+    image: text("image"),
+    name: text("name").notNull(),
+    role: text("role").default("viewer"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (table) => [
+    check("user_id_not_agent", sql`${table.id} NOT LIKE 'agt\\_%' ESCAPE '\\'`),
+  ]
+);
 
 export const session = pgTable("session", {
   createdAt: timestamp("created_at").notNull().defaultNow(),
