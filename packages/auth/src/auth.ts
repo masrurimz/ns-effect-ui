@@ -14,6 +14,7 @@ export const makeAuth = (config: {
   readonly pool: Pool;
   readonly secret: string;
   readonly baseURL: string;
+  readonly trustedOrigins: readonly string[];
 }) => {
   const schema = { account, session, user, verification };
   const db = drizzle({ client: config.pool, schema });
@@ -27,6 +28,7 @@ export const makeAuth = (config: {
       bearer(),
     ],
     secret: config.secret,
+    trustedOrigins: [...config.trustedOrigins],
   });
 };
 

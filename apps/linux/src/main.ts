@@ -1,8 +1,26 @@
 import { LinuxHost, LinuxPlatform } from "@effect/ui-nativescript-desktop";
-import { PulseApp, SharedDomainLayer } from "@ns-effect-ui/shared";
+import {
+  ApiClient,
+  AuthClient,
+  PulseApp,
+  SharedDomainLayer,
+  TokenStore,
+} from "@ns-effect-ui/shared";
 import * as Layer from "effect/Layer";
 
+const tokenStoreLayer = TokenStore.layerMemory;
+
+const apiClientLayer = ApiClient.layer({
+  baseUrl: process.env.API_BASE_URL ?? "http://127.0.0.1:3000",
+}).pipe(Layer.provideMerge(tokenStoreLayer));
+
+const authClientLayer = AuthClient.layer({
+  baseUrl: process.env.API_BASE_URL ?? "http://127.0.0.1:3000",
+}).pipe(Layer.provideMerge(tokenStoreLayer));
+
 const AppLayer = SharedDomainLayer.pipe(
+  Layer.provideMerge(apiClientLayer),
+  Layer.provideMerge(authClientLayer),
   Layer.provideMerge(LinuxPlatform.layer)
 );
 

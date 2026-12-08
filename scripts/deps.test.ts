@@ -68,6 +68,19 @@ it("lets contracts and db depend only on domain", () => {
   ]);
 });
 
+it("lets shared-app depend only on domain and contracts from @ns-effect-ui", () => {
+  const sharedDependencies = internalDependencies["@ns-effect-ui/shared"] ?? [];
+
+  const nsEffectUiDependencies = sharedDependencies.filter((dependency) =>
+    dependency.startsWith("@ns-effect-ui/")
+  );
+
+  expect(nsEffectUiDependencies).toEqual([
+    "@ns-effect-ui/contracts",
+    "@ns-effect-ui/domain",
+  ]);
+});
+
 it("never lets a package depend on an app", () => {
   const violations = workspaces
     .filter(({ section }) => section === "packages")

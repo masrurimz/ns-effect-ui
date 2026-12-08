@@ -74,6 +74,10 @@ export const makeApp = (cfg: AppConfig) =>
         baseURL: `http://localhost:${cfg.port}`,
         pool,
         secret: cfg.authSecret,
+        trustedOrigins: cfg.trustedOrigins
+          .split(",")
+          .map((origin) => origin.trim())
+          .filter((origin) => origin.length > 0),
       });
 
       const rpcLive = RpcServer.layerHttp({

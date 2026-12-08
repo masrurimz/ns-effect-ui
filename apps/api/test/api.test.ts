@@ -34,6 +34,7 @@ const TestApiLive = Layer.unwrap(
             authSecret: "test-secret-for-api-tests-only-32",
             databaseUrl,
             port: 0,
+            trustedOrigins: "",
           }).pipe(
             Layer.provideMerge(
               Layer.mergeAll(

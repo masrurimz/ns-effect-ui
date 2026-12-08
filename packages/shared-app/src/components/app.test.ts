@@ -1,17 +1,55 @@
 import type { HapticStyle } from "@effect/ui-nativescript/Platform";
 import { TestPlatform } from "@effect/ui-nativescript/testing";
 import { assert, layer } from "@effect/vitest";
+import { initialTasks } from "@ns-effect-ui/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Locator, Play, TestHost } from "effect/ui/testing";
 
+import { ApiClient } from "../api/api-client.ts";
+import { AuthClient } from "../api/auth-client.ts";
+import { TokenStore } from "../api/token-store.ts";
+import { Authenticate } from "../domain/authenticate.ts";
+import { CreateTaskCommand } from "../domain/create-task.ts";
+import { DeleteTaskCommand } from "../domain/delete-task.ts";
 import { TriggerHaptic } from "../domain/haptic.ts";
+import { SessionQuery } from "../domain/session.ts";
 import { FetchPulseSnapshot } from "../domain/snapshot.ts";
+import { TasksQuery } from "../domain/tasks-query.ts";
+import { ToggleTaskCommand } from "../domain/toggle-task.ts";
 import { PulseApp } from "./app.ts";
+import type { PulseMessage, PulseModel } from "./app.ts";
 
 const hapticsLog: HapticStyle[] = [];
 
 const byId = (id: string) => Locator.attr("id", id);
+
+const signIn = (play: Play.Play<PulseModel, PulseMessage, never>) =>
+  Effect.gen(function* runSignIn() {
+    yield* play.fire(byId("email-input"), "input", {
+      checked: false,
+      composing: false,
+      files: [],
+      inputType: "insertText",
+      value: "user@example.com",
+    });
+    yield* play.fire(byId("password-input"), "input", {
+      checked: false,
+      composing: false,
+      files: [],
+      inputType: "insertText",
+      value: "password",
+    });
+    yield* play.fire(Locator.tag("form"), "submit", {
+      entries: [
+        ["email", "user@example.com"],
+        ["password", "password"],
+      ],
+      fields: { email: "user@example.com", password: "password" },
+    });
+    yield* play.expect(byId("new-task-btn")).toExist();
+    yield* play.expect(Locator.text("5 shown")).toExist();
+  });
 
 const makeAppTestLayer = () => {
   const platform = TestPlatform.layer({
@@ -34,8 +72,19 @@ const makeAppTestLayer = () => {
         status: "Native UI Thread Healthy",
       })
     ),
-    TriggerHaptic.layer
-  ).pipe(Layer.provide(platform));
+    TriggerHaptic.layer,
+    SessionQuery.layer,
+    TasksQuery.layer,
+    Authenticate.layer,
+    CreateTaskCommand.layer,
+    ToggleTaskCommand.layer,
+    DeleteTaskCommand.layer
+  ).pipe(
+    Layer.provide(ApiClient.layerTest(initialTasks)),
+    Layer.provide(AuthClient.layerTest()),
+    Layer.provide(TokenStore.layerMemory),
+    Layer.provide(platform)
+  );
 
   return Layer.mergeAll(TestHost.layer(), platform, domain);
 };
@@ -43,55 +92,66 @@ const makeAppTestLayer = () => {
 layer(makeAppTestLayer(), { buildPerTest: true })(
   "Shared PulseApp (portable across BrowserHost & MasonHost)",
   (it) => {
-    it.effect(
-      "filters tasks, toggles effect/ui/kit Switch, creates a task via <dialog>, and dispatches Haptics",
-      () =>
-        Effect.gen(function* test() {
-          hapticsLog.length = 0;
-          const play = yield* Play.make(PulseApp, {});
+    it.effect("shows sign-in when signed out", () =>
+      Effect.gen(function* test() {
+        hapticsLog.length = 0;
+        const play = yield* Play.make(PulseApp, {});
 
-          yield* play.expect(Locator.text("Effect Pulse")).toExist();
-          yield* play.expect(Locator.text("5 shown")).toExist();
-          yield* play
-            .expect(byId("telemetry-status"))
-            .toHaveText("Native UI Thread Healthy");
+        yield* play.expect(byId("email-input")).toExist();
+        yield* play.expect(byId("password-input")).toExist();
+        yield* play.expect(byId("submit-auth-btn")).toHaveText("Sign in");
+      })
+    );
 
-          yield* play.click(byId("filter-active"));
-          yield* play.expect(Locator.text("3 shown")).toExist();
+    it.effect("signs in, lists server tasks, and creates a task", () =>
+      Effect.gen(function* test() {
+        hapticsLog.length = 0;
+        const play = yield* Play.make(PulseApp, {});
 
-          yield* play.click(byId("switch-compact"));
-          yield* play
-            .expect(byId("switch-compact"))
-            .toHaveAttribute("aria-checked", "true");
+        yield* signIn(play);
+        yield* play
+          .expect(Locator.text("Wire Effect UI Renderer.Host to MasonKit"))
+          .toExist();
+        yield* play
+          .expect(byId("telemetry-status"))
+          .toHaveText("Native UI Thread Healthy");
 
-          yield* play.click(byId("new-task-btn"));
-          yield* play.fire(byId("draft-title-input"), "input", {
-            checked: false,
-            composing: false,
-            files: [],
-            inputType: "insertText",
-            value: "Verify on iPhone Simulator",
-          });
-          yield* play.fire(Locator.tag("form"), "submit", {
-            entries: [
-              ["title", "Verify on iPhone Simulator"],
-              ["tag", "Feature"],
-            ],
-            fields: { tag: "Feature", title: "Verify on iPhone Simulator" },
-          });
+        yield* play.click(byId("filter-active"));
+        yield* play.expect(Locator.text("3 shown")).toExist();
 
-          yield* play
-            .expect(Locator.text("Verify on iPhone Simulator"))
-            .toExist();
-          yield* play.expect(Locator.text("4 shown")).toExist();
+        yield* play.click(byId("switch-compact"));
+        yield* play
+          .expect(byId("switch-compact"))
+          .toHaveAttribute("aria-checked", "true");
 
-          assert.deepStrictEqual(hapticsLog, [
-            "tick",
-            "tick",
-            "tap",
-            "success",
-          ]);
-        })
+        yield* play.click(byId("new-task-btn"));
+        yield* play.fire(byId("draft-title-input"), "input", {
+          checked: false,
+          composing: false,
+          files: [],
+          inputType: "insertText",
+          value: "Verify on iPhone Simulator",
+        });
+        yield* play.fire(Locator.tag("form"), "submit", {
+          entries: [
+            ["title", "Verify on iPhone Simulator"],
+            ["tag", "Feature"],
+          ],
+          fields: { tag: "Feature", title: "Verify on iPhone Simulator" },
+        });
+
+        yield* play
+          .expect(Locator.text("Verify on iPhone Simulator"))
+          .toExist();
+        yield* play.expect(Locator.text("4 shown")).toExist();
+        assert.deepStrictEqual(hapticsLog, [
+          "success",
+          "tick",
+          "tick",
+          "tap",
+          "success",
+        ]);
+      })
     );
 
     it.effect(
@@ -101,6 +161,8 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
           hapticsLog.length = 0;
           const play = yield* Play.make(PulseApp, {});
 
+          yield* signIn(play);
+          hapticsLog.length = 0;
           yield* play.click(byId("switch-haptics"));
           yield* play
             .expect(byId("switch-haptics"))

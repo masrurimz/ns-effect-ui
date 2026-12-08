@@ -15,7 +15,13 @@ import {
   Utils,
 } from "@nativescript/core";
 import type { View as NSView } from "@nativescript/core";
-import { PulseApp, SharedDomainLayer } from "@ns-effect-ui/shared";
+import {
+  ApiClient,
+  AuthClient,
+  PulseApp,
+  SharedDomainLayer,
+  TokenStore,
+} from "@ns-effect-ui/shared";
 import { Scroll, View as MasonView } from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -54,8 +60,22 @@ const KeyboardLayer = Layer.mergeAll(
   )
 );
 
+const tokenStoreLayer = TokenStore.layerMemory;
+
+const apiClientLayer = ApiClient.layer({
+  baseUrl: "http://10.0.2.2:3000",
+}).pipe(Layer.provideMerge(tokenStoreLayer));
+
+const authClientLayer = AuthClient.layer({
+  baseUrl: "http://10.0.2.2:3000",
+}).pipe(Layer.provideMerge(tokenStoreLayer));
+
 const AppLayer = Layer.mergeAll(
-  SharedDomainLayer.pipe(Layer.provideMerge(NativeScriptPlatform.layer)),
+  SharedDomainLayer.pipe(
+    Layer.provideMerge(apiClientLayer),
+    Layer.provideMerge(authClientLayer),
+    Layer.provideMerge(NativeScriptPlatform.layer)
+  ),
   NativeScriptMotion.layer,
   KeyboardLayer,
   devTools

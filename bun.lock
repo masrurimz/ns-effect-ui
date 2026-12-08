@@ -172,6 +172,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@effect/ui-nativescript": "workspace:*",
+        "@ns-effect-ui/contracts": "workspace:*",
         "@ns-effect-ui/domain": "workspace:*",
         "effect": "^4.2.1",
       },

@@ -12,7 +12,7 @@
 
 ## Dependency rule
 
-- `packages/shared-app` may import `effect` and `@effect/ui` packages only. It may not import host packages, `node:` builtins, or app code.
+- `packages/shared-app` may import `effect`, `@effect/ui` packages, `@ns-effect-ui/domain`, and `@ns-effect-ui/contracts`. It may not import `@ns-effect-ui/db`, `@ns-effect-ui/auth`, `@ns-effect-ui/api`, host packages, `node:` builtins, or app code.
 - Host apps import `packages/shared-app` and the vendored UI packages. They may not import each other.
 - Fix violations in code. Do not weaken a rule to make a violation pass.
 - `packages/domain` has no internal package dependencies. `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies. Packages never depend on apps.
