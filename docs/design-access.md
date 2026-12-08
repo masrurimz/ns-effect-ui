@@ -1,6 +1,6 @@
 # Authorization design for ns-effect-ui
 
-Status: ratified 2026-12-08 with the recommended answer to every decision D1 to D10. Implementation follows the work units below.
+Status: D1 to D10 were ratified on 2026-12-08. Units 1 and 2 are built. The amendment, D11 onward, was ratified on 2026-12-08 with the recommended answer to each decision, under the owner's instruction to proceed autonomously. D4, D6, and D10 are amended as noted. Units A to D implement it.
 
 ## Problem
 
@@ -12,18 +12,20 @@ Three things go wrong:
 - A new user is a `viewer` and can only read. The only way to create an admin is to edit the database by hand.
 - The client cannot ask "may I delete this row" without a server call.
 
-The AKH (Alkhidmah) platform needs more than this, and the template must be able to grow into it.
+The template is the base for an AKH community platform and a separately branded AI-first ERP. The ERP needs independent people, ledger, site, and practice hierarchies. AKH needs a structure hierarchy. Agents need delegated access without impersonating their users.
 
 ## Requirements
 
 Functional:
 
-1. An org tree. A user holds a seat in an org, and the seat carries a role.
-2. A policy table of role × action → scope. The scopes, from narrowest to widest, are `none`, `self`, `own_org`, `subtree`, and `tree`.
-3. Per-org overrides that can only widen access, up to a ceiling. Some roles and actions are locked and cannot be widened.
-4. The same decision on the server, in the browser, and on the phone.
-5. List queries return only the rows that the subject may read. The filter runs in SQL.
-6. Every denial from `require`, `write`, or `writeMany`, and every allowed write, is recorded with its reasons.
+1. A product declares named org hierarchies and kind nesting rules. A user holds seats in orgs. Each seat carries a role.
+2. A policy table maps role and action to a scope in a named hierarchy. The scopes, from narrowest to widest, are `none`, `self`, `own_org`, `subtree`, and `tree`.
+3. Per-org overrides can only widen access, up to a ceiling. Some roles and actions are locked.
+4. The same pure decision runs on the server, in the browser, and on the phone.
+5. Postgres filters lists before returning rows. Each resource stores a typed path column for each hierarchy it uses.
+6. Every denial and allowed write is audited. Agent reads are audited too. Agent writes require an approval.
+7. Tenant isolation applies to every tenant table through Postgres row-level security. Tenant branding stays outside the access engine.
+8. Dated org edges and module capabilities support reporting. Current materialized paths determine hierarchy access. Resource facts include immutable capability-owner snapshots.
 
 Constraints you set:
 
@@ -34,10 +36,10 @@ Constraints you set:
 Non-functional:
 
 - A decision is synchronous and pure. It does no IO.
-- One query loads a subject's seats and overrides per request.
+- Reads load a request snapshot of the subject's seats and overrides. Writes reload and lock the relevant authorization facts in their transaction.
 - No WebAssembly. The iOS runtime may not run it, and the Cedar WASM package is 12.9 MB.
 - Postgres runs every list filter. The API never loads rows and then filters them in memory.
-- A write to one row costs one transaction with one locked read. A write to N rows with one action costs two statements, not N.
+- A bulk write uses one guarded update and one bulk audit insert after authorization facts are locked.
 
 ## Standards used
 
@@ -46,22 +48,15 @@ Non-functional:
 | [OpenID AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0-final.html) (Final, 11 Jan 2026) | The vocabulary: `subject`, `action`, `resource`, `context`, `decision`. The HTTP endpoints `POST /access/v1/evaluation` and `POST /access/v1/evaluations`. The metadata document at `/.well-known/authzen-configuration`. | The three search endpoints, until a caller needs them. |
 | NIST SP 800-162 and XACML roles (AuthZEN cites both) | Four roles. The enforcement point (PEP) is the handler. The decision point (PDP) is `decide`. The information point (PIP) is the fact loader. The administration point (PAP) is the override table. | The XACML policy language. |
 | [Cedar](https://www.cedarpolicy.com) evaluation rules | Deny by default. A `forbid` always beats a `permit`. Resources sit in a hierarchy. Every decision names the rules that decided it. | The Cedar language and its WASM engine. |
+| [Workday organizations](https://doc.workday.com/workday-education/en-us/course-manuals/hcm-core-for-administrators/organizations-and-hierarchies.html) and [Oracle HCM trees](https://docs.oracle.com/en/cloud/saas/human-resources/faigh/hcm-trees.html) | Independent named hierarchies and constrained kinds. | A full HCM product model. |
+| [OFBiz PartyRole](https://github.com/apache/ofbiz-framework/blob/trunk/applications/datamodel/entitydef/party-entitymodel.xml) | Dated roles on an org, represented as module-owned capability tables. | General party relationships for now. |
+| [Postgres row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) | Forced tenant isolation in the database. | RLS as a replacement for action and scope checks. |
+| [MCP authorization](https://modelcontextprotocol.io/specification/latest/basic/authorization), [RFC 8693](https://www.rfc-editor.org/rfc/rfc8693.html), and [OWASP ASI03](https://genai.owasp.org/agentic-applications-2026/asi03-identity-and-privilege-abuse/) | Scoped delegation, the `act` chain, and agent identity controls. | Trusting an agent prompt as authorization. |
+| [Ory Kratos and Ory Keto](https://www.ory.com/docs/products/products-overview) | Identity and access management stay separate. Kratos owns identity. Keto owns permissions. | A single bearer-token authenticator for every client. |
 
-The design uses the AuthZEN words everywhere. It says `subject`, never `principal` or `actor`.
+AuthZEN calls the access target a `subject`. Audit also names the `actor` that performed the request. For a user these identify the same user. For an agent the actor is the agent and the subject is its delegating user.
 
-## What changed from my earlier proposals
-
-Seven points changed after I worked through the AKH requirements again and measured the queries.
-
-1. **Permits are data, not functions.** A function cannot become a SQL filter, cannot go to the client, and cannot be stored as an override. AKH's Permix bug came from exactly this: functions were serialized to `false`.
-2. **The client decides locally from its own grants.** I proposed a server batch call before. Local decisions give the view a synchronous `can()` and work offline.
-3. **All valid seats apply at once.** I proposed one active seat before. Each grant is anchored to its seat's org, so seats cannot leak access into each other. The server then stores no "active org" in the session.
-4. **The org path is a `text` column, not `ltree`.** One prefix rule then runs unchanged in SQL and in TypeScript. AKH already had a bug where two places used different containment rules. I measured both forms and found no difference in speed (see Performance).
-5. **A grant's anchor is a tagged union.** Today its only kind is `org`. A later direct share adds the kind `resource`. The grant shape then stays the same. `decide` gains one coverage rule, and `scopeWhere` gains one SQL form.
-6. **A resource has a list of placements.** Today the list has one entry, its org. A later share or a second tree adds entries.
-7. **A write is checked once, inside its transaction.** The earlier draft checked before the transaction and again inside it. `access.write` now locks the row, decides, runs the write, and records the audit row in one transaction. `access.writeMany` runs a bulk write as one guarded statement.
-
-A fresh reviewer read the first version of this document and found six holes. The second version closed them. The largest two were an override that could reach above its own org, and a `forbid` that stopped working when the caller left out a context value. The third version added points 5 to 7 and the coverage and performance sections. A second review of it found four unsafe rules and eight unclear ones. This text includes those fixes and has not been reviewed again.
+`packages/identity` owns who is calling. It owns users, sessions, bearer tokens, agent principals and delegations, and API keys. `packages/access` owns what a caller may do. Org structure is not a package. It stays in the `orgs` feature folder in each of domain, contracts, db, and api.
 
 ### What the code takes from gatehouse-effect
 
@@ -86,12 +81,12 @@ Rejected:
 | Model | Covered? | How, or what is missing |
 | --- | --- | --- |
 | RBAC (roles) | Yes | The role × action → scope table. A seat carries the role. |
-| Many orgs, any depth, teams | Yes | `orgs` is a forest. A team is an org node with a different `kind`. A user can hold many seats. |
-| ABAC (attributes) | Partly | Attributes work in `forbid` conditions and in the `self` scope. A condition can read only the resource columns that the model lists as facts. A permit cannot depend on an attribute. "Officers may read tasks tagged finance" becomes a broad permit plus a `forbid`. |
-| ReBAC (relations) | Partly | Three relations are built in: a user holds a seat in an org, an org is under an org, a user owns a resource. An app cannot add its own relation yet. |
-| Matrix or agile orgs | Partly | A person in a squad and a chapter is two seats, and that works. Three cases do not work yet: access through people, one resource in two places, and moving an org. Points 5 and 6 above keep the grant shape and the fact shape open for them. Each case still needs a new SQL form in `scopeWhere`. See "What to revisit as it grows". |
+| Many orgs, any depth, teams | Yes | Each named hierarchy has the tenant root as its root. Users can hold many seats. |
+| ABAC (attributes) | Partly | Attributes work in `forbid` conditions and `self`. Permits have no attribute conditions. |
+| ReBAC (relations) | Partly | Seats, hierarchy edges, and ownership are built in. Sponsor and partner relationships are deferred. |
+| Matrix orgs | Partly | Multiple seats and separate hierarchies cover independent placements. Access through a person's other memberships needs another relation. |
 
-This engine fits a product where most access comes from a seat in an org tree. A product where most access comes from sharing single resources, such as a document editor, needs a relationship-graph system behind the same `Access` service. I did not research those systems in this session.
+This engine fits products where most access comes from seats in named org hierarchies. Direct resource sharing is deferred.
 
 ## Product/UX
 
@@ -119,7 +114,7 @@ caller   uses /access/v1/evaluation, /evaluations, and /search/*
 - each screen asks the server which controls to show
 + the app loads its own grants once, then calls can() locally
 - /access/v1/search/* (v1)
-- an endpoint that moves an org (v1)
++ reorgs are dated events that update current paths
 ```
 
 ### What the author writes
@@ -135,16 +130,17 @@ export const model = Access.model(
       Task: { read: "task.read", owner: true, facts: ["done"] },
     },
     actions: {
-      "task.read": { on: "Task", kind: "read" },
-      "task.create": { on: "Org", kind: "create" },
-      "task.toggle": { on: "Task", kind: "write" },
-      "task.delete": { on: "Task", kind: "write" },
-      "org.read": { on: "Org", kind: "read" },
-      "org.create": { on: "Org", kind: "create" },
-      "org.role.edit": { on: "Org", kind: "write" },
+      "task.read": { on: "Task", kind: "read", hierarchy: "ledger" },
+      "task.create": { on: "Org", kind: "create", hierarchy: "ledger" },
+      "task.toggle": { on: "Task", kind: "write", hierarchy: "ledger" },
+      "task.delete": { on: "Task", kind: "write", hierarchy: "ledger" },
+      "org.read": { on: "Org", kind: "read", hierarchy: "ref" },
+      "org.create": { on: "Org", kind: "create", hierarchy: "ref" },
+      "org.role.edit": { on: "Org", kind: "write", hierarchy: "ref" },
       "org.seat.assign_member": {
         on: "Org",
         kind: "write",
+        hierarchy: "ref",
         context: Schema.Struct({ targetUserId: UserId }),
       },
       // assign_officer, assign_chair, and org.seat.remove have the same shape
@@ -177,13 +173,23 @@ export const { roles, forbids } = model;
 
 // apps/api write handler
 const toggle = (id: TaskId) =>
-  access.write("task.toggle", { type: "Task", id }, undefined, (task) =>
-    toggleTask(task)
+  access.write(
+    "task.toggle",
+    { type: "Task", id },
+    undefined,
+    undefined,
+    (task) => toggleTask(task)
   );
 
 // apps/api bulk handler
 const toggleMany = (ids: ReadonlyArray<TaskId>) =>
-  access.writeMany("task.toggle", { ids }, (scope) => toggleTasks(scope));
+  access.writeMany(
+    "task.toggle",
+    { type: "Task", ids },
+    undefined,
+    undefined,
+    (scope) => toggleTasks(scope)
+  );
 
 // apps/api list handler
 const list = Effect.fn("tasks.list")(function* () {
@@ -196,10 +202,10 @@ model.can(grants, "task.delete", task) ? deleteButton(task) : null;
 
 The compiler enforces eight rules:
 
-- Action names, role names, and scopes must exist in the model.
+- Action names, role names, scopes, and fixed hierarchies must exist in the model. `org.*` actions declare `hierarchy: "ref"` and require an Org reference with a product-declared hierarchy.
 - A role that omits an action gets `none` for it.
 - `self` is allowed only for an action on a resource type that has an owner. `self` on an `Org` action does not compile.
-- An action that declares `context` must receive that context in `write` and in `can`. `filter` and `writeMany` accept only actions that declare no context.
+- An action that declares `context` must receive that context in `write` and in `can`. `filter` and `writeMany` accept only actions that declare no action context. `writeMany` still accepts transport context for an agent's approval id. If an action other than `org.*` receives an Org reference with a hierarchy, that hierarchy must equal the action's fixed hierarchy.
 - `require` accepts only `read` actions. `write` accepts `write` and `create` actions. `writeMany` accepts `write` actions.
 - A `read` action cannot declare context.
 - A forbid condition on a resource column that the model does not list under `facts` does not compile.
@@ -222,17 +228,24 @@ This table is the template's example. AKH keeps its own table.
 | `org.seat.assign_officer` | Org | subtree | none | none |
 | `org.seat.assign_member` | Org | subtree | own_org | none |
 | `org.seat.remove` | Org | subtree | none | none |
+| `org.move` | source Org and target parent Org | subtree on both | none | none |
+| `org.kind.create` | tenant root Org | own_org | none | none |
+| `org.invite` | inviting Org | subtree | own_org | none |
+| `delegation.create` | anchor Org | subtree | own_org | own_org |
 
-Three points about this table:
+Points about this table:
 
 - Each role has its own assign action. The table then states who may hand out which role, and no role can hand out a role above the ones its row allows. No extra rank rule is needed.
 - `chair` is the ceiling role. Its scope in every row is at least as wide as every other role's scope. A test checks this.
 - A chair of org A can make a second chair of A, and either chair can remove the other. Say so if AKH's rule that the chair is fixed should apply here too.
+- `org.move` checks the source and target parent in the edge's hierarchy, which is the Org reference's hierarchy. `delegation.create` can delegate only actions the user holds, intersected with the requested anchors as described below.
+- An invite names one role. The inviter must pass `org.invite` and the assign action for that role on the target org. An invite cannot grant a role the inviter cannot assign.
+- Granting an approval requires a fresh snapshot and a successful `decide` for the approved action and resource. The approver must be a human other than the delegating user.
 
 Locks:
 
 - No override applies to the `chair` role.
-- No override applies to `org.create`, `org.role.edit`, or any `org.seat.*` action.
+- No override applies to `org.create`, `org.move`, `org.kind.create`, `org.invite`, `org.role.edit`, any `org.seat.*` action, or `delegation.create`.
 - No override has the scope `tree`.
 - An override cannot give a role a wider scope than the `chair` row gives for the same action. The chair of an org therefore cannot hand out more than the chair holds.
 - Nobody can assign or remove their own seat. The `no-self-seat` forbid enforces this rule.
@@ -245,7 +258,7 @@ Locks:
 packages/access/         model, permit and forbid builders, evaluate, Pdp service
                         Pdp.layerCedar (WASM), Pdp.layerAuthZen(url)
 packages/domain/        access.ts keeps can() for the client
-packages/auth/          Better Auth with admin plugin (roles) and organization plugin
+packages/identity/      Better Auth with admin plugin (roles) and organization plugin
 apps/api/               fact loader, middleware, AuthZEN endpoints, policy combinators
 ```
 
@@ -263,19 +276,21 @@ apps/api/               fact loader, middleware, AuthZEN endpoints, policy combi
 - packages/domain/src/access.ts with can() and the Role type
 + deleted. packages/domain/src/access.ts holds the model, the role table, and the forbids.
 - Better Auth admin plugin and organization plugin
-+ Better Auth handles identity and sessions only. Orgs and seats are our tables.
++ Better Auth becomes `packages/identity` for users, sessions, tokens, agent principals, delegations, and API keys
++ Orgs and seats stay in our tables and `orgs` feature folders in domain, contracts, db, and api
 ```
 
 ### Packages after the change
 
 | Package | Holds | Depends on |
 | --- | --- | --- |
-| `packages/access` (new) | `Access.model`, scopes, the condition builders, `compileGrants`, `decide`, `can`, `formatTrace`, the `Access` service tag, `Access.layerTest`, the `Forbidden` and `NotFound` errors, the AuthZEN request and response schemas | `effect` |
-| `packages/domain` | The app's model, role table, and forbids | `access` |
-| `packages/db` | The `orgs`, `seats`, `role_overrides`, and `access_decisions` tables. `AccessRepo`, which loads seats and resource facts. `scopeWhere`, which turns a filter into a Drizzle `where`. | `access`, `domain` |
-| `packages/auth` | Better Auth with the `bearer` plugin only | `db` |
-| `apps/api` | `AccessLive`, built from `AccessRepo` and `CurrentUser`. One middleware that builds `CurrentSubject` and records denials. Handlers that call `access.require`, `access.write`, `access.writeMany`, and `access.filter`. The AuthZEN endpoints. | all packages above |
-| `packages/shared-app` | A query for the user's grants. Views that call `can`. | `access`, `domain`, `contracts` |
+| `packages/access` | The model, grant compiler, fixed pure `decide`, filters, schemas, and client `can` | `effect` |
+| `packages/domain` | Product hierarchies, kind rules, role table, and forbids | `access` |
+| `packages/db` | Tenant-scoped orgs, dated edges, seats, paths, delegations, approvals, audit, and `scopeWhere` | `access`, `domain` |
+| Product modules | Their own dated capability tables and immutable owner snapshots | `db`, `domain` |
+| `packages/identity` | Users, sessions, bearer tokens, agent principals, delegations, and API keys | `db` |
+| `apps/api` | `AccessLive`, subject and tenant middleware, authorization handlers, and AuthZEN endpoints | packages above |
+| `packages/shared-app` | The user's grants and views that call the access package's `can` | `access`, `domain`, `contracts` |
 
 `packages/access` has no IO and no database import. The browser and the phone run the same file as the server.
 
@@ -286,8 +301,8 @@ The model, the role table, and the forbids are code in `packages/domain`, and th
 | Method | Returns | Use |
 | --- | --- | --- |
 | `require(action, ref)` | `Effect<Authorized<Action, Resource>, Forbidden \| NotFound>` | Check one resource before a read |
-| `write(action, ref, context, body)` | `Effect<A, Forbidden \| NotFound \| E>` | Check and change one resource in one transaction. The `context` argument exists only for an action that declares context. |
-| `writeMany(action, refs, body)` | `Effect<ReadonlyArray<Id>, Forbidden \| E>` | Change many rows of one type with one guarded statement |
+| `write(action, ref, context, payload, body)` | `Effect<A, Forbidden \| NotFound \| E>` | Check and change one resource in one transaction. `context` carries action context and, for an agent, its approval id. `payload` is the decoded request payload passed to the body. |
+| `writeMany(action, refs, payload, context, body)` | `Effect<ReadonlyArray<Id>, Forbidden \| E>` | Change many rows of one type with one guarded statement. `payload` is the decoded request payload. `context` carries an agent's approval id. |
 | `filter(action)` | `Effect<ScopeFilter>` | Limit a list query to the rows the subject may read |
 | `check(items)` | `Effect<ReadonlyArray<Decision>>` | Answer questions and grant nothing. Each item has its own action, ref, and context. The AuthZEN endpoints use it. |
 | `grants` | `Effect<Grants>` | Send the subject's own grants to the client |
@@ -295,8 +310,8 @@ The model, the role table, and the forbids are code in `packages/domain`, and th
 - `Access.layerTest` takes fixed grants and fixed resource facts. It runs `decide` on them, and it runs each body without a transaction and without an audit row. Tests of the domain logic then need no database.
 - `Forbidden` carries a decision id and the names of the rules that decided, such as `no_grant` or `forbid:no-self-seat`. A reason never holds data about another user.
 - `require` and `write` hide resources the subject cannot see. When the decision is deny, they run `decide` a second time with the resource type's `read` action and the same facts. If that answer is also deny, the error is `NotFound`. Otherwise the error is `Forbidden`. The second call does no IO. For `task.create` and `org.create` the resource is an Org, so the `read` action is `org.read`.
-- Grants are a snapshot. The server compiles them once, at the start of the request. A seat that is removed, or that expires, while a request runs can still allow that one request. The next request sees the change.
-- The service keeps a list of denials for the request. `require`, `write`, and `writeMany` add to the list when they fail with `Forbidden`, and when they return `NotFound` for a resource that exists. The middleware in `apps/api` writes the list to `access_decisions` after the handler and all its transactions end. A denial is therefore recorded even when the handler catches the error. Allowed reads and the answers of `check` are not recorded.
+- Read grants are a request snapshot. Every write reloads and locks seats and other mutable authorization inputs inside its transaction. D10 is amended for writes.
+- The service accumulates denials outside handler transactions. Middleware records them after the handler, even when it catches the error. Allowed writes are audited in their transaction. Agent reads, including list and `check` calls, are also recorded. A failed required audit fails the operation closed.
 
 ## Data/Flow
 
@@ -317,70 +332,78 @@ flowchart TD
 
 ```diff
 - session stores an active org
-+ the request loads all valid seats of the subject, once
-- org path copied onto every resource row
-+ a resource row stores org_id. The path lives only in orgs.
++ the request loads all valid seats
+- resource paths live only in orgs
++ each resource has one indexed typed path column per hierarchy it uses
 - evaluate permit and forbid functions
-+ decide() reads grants and forbids as data
-- audit every decision
-+ audit every denial and every allowed write
-- client asks AuthZEN batch per screen
-+ client loads GET /api/access/grants once and calls can()
-- user.role, user.banned, ban_reason, ban_expires, session.impersonated_by
-+ dropped with the admin plugin
-- org path can change (move)
-+ org path is fixed after creation (v1)
++ decide reads grants and forbids as data
+- audit every human read
++ audit denials, allowed writes, and all agent reads
+- org path is fixed after creation
++ a dated reorg updates current paths atomically
 ```
 
 ### Request flow
 
-```mermaid
-flowchart TD
-  R[Request over HTTP, RPC, or MCP] --> A[Better Auth resolves the session to a user id]
-  A --> G[AccessLive loads seats and overrides, then compiles Grants]
-  G --> Q{Read one, write one, list, or write many?}
-  Q -->|read one| F[Load the resource's placements and owner]
-  Q -->|write one| T[Begin a transaction and load the same facts with a row lock]
-  F --> D[decide]
-  T --> D
-  D -->|allow| S[The handler body receives the Authorized resource]
-  D -->|deny| V[decide again with the read action]
-  V -->|deny| N[NotFound]
-  V -->|allow| X[Forbidden]
-  D --> L[write records an allowed write, and the middleware records a denial]
-  Q -->|list| W[filter returns ScopeFilter, and scopeWhere adds it to the list query]
-  Q -->|write many| B[writeMany runs one guarded statement and compares the row count]
-```
+1. The transport authenticates a user or agent and selects the tenant from the request host's branded domain, or from `x-tenant-id` for first-party clients.
+2. Before setting RLS context, the transport checks that the subject holds at least one valid seat in that tenant, except for `accept_invite`. It calls one `SECURITY DEFINER` function backed by a `tenant_members` view owned by a role that bypasses RLS. The function exposes only the membership check. The database transaction then sets `app.tenant_id` locally. Invite acceptance runs through the bootstrap path before tenant context to create the invitee's first seat.
+3. `AccessLive` loads valid seats and overrides. For an agent it intersects the user's grants with the delegation.
+4. For a read, the service loads current placements and calls `decide`. A list uses `scopeWhere` with the same grants and forbids.
+5. For a write, the service locks and reloads mutable authorization inputs, locks the resource, and calls `decide`. An agent also needs a valid approval and an authorized approver.
+6. The service executes an allowed write and inserts its audit row in the same transaction. Middleware records denials and agent reads.
+7. A denied single-resource request returns `NotFound` when its read decision also denies. Otherwise it returns `Forbidden`.
 
 ### Tables
 
 | Table | Columns | Notes |
 | --- | --- | --- |
-| `orgs` | `id`, `parent_id`, `path`, `kind`, `name`, `ends_at` | `path` is the ids from the root joined with dots, such as `r1.e4.u7`. The column is `text` with the `"C"` collation. `kind` is a label such as `board`, `committee`, or `team`. The engine does not read it. |
-| `seats` | `id`, `user_id`, `org_id`, `role_key`, `valid_from`, `valid_to` | One user can hold many seats. |
-| `role_overrides` | `org_id`, `role_key`, `action`, `scope` | Applies to seats in that org only. Child orgs do not inherit it. |
-| `access_decisions` | `id`, `at`, `subject_id`, `action`, `resource_type`, `resource_id`, `decision`, `reasons` | `reasons` is JSON. A bulk denial writes one row with a null `resource_id`. Its `reasons` hold the number of ids requested and the number that did not come back. |
-| `tasks` | adds `org_id`, not null | `owner_id` stays. |
+| `orgs` | `id`, `tenant_id`, `kind_id`, `name`, `ends_at` | The root org id is the tenant id. It is not necessarily a legal company. |
+| `org_kinds` | `tenant_id`, `id`, `base_kind` | The product seeds a closed set of base kinds. A tenant subtype references one base kind and inherits its constraints. |
+| `org_edges` | `tenant_id`, `hierarchy`, `parent_id`, `child_id`, `valid_from`, `valid_to`, `change_event_id` | Dated hierarchy edges. Intervals are half-open and must not overlap for a child in one hierarchy. |
+| `org_paths` | `tenant_id`, `hierarchy`, `org_id`, `path` | Current materialized paths. Unique on `(tenant_id, hierarchy, org_id)` and `(tenant_id, hierarchy, path)`. |
+| `org_change_events` | `tenant_id`, `id`, `effective_at`, `actor_id` | One reorg event groups all edge changes at one UTC instant. |
+| `seats` | `tenant_id`, `id`, `user_id`, `org_id`, `role_key`, `valid_from`, `valid_to` | A user can hold many seats. |
+| `role_overrides` | `tenant_id`, `org_id`, `role_key`, `action`, `scope` | Applies only to seats in that org. |
+| Module capability tables | `tenant_id`, `org_id`, `valid_from`, `valid_to`, module columns | Accounting owns `ledger_owner`, for example. The core does not read these tables. |
+| `agent_delegations` | `tenant_id`, agent and delegating user ids, allowed actions, hierarchy anchors, expiry, revocation | A delegation is bounded by the human's current grants. |
+| `approvals` | `tenant_id`, id, agent, `delegation_id`, approver, action, resource, digest, expiry, status | An approval binds one exact write and delegation and is consumed atomically. |
+| `access_decisions` | `tenant_id`, `id`, `at`, `actor_id`, `subject_id`, `act_chain`, `approval_id`, `action`, `resource_type`, `resource_id`, `decision`, `reasons`, `before`, `after` | The last two fields are JSONB snapshots. The app role cannot update or delete audit rows. |
+| Resource tables | `tenant_id`, owner and typed hierarchy path columns | A resource has at most one placement in each declared hierarchy. |
 
-Rules for these tables:
+The product declares a closed list of hierarchies, base kinds, and allowed parent kinds per hierarchy. A tenant may add subtype rows, but cannot add base kinds or widen nesting rules. Edge writes take a transaction-scoped advisory lock for `(tenant_id, hierarchy)`. Under that lock the application validates kind nesting, tenant membership of both endpoints, cycles, and one parent per child at any instant. The database retains unique and check constraints. A change to `orgs.kind_id` takes the same lock for each affected hierarchy and rechecks its edges.
 
-- An org id uses only the characters `a-z` and `0-9`. A `Schema` brand and a database `CHECK` enforce the rule. The dot is then the only separator in a path.
-- `path` does not change after creation. Version 1 has no endpoint that moves an org. A move puts an org under new chairs, so a later move endpoint needs its own action that checks both the org and its new parent. The path lives only in `orgs`, so a move rewrites org rows and no resource rows.
-- A seat is valid when the current time is inside `valid_from` and `valid_to`, and the seat's org has no `ends_at` in the past. A seat that is not valid grants nothing. `ends_at` covers the seats of that org only. A child org keeps its own `ends_at`.
-- The resources of an ended committee stay in place. Seats in the orgs above the committee still reach those resources through `subtree`. Version 1 does not make an ended org read-only.
-- New root orgs come only from sign-up and from seed data. No action creates a root org.
-- The user who creates a child org gets no seat in it. The creator's `subtree` grant already covers the child.
-- Each root org is isolated. No seat reaches a resource under another root, and version 1 has no operator role that spans roots.
+Org ids contain only `a-z` and `0-9`. Paths use dot-separated ids and `"C"` collation. Each resource stores its current placement path in a typed column on its own table. A reorg with `effective_at <= now` applies in its own transaction. An `apply-reorgs` Effect job runs on a 1-minute `Schedule`. It calls the `SECURITY DEFINER` function `list_due_reorg_tenants(now)`, which returns only tenant ids with due events. For each tenant, the job uses the normal app role, sets `app.tenant_id` locally, and applies due events. Times are UTC instants. Access uses old paths until the job commits the event. Under normal operation the scheduling delay is at most 1 minute, plus job execution and lock wait; failures can extend it. Each event updates affected org and resource paths atomically and never early. History supports reporting and audit, not access checks. Backdated corrections rebuild current paths atomically.
+
+Each module contributes actions, their hierarchy declarations, role rows, and resource definitions through one composition point in `packages/domain`. The module adds its own dated capability table. At create, the module resolves the nearest capable ancestor in the action's hierarchy and locks the capability row `FOR SHARE`. It stores the owner org id on the resource and never rewrites it, including after a reorg or capability expiry. If no required owner exists, the write fails. Capability intervals cannot overlap for the same org and capability. Access never reads capability tables. The owner snapshot reaches `decide` only as a resource column declared in `facts`.
+
+Global users and sessions belong to identity and can have seats in multiple tenants. Tenant-associated auth data and every tenant table have `tenant_id`. Cross-tenant identity lookup and sign-up use a separate narrowly privileged bootstrap path, not the app role. Each tenant query runs in a transaction that sets `app.tenant_id` with transaction-local scope. Enable and force RLS on each tenant table. A restrictive policy checks `tenant_id = current_setting('app.tenant_id', true)` for reads and writes, with a permissive policy granting the intended operations. A missing setting denies access. The app role is neither table owner nor `BYPASSRLS`, and has no `UPDATE` or `DELETE` privilege on audit rows. Foreign keys include `tenant_id` where needed to prevent cross-tenant references. Branding is tenant-keyed application configuration, never data in `packages/access`.
+
+A seat is valid in its half-open date interval while its org has not ended. Ended orgs retain resources and remain reachable from ancestor grants. Root creation occurs through sign-up or seed data. A child org creator gains no extra seat.
 
 ### Decision rules
 
-A grant is `{ action, scope, anchor, seatId, source }`. The `anchor` is a tagged union. Its only kind today is `{ kind: "org", path }`, which holds the path of the seat's org. `Grants` is `{ subjectId, version, grants }`.
+A grant is `{ action, scope, anchor, seatId, source }`. An org anchor is `{ kind: "org", hierarchy, path }`. `Grants` includes the tagged subject, version, and grants. Each action other than an `org.*` action declares one fixed hierarchy in `Access.model`. Each `org.*` action takes its hierarchy from its Org reference `{ type: "Org", id, hierarchy }`. For an `org.*` action, each valid seat grants in each hierarchy where its org has a current placement. For any other action, a seat grants only in the action's fixed hierarchy when its org has a current placement.
 
 `compileGrants` builds the grants in three steps:
 
 1. For each valid seat, take the role's row from the role table.
 2. For each `role_overrides` row of that seat's org and role, add one more grant. An override never replaces a grant. An override that is narrower than the role's row has no effect.
 3. Drop every override that breaks a lock: an override on the `chair` role, an override on a locked action, an override with the scope `tree`, an override with `self` on a resource type that has no owner, and an override that is wider than the `chair` row for the same action.
+
+For an agent, intersect each user grant `G` with each delegation anchor `D` in the selected hierarchy. The action must also be in the delegation's allowed actions. Expiry or revocation ends all delegated grants. `self` remains `self`, subject to the same anchor coverage and ownership test. For the other scopes, use these rules in order:
+
+1. If `D` is inside `G`'s coverage, return `subtree` at `D` for `subtree` or `tree`. Return `own_org` at `D` for `own_org` only when `D` equals `G`'s anchor.
+2. Otherwise, if `G`'s anchor is inside `D`, retain `G`.
+3. Otherwise, return no grant.
+
+| User grant       | Delegation anchor | Result           |
+| ---------------- | ----------------- | ---------------- |
+| `subtree` at A   | A.B               | `subtree` at A.B |
+| `tree` at A      | A.B               | `subtree` at A.B |
+| `own_org` at A   | A.B               | none             |
+| `own_org` at A.B | A                 | `own_org` at A.B |
+| `self` at A.B    | A                 | `self` at A.B    |
+| `subtree` at A.B | A.C               | none             |
 
 `decide` then applies the Cedar rules:
 
@@ -389,21 +412,21 @@ A grant is `{ action, scope, anchor, seatId, source }`. The `anchor` is a tagged
 3. Otherwise, if a grant for the action covers the resource, the answer is allow.
 4. Otherwise the answer is deny.
 
-A grant covers a resource by its scope. A resource has a list of placements, and each placement is an org path. Today the list has one entry, the path of the resource's org. A grant covers the resource when it covers one placement. `P` is a placement and `A` is the anchor's path.
+A resource carries placements `{ hierarchy, path }`. The action selects its hierarchy from its Org reference for `org.*` actions, or from its fixed declaration for all other actions. A grant can cover only the placement in that hierarchy. Missing placements deny. `P` is that placement's path and `A` is the anchor path. The table descriptor maps the hierarchy to its typed path column.
 
 | Scope | Covers the resource when | SQL form in `scopeWhere` |
 | --- | --- | --- |
 | `none` | never | `false` |
-| `self` | `P` equals `A`, and the subject owns the resource | `org_id = $anchorOrg AND owner_id = $subject` |
-| `own_org` | `P` equals `A` | `org_id = $anchorOrg` |
-| `subtree` | `P` equals `A`, or `P` starts with `A` followed by a dot | `org_id IN (SELECT id FROM orgs WHERE path = $A OR (path > $A \|\| '.' AND path < $A \|\| '/'))` |
-| `tree` | `P` and `A` have the same root | the `subtree` form with the root of `A` |
+| `self` | `P` equals `A`, and the delegating user owns the resource | `path_column = $A AND owner_id = $user` |
+| `own_org` | `P` equals `A` | `path_column = $A` |
+| `subtree` | `P` equals `A`, or starts with `A` followed by a dot | `path_column = $A OR (path_column > $A \|\| '.' AND path_column < $A \|\| '/')` |
+| `tree` | `P` and `A` share the hierarchy root | the `subtree` form with the root of `A` |
 
 Each scope in the order `none`, `self`, `own_org`, `subtree`, `tree` covers everything the scope before it covers.
 
 The range in the `subtree` form is the prefix rule. `/` is the character after `.` in byte order, and `path` uses the `"C"` collation. The range therefore holds exactly the paths that start with `A.`, and a plain B-tree index on `path` serves it.
 
-Worked example. A user is chair of A and member of A.B. Someone else owns a task in A.B.
+Worked example. The `task.*` actions use the `ledger` hierarchy. A user is chair of A and member of A.B in that hierarchy. Someone else owns a task in A.B.
 
 - `task.delete`: the chair grant is `subtree` with anchor A, and A.B is inside A. The answer is allow, and the audit row names the chair seat.
 - If the user held only the member seat, the grant would be `self`. The user does not own the task, so the answer is deny. The member can read the task, so the error is `Forbidden`.
@@ -418,7 +441,7 @@ A role key or an action in the database that the model does not know grants noth
 
 ### List queries
 
-`access.filter("task.read")` returns a `ScopeFilter`. A `ScopeFilter` is data: the subject id, the matching grants, and the forbids for that action. `scopeWhere` in `packages/db` first drops every grant that a wider grant of the same subject already covers. It then joins the SQL form of each remaining grant with `OR`, and excludes the rows that a forbid matches.
+`access.filter("task.read")` returns a `ScopeFilter` with the subject, matching grants, and forbids. `scopeWhere` drops grants covered by a wider grant in the same hierarchy. It maps each remaining anchor to the resource table's path column, joins grant predicates with `OR`, and excludes matching forbids. Each subtree grant uses one indexed path range plus its equality case. A grant whose hierarchy has no mapped path column translates to `false` for that grant, as in `decide`. The table descriptor type requires a path column for every hierarchy used by the table's actions, so a missing mapping fails compilation. An untranslatable forbid fails closed.
 
 Forbid conditions use a closed set of operators: `eq`, `neq`, `in`, `and`, `or`, and `not`. They compare resource columns, subject fields, and context values. A list filter has no context, so `filter` accepts only actions without context, and the compiler rejects the others. Every condition that can reach `scopeWhere` therefore has a SQL form.
 
@@ -428,40 +451,36 @@ Lists page by key on `(created_at, id)`. A list does not return a total count, b
 
 ### Writes and bulk operations
 
-**One row.** `access.write` runs four steps in one transaction:
+**One row.** `access.write` runs these steps in one transaction:
 
-1. `write` loads the facts with one query. For a `write` action the query locks the resource row: `SELECT t.owner_id, o.path FROM tasks t JOIN orgs o ON o.id = t.org_id WHERE t.id = $1 FOR UPDATE OF t`. A `create` action reads its parent org without a lock. The foreign key on `org_id` stops a create into a deleted org.
-2. `write` calls `decide` with the grants of the request.
-3. On allow, `write` runs `body` with the `Authorized` resource, inserts the audit row, and commits.
-4. On deny, `write` rolls back, adds the denial to the list of the request, and fails with `Forbidden` or `NotFound`.
+1. Set the transaction-local tenant. For edge writes, take the `org_paths` advisory lock.
+2. Reload and lock the subject's seats and overrides, followed by the approver's seats and overrides for an agent write. Then lock the delegation and approval as needed.
+3. Lock the resource rows and their current path rows. A create locks its parent placement and authorization inputs. Seat removal, override changes, reorg activation, and delegation revocation acquire conflicting locks on the same rows.
+4. Compile grants from the locked facts and call `decide`. For an agent write, require the approval's `delegation_id` to match the calling delegation. Recompute its digest and compare it with the stored digest. Call `decide` for the approver on the exact action and resource.
+5. On allow, run the body, consume the approval if present, insert the before and after audit row, and commit. On deny, roll back and retain the denial for middleware.
 
-The lock covers the resource facts. The owner and the org of the row cannot change between the check and the write. The lock does not cover the grants, which are the snapshot of the request.
+The approval digest is SHA-256 over canonical JSON with sorted keys and Schema-encoded values for `{ action, resource: ref, context: decodedContext, payload: decodedRequestPayload, delegation_id }`. The agent passes the approval id inside `context`; it is transport metadata and is excluded from `decodedContext` before hashing. Approval creation and write validation use the same encoding and inputs. Bulk writes use the deduplicated ids as the resource ref and bind the complete decoded payload.
+
+The locks prevent a concurrent revocation or reorg from passing the check and committing before the write. Acquire locks in this order: tenant context, `org_paths` advisory lock for edge writes only, the subject's seats and overrides, the approver's seats and overrides, delegation, approval, then resource rows with their current path rows. Approval expiry, delegation expiry, and seat expiry are checked at the decision instant. No lock can stop time passing after that instant.
 
 A `write` inside another transaction becomes a savepoint. The denial is still recorded, because the list lives outside every transaction.
 
-**Many rows, one action, no context.** `access.writeMany(action, { type, ids }, body)` runs four steps in one transaction:
+**Many rows, one action, no action context.** `access.writeMany(action, { type, ids }, payload, context, body)` runs four steps in one transaction. The transport context carries an agent's approval id.
 
-1. `writeMany` removes duplicate ids and builds a `ScopeFilter` that is limited to those ids.
-2. `body` runs one statement with that filter and returns the ids it changed:
-
-   ```sql
-   UPDATE tasks SET done = true
-   WHERE id = ANY($ids) AND <scopeWhere>
-   RETURNING id
-   ```
-
-3. When every id came back, `writeMany` inserts one audit row per id with one statement, and commits.
+1. `writeMany` reloads and locks authorization inputs as for one row, removes duplicate ids, and builds a `ScopeFilter` limited to those ids. An agent needs an approval bound to the exact deduplicated set and decoded payload.
+2. `body` runs one guarded update. A locked CTE selects old rows `FOR UPDATE`; `UPDATE ... RETURNING` joins those old rows to return each id and its before and after values.
+3. When every id came back, `writeMany` inserts all audit rows in one statement and commits.
 4. When an id did not come back, `writeMany` rolls back and fails with `Forbidden`. The error carries the number of ids that did not come back. It does not say which ids, or whether a row was refused or does not exist. An id that does not exist is counted and recorded like a refused id.
 
-The statement checks the resource facts and changes the row in one step, so it needs no lock step. The grants are the snapshot of the request, as for `write`. The audit rows of a bulk write name every grant in the filter. They do not name the one grant that allowed each row.
+Authorization inputs remain locked through commit. Audit rows name every grant in the filter, not the grant that allowed each row. Agent bulk writes require an approval for the complete operation.
 
 **Many rows with context per row.** The handler calls `access.write` once per row inside one transaction. This path sends several statements per row. Version 1 has no shortcut for it.
 
-**Bulk create.** The handler calls `access.write` once on the parent org and inserts all rows in the body. The audit row records one `task.create` on the parent org. It does not record how many rows the body created.
+**Bulk create.** The handler calls `access.write` once on the parent org and inserts all rows in the body. It inserts one audit row per created id in one statement, with the after value only.
 
 ### Performance
 
-I measured the SQL forms on Postgres 17.10 with `pgbench` in prepared mode. The data set has 11,051 orgs in four levels and 1,000,000 tasks, about 90 per org. `pgbench` reports the mean latency of a run. Each number below is the median of 5 runs of 2 seconds, with one client, and the runs of all forms interleaved. Every list form returned the same 50 ids for one fixed subtree, and every write run inserted one audit row per changed row. No run reported an error.
+These measurements predate the amendment. They measured a single hierarchy and paths joined through `orgs`, not the new RLS, per-resource paths, seat locks, or agent approvals. I measured the SQL forms on Postgres 17.10 with `pgbench` in prepared mode. The data set has 11,051 orgs in four levels and 1,000,000 tasks, about 90 per org. Each number is the median of 5 interleaved runs of 2 seconds with one client. Every list form returned the same 50 ids for one fixed subtree, and every write run inserted one audit row per changed row. No run reported an error.
 
 | Operation | Form | Median (ms) | Range (ms) |
 | --- | --- | --- | --- |
@@ -486,7 +505,7 @@ What the numbers show:
 
 - **The `text` path costs nothing measurable.** The range form, `LIKE`, and `ltree` differ by less than their run-to-run spread.
 - **The slowest list I measured is the 20,000-row subtree.** Postgres reads every row in scope from the `(org_id, created_at, id)` index and sorts them to find the first 50. `EXPLAIN ANALYZE` shows 20,001 index rows read. The time therefore grows with the rows in scope. The whole tree takes 0.26 ms. I infer that the planner walks the `created_at` index there and stops after 50 matches, but I did not capture that plan. I did not measure scopes between 20,000 and 100,000 rows, so the worst case is unknown.
-- **Two faster forms exist for that case.** Passing the org ids as an array takes 2.2 ms. Copying the path onto each task row takes 1.0 ms, but a later org move must then rewrite every resource row. The design keeps the 4.1 ms form and holds both in reserve.
+- **Two faster forms exist for that case.** Passing org ids as an array takes 2.2 ms. A path copied onto each task takes 1.0 ms. This amendment uses typed per-hierarchy path columns and accepts the cost of rewriting affected resource paths during a reorg. The revised design has not been measured.
 - **One clause per grant is faster than one merged subquery.** I expected the opposite.
 - **A bulk write as one statement is about 7 times faster than 1,000 single statements.** The single statements cost 85 ms, which is 1,000 × 0.085 ms and not a run. `writeMany` sends the audit rows as a second statement in the same transaction. I did not measure that form.
 - **Loading facts for 1,000 rows in one query is about 11 times faster** than 1,000 single loads, which cost 42 ms (1,000 × 0.042 ms, also arithmetic).
@@ -501,14 +520,14 @@ Limits of this measurement:
 - The bulk runs changed rows that earlier runs had changed, and the audit table grew during the runs.
 - Not measured: `decide` in TypeScript, the query that loads grants, and the growth of `access_decisions`.
 
-Indexes the design needs: a unique B-tree on `orgs(path)`, `(org_id, created_at DESC, id)` and `(created_at DESC, id)` on each listed resource table, and `seats(user_id)`.
+The design needs tenant-aware B-tree indexes on each resource hierarchy path, indexes for pagination and seats, and indexes on current org paths and dated edges. Measure plans with actual tenant and hierarchy distributions.
 
-The scripts are in `~/pstack-scratch/ns-effect-ui/accessbench`. Unit 2 moves them into `docs/research/access-bench/` and runs them against the real tables.
+The original scripts were in `~/pstack-scratch/ns-effect-ui/accessbench`. The earlier measurements do not establish the amended design's performance.
 
 ### Client
 
 1. After sign-in, the app calls `GET /api/access/grants`. The response is the user's `Grants`.
-2. Resource responses carry `orgPath`, `ownerId`, and the columns that the model lists as facts.
+2. Resource responses carry the named placements, `ownerId`, and the columns the model lists as facts.
 3. Views call `can(grants, action, resource, context)`. `can` runs the same `decide` as the server, with the forbids from `packages/domain`.
 4. Every API response carries an `x-access-version` header. The version is a hash of the compiled grants, and the server computes it on every request. The app loads the grants again when the header differs from the version it holds. A new seat, a removed seat, or an expired seat then shows on the next request.
 
@@ -516,26 +535,25 @@ The server checks every request again. The client's answer only shows or hides c
 
 ### AuthZEN endpoints
 
-- `POST /access/v1/evaluation` and `POST /access/v1/evaluations` follow the specification. Both call `access.check`. The response is `{ "decision": true }` with an optional `context` that holds the rule names. `check` answers a ref that does not exist with `decision: false` and the rule name `no_grant`, the same answer as for a hidden resource.
+- `POST /access/v1/evaluation` and `POST /access/v1/evaluations` call `access.check`. A hidden or missing resource returns a false decision without revealing its existence.
 - `GET /.well-known/authzen-configuration` lists the two endpoints.
-- The `subject` in a request must be the caller. Another subject returns 403.
-- The server decodes `context` with the action's schema. A request with missing context returns 400.
-- The server loads the resource's org, owner, and fact columns itself. It ignores `properties` sent by the caller for those facts, because a caller could lie about them.
+- The subject type and id must identify the authenticated caller. Another subject returns 403.
+- The server decodes context with the action schema and loads all resource facts itself. Missing context returns 400.
+- Agent evaluations and reads are audited.
 
-### Better Auth
+### Identity
 
-- Remove the `admin` plugin. Keep `bearer`. Better Auth then holds users, sessions, and accounts only, the same split that AKH uses.
-- Sign-up creates a personal root org and a `chair` seat for the new user, in the same transaction. A new user can then use the app without a database edit.
+- Rename `packages/auth` to `packages/identity` in unit C.
+- Remove the `admin` plugin. Keep `bearer`. Identity owns users, sessions, accounts, bearer tokens, agent principals and delegations, and API keys.
+- Access owns role grants and the decision. Identity proves who is calling and passes an authenticated subject to it.
+- Org structure is not an identity concern. It stays in the `orgs` feature folder in each of domain, contracts, db, and api.
+- Sign-up is product configuration. A self-serve product creates a personal tenant root and a `chair` seat in one transaction. An invite-only product such as AKH adds the user to the inviting tenant through an invite. The tenant root is the root of every hierarchy in that tenant.
+- Invite creation checks `org.invite` and the role's assign action on the target org. Acceptance uses the bootstrap path because the invitee has no seat yet. The `SECURITY DEFINER` function `accept_invite(token)` checks expiry, single use, and the authenticated user's email against the invite. It then creates the seat for the named role atomically.
 - Seed data creates one example tree with a board, a committee, and a team. The tests and the demo use it. No environment variable creates a privileged user.
 
 ### Migration of existing data
 
-One migration moves a database that has users and tasks today:
-
-1. Create a personal root org and a `chair` seat for every existing user.
-2. Set `tasks.org_id` to the personal org of the task's owner, then make the column not null.
-3. A user whose `user.role` is `admin` gets no extra seat. After the migration that user reaches only their own root, like every other user.
-4. Drop `user.role`, the ban columns, and `session.impersonated_by`.
+Unit 2 already migrated legacy users and tasks to personal roots and seats. Unit B backfills tenant ids from those roots, assigns the existing tree to the product's default hierarchy, and copies current paths into typed resource columns. It creates dated initial edges and validates all tenant references before enabling forced RLS. Existing role and task behavior must remain intact. Self-serve sign-up creates tenant data through the restricted bootstrap path.
 
 ## Tests
 
@@ -548,8 +566,10 @@ Property tests over random org trees, seats, and overrides:
 - An override that breaks a lock changes no decision.
 - No override lets a role do what a `chair` seat in the same org cannot do.
 - `subtree` never covers a path outside the anchor. `a.b` does not cover `a.bc`.
-- For every action without context, the rows that `scopeWhere` returns from Postgres equal the rows that `decide` allows.
-- For every action without context, a bulk statement changes exactly the rows that `decide` allows.
+- For every action without context, `scopeWhere` returns exactly the rows `decide` allows, including multiple hierarchies and agent intersections.
+- For every action without context, a bulk statement changes exactly the rows `decide` allows.
+- An anchor in one hierarchy never covers a placement in another, even when their path strings match.
+- An agent's effective grants never exceed its delegating user's grants, action allowlist, anchors, or expiry.
 
 Example tests:
 
@@ -561,20 +581,21 @@ Example tests:
 - Two overlapping writes to one task are decided one after the other, and the second is decided on the facts that the first left.
 - A denial inside a nested transaction is still recorded, also when the outer code catches the error.
 - A bulk write with a duplicate id is not refused for the duplicate.
-- No seat reaches a resource under another root.
+- RLS denies a missing or mismatched tenant setting, even when a query omits `scopeWhere`.
+- A revoked seat, override, or delegation cannot race a write past its transaction lock.
+- Agent writes reject missing, expired, mismatched, reused, or unauthorized approvals. Agent reads produce audit rows.
+- A reorg updates current paths without changing a record's materialized capability owner. Historical edges do not affect current decisions.
 
-Two gaps from the transaction work also close here: two transactions that are forced to overlap, and a nested transaction that rolls back to its savepoint.
+## Work units
 
-## Work units after you ratify
+Units 1 and 2 are built. The following units amend them and complete the integration.
 
-| # | Unit | Check |
+| Unit | Work | Check |
 | --- | --- | --- |
-| 1 | `packages/access`: model, scopes, conditions, `compileGrants`, `decide`, AuthZEN schemas | Property tests, no database |
-| 2 | `packages/db` and `packages/auth`: tables, migration, `scopeWhere`, the bulk statement, sign-up hook, remove the `admin` plugin. `apps/api`: `AccessLive`. Move the benchmark scripts into the repo. | Postgres tests, including the SQL and `decide` equality property. The benchmark runs against the real tables. |
-| 3 | `apps/api`: middleware that records denials, handlers on `require`, `write`, `writeMany`, and `filter`, `GET /api/access/grants`, the `x-access-version` header, AuthZEN endpoints on `check`, MCP. Delete `can()`. | API, RPC, and MCP tests |
-| 4 | `packages/shared-app`: grants query, `can` in views, org shown on tasks | Play tests and a browser run at 390px and 1280px |
-
-Units 1 to 4 ship as one deliverable. Each unit ends with `bun run check`.
+| A | Extend the engine with named hierarchies, kind rules, tagged agent subjects, bounded delegation, and property tests. Keep `decide` fixed and pure. | Engine property tests cover hierarchy isolation, delegation intersections, forbids, and SQL-equivalent scope semantics. |
+| B | Add typed hierarchy paths, dated edges and change events, tenant ids and forced RLS, immutable owner snapshots, audit columns and privileges, approvals, and delegations. | Postgres tests cover RLS under the app role, migrations, reorgs, lock races, audit, and SQL parity with `decide`. |
+| C | Rename `packages/auth` to `packages/identity`. Move handlers to `Access`, add tenant and denial middleware, grants and AuthZEN endpoints, and delete legacy domain `can()`. Keep the access package's client `can`. | API and RPC tests cover authorization, transaction rollback, audit, and legacy caller removal. |
+| D | Add MCP agent authentication, delegation, approval binding and consumption, and agent read audit. | MCP tests cover expired and revoked delegation, approval failure and replay, user-grant intersection, and agent reads. |
 
 ## Trade-offs
 
@@ -586,12 +607,11 @@ Units 1 to 4 ship as one deliverable. Each unit ends with `bun run check`.
 | Grants on the client | Synchronous `can()` in views, offline use | Grants can be stale until the next response. The server check covers the gap. |
 | All seats apply | No session state, no switch-org endpoint | A user cannot "act as only one seat". The audit row of a single write names the seat that allowed the action. |
 | `text` path | Same prefix rule in SQL and TypeScript. No Postgres extension. | None measured. `ltree` and `LIKE` were not faster. |
-| Path only in `orgs`, not copied onto resource rows | An org move rewrites no resource rows | A page of a mid-size subtree took 4.1 ms. A copied path took 1.0 ms. |
-| A write is checked once, inside its transaction | One locked read. The resource facts cannot change between the check and the write. | The row stays locked while the handler body runs. A slow body blocks other writers of that row. |
-| Grants are a snapshot per request | One grants query per request, and no lock on seat rows | A seat removed during a request can still allow that request. To close the gap, every write must load the subject's seats again inside its transaction with `FOR SHARE`. |
-| A bulk write is one guarded statement plus one audit statement | 11.7 ms for 1,000 rows in the measured form | It cannot say which rows were refused and which were missing. It works only for actions without context. Its audit rows name all grants in the filter. |
-| Each root org is isolated | A personal org or a tenant cannot leak into another | Version 1 has no operator who sees across roots. The `admin` users of today lose that reach. |
-| One hierarchy (orgs) | Small model | AKH's region codes need a second hierarchy. See the next section. |
+| Typed paths on resource rows | One indexed range per hierarchy grant | Reorgs rewrite affected paths. The amended form is not benchmarked. |
+| Write-time seat locks | Revocations serialize with writes | More locking and possible contention. Reads retain request snapshots. |
+| Dated history, current access | Fast current checks and auditable reorgs | Access cannot be evaluated as of a historical date. |
+| Forced tenant RLS | A missing application filter cannot cross tenants | Every transaction needs a tenant setting and a restricted app role. |
+| Agent approvals | A human authorizes each exact agent write | Approval creation and validation add latency and operational work. |
 
 Alternatives I rejected:
 
@@ -603,28 +623,43 @@ Alternatives I rejected:
 | Better Auth `organization` and `admin` plugins | AKH chose to keep them out. Their roles are flat and have no scope over a tree. |
 | OPA, OpenFGA | Each needs its own server process. I did not research them in this session. |
 
-## What to revisit as it grows
+## Deferred extensions
 
-- **Access through people.** A chapter lead reads work that chapter members own, wherever the work sits. This is one new scope with its own SQL form.
-- **Sharing one resource** with another org or one person. A share adds a placement or a grant with the anchor kind `resource`. It needs its own design, because a share must cap what the receiver can do.
-- **A second hierarchy.** AKH scopes some actions by region code. A resource then gets a placement per hierarchy. The path helper already works for any dotted code.
-- **An override editor screen** for org admins.
-- **An endpoint that moves an org**, with its own action.
-- **The AuthZEN search endpoints.** `scopeWhere` already answers "which resources".
-- **A Cedar text export**, if a customer asks for formal proof. Grants and forbids are data, so an exporter is possible.
-- **A remote decision point** behind the same `Access` service, if several services must share one policy.
+| Deferred feature | Reason and extension point |
+| --- | --- |
+| Permit-side conditions | The current role table stays SQL-compilable. Add a closed condition language to grants and its matching SQL translation if needed. |
+| Cross-org sharing | A seat hierarchy does not express a direct share. Add a `resource` anchor kind and a corresponding SQL predicate with an explicit delegation ceiling. |
+| Party relationships | Sponsor and partner links are not hierarchy edges. Add dated typed relationships with constrained endpoints when a product needs them. |
+| AuthZEN search endpoints | No caller needs them yet. Add the search endpoints over `scopeWhere` and bounded subject and action queries. |
+| Consistency tokens | Reads accept request snapshots. Add a version token and a defined read-after-write contract if clients need stronger consistency. |
+| Field-level rules | Row decisions do not redact columns. Add response projections and field policies at the service boundary. |
+| Separation of duties | Products have not defined conflicting roles or actions. Add a product-owned constraint checked in the write transaction. |
+| Period locks | Accounting periods are module data. Add an accounting-owned transactional check before the write. |
 
-## Decisions I need from you
+## Decisions
 
-| # | Question | My recommendation |
+D1 to D10 were ratified in the first design. D4, D6, and D10 are amended below. D11 onward need ratification.
+
+| # | Question | Recommendation |
 | --- | --- | --- |
-| D1 | Is the policy table correct for the template, including "a chair can add or remove another chair of the same org"? | Ratify it as written, or mark the cells to change |
-| D2 | Does `self` mean "my resource in my seat's org"? | Yes. Each scope then contains the one before it. |
-| D3 | Do all valid seats apply at once? | Yes |
-| D4 | Does sign-up create a personal root org with a `chair` seat, isolated from every other root? The `admin` users of today then lose their reach into other users' tasks. | Yes for the template. AKH would turn sign-up orgs off and seed one tree. |
-| D5 | Does a hidden resource return 404, not 403? | Yes |
-| D6 | Does the audit table record these and nothing else: every denial from `require`, `write`, and `writeMany`, and every allowed write? Allowed reads and the answers of `check` are not recorded. | Yes |
-| D7 | Is the override ceiling "never wider than the chair's scope for that action"? | Yes |
-| D8 | Are the names `packages/access`, `Access`, and `subject` acceptable? | Yes |
-| D9 | Does a bulk write with one refused row change no row? | Yes. The other choice is to change the allowed rows and report the count of skipped rows. |
-| D10 | Are grants a snapshot per request? A seat removed during a request can then still allow that one request. | Yes. The other choice locks the subject's seat rows in every write. |
+| D1 | Is the template policy table correct? | Ratified, including a chair adding or removing another chair of the same org. |
+| D2 | Does `self` mean the user's resource in the seat's org? | Yes. Each scope contains the one before it. |
+| D3 | Do all valid seats apply at once? | Yes. |
+| D4 | Does sign-up create an isolated personal root and chair seat? | Amended. Self-serve products do; invite-only products add users to the inviting tenant. |
+| D5 | Does a hidden resource return 404 instead of 403? | Yes. |
+| D6 | Does audit record denials and allowed writes, but not allowed reads or `check` answers? | Amended. Audit also records agent reads and agent `check` calls. |
+| D7 | Is the override ceiling the chair's scope for the action? | Yes. An override cannot be wider. |
+| D8 | Are `packages/access`, `Access`, and `subject` acceptable names? | Yes. |
+| D9 | Does a bulk write with one refused row change no row? | Yes. |
+| D10 | Are grants a snapshot per request? | Amended. Reads use a request snapshot; writes reload and lock authorization inputs. |
+| D11 | How are hierarchy scopes isolated? | Bind every grant and placement to a product-declared hierarchy. Store one typed path per hierarchy each resource uses. |
+| D12 | Who defines kinds and nesting? | The product owns closed base kinds and parent rules. Tenants may create constrained subtypes only. |
+| D13 | How does a record keep its capability owner? | The owning module snapshots the nearest capable ancestor at creation and never rewrites it. |
+| D14 | How does a reorg affect access and history? | Apply a dated event atomically to current paths. Use dated history for reporting only. |
+| D15 | What isolates tenants? | Use root org ids as tenant ids and forced Postgres RLS under a non-owner app role. |
+| D16 | What can an agent do? | Intersect the user's current grants with the agent's allowed actions, hierarchy anchors, and expiry. |
+| D17 | What approves an agent write? | Require a single-use approval bound to the exact operation. Recheck the approver's authorization in the write transaction. The approver passes `decide` on a fresh snapshot and is a human other than the delegating user. |
+| D18 | What does audit record? | Retain actor, human subject, act chain, approval, and before and after values. Record agent reads and deny app-role updates and deletes. |
+| D19 | How does a write handle revocation? | Reload seats `FOR SHARE` and lock the other mutable authorization facts until commit. |
+| D20 | Can modules extend the decision algorithm? | No. Modules declare resource facts, including the stored capability-owner snapshot. The core never reads capability tables, and `decide` remains one fixed pure function. |
+| D21 | Rename `packages/auth` to `packages/identity`. | Yes, in unit C. Identity owns who is calling. Access owns what they may do. |
