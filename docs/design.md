@@ -9,7 +9,7 @@ Research behind this doc: `docs/research/effect-ui-4.2-delta.md`, `docs/research
 The clone has `packages/effect-ui` (about 18,000 lines). It targets the `@effect/ui` snapshot `5cb34b2`. Effect UI has since shipped inside `effect@4.2.0` as `effect/ui`. The shipped API breaks every import, `Renderer.Host.createElement`, `createContainer` and `h.keepAlive`.
 
 | Option | Cost | Risk |
-|---|---|---|
+| --- | --- | --- |
 | A. Keep `packages/effect-ui` on `5cb34b2` | None today | The snapshot is frozen and gets no fixes. Every app written now must be migrated later. |
 | B. Port `packages/effect-ui` to 4.2 by hand | About 25 import sites, plus API changes in 5 hosts and their tests | We would duplicate work the author already finished. |
 | **C. Vendor nstudio's own 4.2 port** (`nstudio/effect`, branch `feat/ui-nativescript-postcss`, path `packages/ui/nativescript`, about 15,100 lines) | Copy it in as a workspace package named `@effect/ui-nativescript` and fix 1 type error | It has not run on a device yet (Effect-TS/effect#11654). The upstream merge is paused (#11652). |
@@ -116,7 +116,7 @@ Play tests cover steps 1, 2 and 5 in Node. The device bench covers steps 3b and 
 The published data is thin (performance.md). The only app-level number is "500 rows ≈ 0.6 s" on an iOS simulator (ns-effect-ui#3). So the template measures, using the same harness against the same Expo baseline.
 
 | # | Metric | How it is measured | Budget (proposal) |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | M1 | Cold start to first frame | `adb shell am start -W` plus an in-app `performance.now()` mark | < 2,500 ms on the emulator |
 | M2 | Mount 500 rows, plain | `performance.now()` around the mount | ≤ 600 ms |
 | M2v | Mount 500 rows, `VirtualList` | same | ≤ 150 ms |
@@ -130,7 +130,7 @@ Each bench prints one `BENCH_RESULT {json}` line to logcat. `bench:android` coll
 Each unit ends in a check and is committed before the next one starts.
 
 | # | Unit | Check |
-|---|---|---|
+| --- | --- | --- |
 | 0 | Bun conversion (done): workspaces, `bun.lock`, type references | `bun run check` green on 7 workspaces (measured). Tests: 216 of 217 pass, and `vite.config.test.ts` cannot resolve `postcss` |
 | 1 | Fix the `postcss` resolution and delete `publish.yml`, `native-lab.ts` and the Lab tab | `bun run check`, then `bun run test`, all green |
 | 2 | Vendor `packages/ui-nativescript` from `8902a9e`, fix `svg.ts:862`, move shared-app, web and mobile to `effect@4.2.x` | check plus the shared-app Play tests and the vendored package's own tests |
@@ -140,6 +140,7 @@ Each unit ends in a check and is committed before the next one starts.
 | 6 | Expo baseline in the bench | `bench.json` for both stacks, same method |
 
 Throughput checkpoint:
+
 - **Blocking first steps.** Units 1 and 2 come first. Every later unit imports the 4.2 package.
 - **Independent workstreams.** After unit 2, units 3, 4 and 5 touch disjoint files (`apps/mobile/src/bench.ts`, `.github/`, `apps/desktop*` with `packages/`).
 - **Shared mutable state.** Root `package.json` scripts and `bun.lock`. One integration owner (me) edits them, and workers never do.

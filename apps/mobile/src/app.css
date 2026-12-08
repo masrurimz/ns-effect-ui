@@ -1,9 +1,9 @@
 /* MasonKit provides View.preflight = true natively; skip Tailwind's browser preflight
    (which emits CSS-wide `font-size: inherit` that breaks NativeScript's numeric font parser). */
-@import 'tailwindcss/theme.css';
-@import 'tailwindcss/utilities.css';
-@import '../../../packages/shared-app/src/tokens.css';
-@import '../../../packages/shared-app/src/styles.css';
+@import "tailwindcss/theme.css";
+@import "tailwindcss/utilities.css";
+@import "../../../packages/shared-app/src/tokens.css";
+@import "../../../packages/shared-app/src/styles.css";
 
 @source '../../../packages/shared-app/src';
 @source '.';

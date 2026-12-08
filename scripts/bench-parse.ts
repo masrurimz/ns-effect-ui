@@ -1,55 +1,153 @@
-export type Metric = 'M1' | 'M2' | 'M2v' | 'M3' | 'M5';
-export type BenchResult = { metric: Metric; value: number; unit: 'ms' | 'MB'; run: number };
+import { Option } from "effect";
+import * as Schema from "effect/Schema";
 
-const units: Record<Metric, 'ms' | 'MB'> = { M1: 'ms', M2: 'ms', M2v: 'ms', M3: 'ms', M5: 'MB' };
+export const MetricSchema = Schema.Literals(["M1", "M2", "M2v", "M3", "M5"]);
 
-export function parseLogcat(text: string): BenchResult[] {
+export type Metric = typeof MetricSchema.Type;
+
+export const BenchResultSchema = Schema.Struct({
+  metric: MetricSchema,
+  run: Schema.Finite,
+  unit: Schema.Literals(["ms", "MB"]),
+  value: Schema.Finite,
+});
+
+export type BenchResult = typeof BenchResultSchema.Type;
+
+const metricList: readonly Metric[] = ["M1", "M2", "M2v", "M3", "M5"];
+
+const units: Record<Metric, "ms" | "MB"> = {
+  M1: "ms",
+  M2: "ms",
+  M2v: "ms",
+  M3: "ms",
+  M5: "MB",
+};
+
+const isValidBenchResult = (result: BenchResult): boolean =>
+  result.unit === units[result.metric] &&
+  Number.isFinite(result.value) &&
+  result.value >= 0 &&
+  Number.isInteger(result.run) &&
+  result.run >= 1;
+
+const decodeBenchResult = (line: string): Option.Option<BenchResult> => {
+  const marker = line.indexOf("BENCH_RESULT ");
+
+  if (marker === -1) {
+    return Option.none();
+  }
+
+  const jsonStart = line.indexOf("{", marker);
+  const jsonEnd = line.lastIndexOf("}");
+
+  if (jsonStart === -1 || jsonEnd < jsonStart) {
+    return Option.none();
+  }
+
+  let raw: unknown;
+
+  try {
+    raw = JSON.parse(line.slice(jsonStart, jsonEnd + 1));
+  } catch {
+    return Option.none();
+  }
+
+  const decoded = Schema.decodeUnknownOption(BenchResultSchema)(raw);
+
+  if (Option.isSome(decoded) && isValidBenchResult(decoded.value)) {
+    return decoded;
+  }
+
+  return Option.none();
+};
+
+export const parseLogcat = (text: string): BenchResult[] => {
   const results: BenchResult[] = [];
-  for (const line of text.split(/\r?\n/)) {
-    const marker = line.indexOf('BENCH_RESULT ');
-    if (marker < 0) continue;
-    const jsonStart = line.indexOf('{', marker);
-    const jsonEnd = line.lastIndexOf('}');
-    if (jsonStart < 0 || jsonEnd < jsonStart) continue;
-    try {
-      const value: unknown = JSON.parse(line.slice(jsonStart, jsonEnd + 1));
-      if (typeof value !== 'object' || value === null) continue;
-      const result = value as Record<string, unknown>;
-      if (typeof result.metric !== 'string' || !Object.hasOwn(units, result.metric)) continue;
-      const metric = result.metric as Metric;
-      if (result.unit !== units[metric] || typeof result.value !== 'number' || !Number.isFinite(result.value) || result.value < 0 || !Number.isInteger(result.run) || (result.run as number) < 1) continue;
-      results.push({ metric, value: result.value, unit: units[metric], run: result.run as number });
-    } catch {
-      continue;
+
+  for (const line of text.split(/\r?\n/u)) {
+    const result = decodeBenchResult(line);
+
+    if (Option.isSome(result)) {
+      results.push(result.value);
     }
   }
+
   return results;
-}
+};
 
-export function median(values: readonly number[]): number {
-  if (values.length === 0) throw new Error('Cannot calculate a median without samples');
-  const sorted = [...values].sort((a, b) => a - b);
-  const middle = Math.floor(sorted.length / 2);
-  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
-}
-
-export function parseStartTime(text: string): number {
-  const match = /^TotalTime:\s*(\d+)\s*$/m.exec(text);
-  if (!match) throw new Error('am start did not report TotalTime');
-  return Number(match[1]);
-}
-
-export function parsePssMb(text: string): number {
-  const match = /^\s*TOTAL PSS:\s*(\d+)\b/m.exec(text) ?? /^\s*TOTAL\s+(\d+)\s+/m.exec(text);
-  if (!match) throw new Error('dumpsys meminfo did not report total PSS');
-  return Number(match[1]) / 1024;
-}
-
-export function summarize(results: readonly BenchResult[]): Partial<Record<Metric, { median: number; unit: 'ms' | 'MB'; samples: BenchResult[] }>> {
-  const summary: Partial<Record<Metric, { median: number; unit: 'ms' | 'MB'; samples: BenchResult[] }>> = {};
-  for (const metric of Object.keys(units) as Metric[]) {
-    const samples = results.filter((result) => result.metric === metric);
-    if (samples.length) summary[metric] = { median: median(samples.map((sample) => sample.value)), unit: units[metric], samples };
+export const median = (values: readonly number[]): number => {
+  if (values.length === 0) {
+    throw new Error("Cannot calculate a median without samples");
   }
-  return summary;
+
+  const sorted = [...values].toSorted((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+
+  if (sorted.length % 2 === 1) {
+    const middleValue = sorted[middle];
+
+    if (middleValue === undefined) {
+      throw new Error("Cannot calculate a median without samples");
+    }
+
+    return middleValue;
+  }
+
+  const lower = sorted[middle - 1];
+  const upper = sorted[middle];
+
+  if (lower === undefined || upper === undefined) {
+    throw new Error("Cannot calculate a median without samples");
+  }
+
+  return (lower + upper) / 2;
+};
+
+export const parseStartTime = (text: string): number => {
+  const match = /^TotalTime:\s*(?<time>\d+)\s*$/mu.exec(text);
+
+  if (match?.groups?.time === undefined) {
+    throw new Error("am start did not report TotalTime");
+  }
+
+  return Number(match.groups.time);
+};
+
+export const parsePssMb = (text: string): number => {
+  const match =
+    /^\s*TOTAL PSS:\s*(?<pss>\d+)\b/mu.exec(text) ??
+    /^\s*TOTAL\s+(?<pss>\d+)\s+/mu.exec(text);
+
+  if (match?.groups?.pss === undefined) {
+    throw new Error("dumpsys meminfo did not report total PSS");
+  }
+
+  return Number(match.groups.pss) / 1024;
+};
+
+interface MetricSummary {
+  median: number;
+  unit: "ms" | "MB";
+  samples: BenchResult[];
 }
+
+export const summarize = (
+  results: readonly BenchResult[]
+): Partial<Record<Metric, MetricSummary>> => {
+  const summary: Partial<Record<Metric, MetricSummary>> = {};
+
+  for (const metric of metricList) {
+    const samples = results.filter((result) => result.metric === metric);
+
+    if (samples.length > 0) {
+      summary[metric] = {
+        median: median(samples.map((sample) => sample.value)),
+        samples,
+        unit: units[metric],
+      };
+    }
+  }
+
+  return summary;
+};

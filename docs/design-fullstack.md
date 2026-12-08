@@ -49,7 +49,7 @@ Port the rat-stack gate from omp-agent-mesh: oxlint with ultracite core, anti-sl
 ## Units
 
 | # | Unit | Check |
-|---|---|---|
+| --- | --- | --- |
 | 1 | Gate port, existing code made green | `bun run check` |
 | 2 | domain + contracts + db, Postgres test helper | db integration tests on Docker |
 | 3 | apps/api: RpcServer, HttpApi, Better Auth, CurrentUser middleware | API tests with `BunHttpServer.layerTest` |

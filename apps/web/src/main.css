@@ -1,13 +1,15 @@
-@import 'tailwindcss';
-@import '../../../packages/shared-app/src/tokens.css';
-@import '../../../packages/shared-app/src/styles.css';
+@import "tailwindcss";
+@import "../../../packages/shared-app/src/tokens.css";
+@import "../../../packages/shared-app/src/styles.css";
 
 @source '../../../packages/shared-app/src';
 @source '.';
 
 @layer base {
   body {
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+    font-family:
+      -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui,
+      sans-serif;
   }
 
   button {
