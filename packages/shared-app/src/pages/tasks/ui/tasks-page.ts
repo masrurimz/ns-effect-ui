@@ -1,53 +1,62 @@
 import type { Filter, Priority } from "@ns-effect-ui/domain";
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
-import * as Match from "effect/Match";
+import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Command, Head, UiSchema } from "effect/ui";
+import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
 
-import { AuthFailureReasonSchema } from "../api/auth-failure.ts";
-import { Authenticate, AuthModeSchema } from "../domain/authenticate.ts";
-import { CreateTaskCommand } from "../domain/create-task.ts";
-import { DeleteTaskCommand } from "../domain/delete-task.ts";
-import { TriggerHaptic } from "../domain/haptic.ts";
-import { SessionQuery } from "../domain/session.ts";
-import { FetchPulseSnapshot } from "../domain/snapshot.ts";
-import { TasksQuery } from "../domain/tasks-query.ts";
-import { ToggleTaskCommand } from "../domain/toggle-task.ts";
+import { FetchPulseSnapshot } from "../../../shared/device/index.ts";
+import { TasksQuery } from "../api/tasks-query.ts";
+import { CreateTaskCommand } from "./create-task.ts";
+import { DeleteTaskCommand } from "./delete-task.ts";
+import { ToggleTaskCommand } from "./toggle-task.ts";
 
-export const PulseModelSchema = Schema.Struct({
-  authError: Schema.String,
-  authMode: AuthModeSchema,
+export const TasksPagePropsSchema = Schema.Struct({
   compactMode: Schema.Boolean,
   composerOpen: Schema.Boolean,
   draftPriority: PrioritySchema,
   draftTag: Schema.String,
   draftTitle: Schema.String,
-  email: Schema.String,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
-  password: Schema.Redacted(Schema.String),
   syncCycle: Schema.Finite,
   taskError: Schema.String,
 });
 
-export type PulseModel = typeof PulseModelSchema.Type;
+export type TasksPageProps = typeof TasksPagePropsSchema.Type;
 
-export const PulseMessageSchema = UiSchema.TaggedEnum({
-  Authenticated: {},
-  ClickedAuthenticate: {},
+export const TasksPageModelSchema = Schema.Struct({});
+
+export type TasksPageModel = typeof TasksPageModelSchema.Type;
+
+export const TasksPageEventsSchema = UiSchema.TaggedEnum({
+  ClickedOpenComposer: {},
+  ClickedSyncFeed: {},
+  CreatedTask: {},
+  DeletedTaskSucceeded: {},
+  FailedTask: { reason: Schema.String },
+  RequestedCloseComposer: {},
+  SelectedDraftPriority: { priority: PrioritySchema },
+  SelectedFilter: { filter: FilterSchema },
+  ToggledCompactMode: { checked: Schema.Boolean },
+  ToggledHaptics: { checked: Schema.Boolean },
+  UpdatedDraftTag: { value: Schema.String },
+  UpdatedDraftTitle: { value: Schema.String },
+  UpdatedTask: {},
+});
+
+export type TasksPageEvent = typeof TasksPageEventsSchema.Type;
+
+export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   ClickedOpenComposer: {},
   ClickedSyncFeed: {},
   CreatedTask: {},
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
-  FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
-  SelectedAuthMode: { mode: AuthModeSchema },
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   SubmittedComposer: {},
@@ -56,12 +65,10 @@ export const PulseMessageSchema = UiSchema.TaggedEnum({
   ToggledTask: { id: Schema.String },
   UpdatedDraftTag: { value: Schema.String },
   UpdatedDraftTitle: { value: Schema.String },
-  UpdatedEmail: { value: Schema.String },
-  UpdatedPassword: { value: Schema.Redacted(Schema.String) },
   UpdatedTask: {},
 });
 
-export type PulseMessage = typeof PulseMessageSchema.Type;
+export type TasksPageMessage = typeof TasksPageMessageSchema.Type;
 
 const priorityLabel: Record<Priority, string> = {
   high: "High",
@@ -83,17 +90,15 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
 
 const priorities: readonly Priority[] = ["high", "normal", "low"];
 
-export const PulseApp = Html.component({
-  message: PulseMessageSchema,
-  model: PulseModelSchema,
-  name: "PulseApp",
+export const TasksPageNoDeps = Html.component({
+  events: TasksPageEventsSchema,
+  message: TasksPageMessageSchema,
+  model: TasksPageModelSchema,
+  name: "TasksPage",
+  props: TasksPagePropsSchema,
   queries: {
-    session: {
-      args: () => ({ cycle: 0 }),
-      query: SessionQuery,
-    },
     snapshot: {
-      args: ({ model }) => ({ cycle: model.syncCycle }),
+      args: ({ props }) => ({ cycle: props.syncCycle }),
       query: FetchPulseSnapshot,
     },
     tasks: {
@@ -115,220 +120,82 @@ export const PulseApp = Html.component({
 
     return [Head.title("Effect Pulse")];
   },
-  init: () => ({
-    authError: "",
-    authMode: "sign-in" as const,
-    compactMode: false,
-    composerOpen: false,
-    draftPriority: "normal" as const,
-    draftTag: "Feature",
-    draftTitle: "",
-    email: "",
-    filter: "all" as const,
-    hapticsEnabled: true,
-    password: Redacted.make(""),
-    syncCycle: 1,
-    taskError: "",
-  }),
-
+  init: () => ({}),
   update: {
-    Authenticated: ($) =>
-      $.evolve({ authError: "", password: Redacted.make("") }).run(
-        TriggerHaptic.make({
-          enabled: $.model.hapticsEnabled,
-          style: "success",
-        })
-      ),
-
-    ClickedAuthenticate: ($) =>
-      $.run(
-        Authenticate.make({
-          email: $.model.email,
-          mode: $.model.authMode,
-          password: $.model.password,
-        }).pipe(
-          Command.match({
-            onFailure: (error) =>
-              PulseMessageSchema.FailedAuthentication({ reason: error.reason }),
-            onSuccess: () => PulseMessageSchema.Authenticated(),
-          })
-        )
-      ),
-
     ClickedOpenComposer: ($) =>
-      $.evolve({
-        composerOpen: true,
-        draftPriority: "normal" as const,
-        draftTag: "Feature",
-        draftTitle: "",
-      }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tap" })
-      ),
-
-    ClickedSyncFeed: ($) =>
-      $.evolve({ syncCycle: (c) => c + 1 }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tap" })
-      ),
-
-    CreatedTask: ($) =>
-      $.evolve({ composerOpen: false, draftTitle: "", taskError: "" }).run(
-        TriggerHaptic.make({
-          enabled: $.model.hapticsEnabled,
-          style: "success",
-        })
-      ),
-
+      $.emit(TasksPageEventsSchema.ClickedOpenComposer()),
+    ClickedSyncFeed: ($) => $.emit(TasksPageEventsSchema.ClickedSyncFeed()),
+    CreatedTask: ($) => $.emit(TasksPageEventsSchema.CreatedTask()),
     DeletedTask: ($, { id }) =>
       $.run(
         DeleteTaskCommand.make({ id }).pipe(
           Command.match({
             onFailure: () =>
-              PulseMessageSchema.FailedTask({
+              TasksPageMessageSchema.FailedTask({
                 reason: "The task could not be deleted.",
               }),
-            onSuccess: () => PulseMessageSchema.DeletedTaskSucceeded(),
+            onSuccess: () => TasksPageMessageSchema.DeletedTaskSucceeded(),
           })
         )
       ),
-
     DeletedTaskSucceeded: ($) =>
-      $.evolve({ taskError: "" }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "thud" })
-      ),
-
-    FailedAuthentication: ($, { reason }) =>
-      $.evolve({
-        authError: Match.value(reason).pipe(
-          Match.tag(
-            "DecodeFailed",
-            () => "The server returned an unexpected response."
-          ),
-          Match.tag("Forbidden", (failure) =>
-            failure.rules.length > 0
-              ? `Not allowed: ${failure.rules.join(", ")}`
-              : "You are not allowed to sign in."
-          ),
-          Match.tag(
-            "Network",
-            () => "Cannot reach the server. Check your connection."
-          ),
-          Match.tag("RateLimited", (failure) => failure.message),
-          Match.tag("Unauthorized", (failure) => failure.message),
-          Match.exhaustive
-        ),
-      }).run(
-        TriggerHaptic.make({
-          enabled: $.model.hapticsEnabled,
-          style: "warning",
-        })
-      ),
-
+      $.emit(TasksPageEventsSchema.DeletedTaskSucceeded()),
     FailedTask: ($, { reason }) =>
-      $.evolve({ taskError: reason }).run(
-        TriggerHaptic.make({
-          enabled: $.model.hapticsEnabled,
-          style: "warning",
-        })
-      ),
-
+      $.emit(TasksPageEventsSchema.FailedTask({ reason })),
     RequestedCloseComposer: ($) =>
-      $.evolve({ composerOpen: false }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
-      ),
-
-    SelectedAuthMode: ($, { mode }) =>
-      $.evolve({ authError: "", authMode: mode }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
-      ),
-
+      $.emit(TasksPageEventsSchema.RequestedCloseComposer()),
     SelectedDraftPriority: ($, { priority }) =>
-      $.evolve({ draftPriority: priority }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
-      ),
-
+      $.emit(TasksPageEventsSchema.SelectedDraftPriority({ priority })),
     SelectedFilter: ($, { filter }) =>
-      $.evolve({ filter }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
-      ),
-
+      $.emit(TasksPageEventsSchema.SelectedFilter({ filter })),
     SubmittedComposer: ($) => {
-      const title = $.model.draftTitle.trim();
+      const title = $.props.draftTitle.trim();
 
       if (!title) {
-        return $.run(
-          TriggerHaptic.make({
-            enabled: $.model.hapticsEnabled,
-            style: "warning",
-          })
-        );
+        return $.emit(TasksPageEventsSchema.FailedTask({ reason: "" }));
       }
 
-      const tag = $.model.draftTag.trim() || "General";
+      const tag = $.props.draftTag.trim() || "General";
 
       return $.run(
         CreateTaskCommand.make({
-          priority: $.model.draftPriority,
+          priority: $.props.draftPriority,
           tag,
           title,
         }).pipe(
           Command.match({
             onFailure: () =>
-              PulseMessageSchema.FailedTask({
+              TasksPageMessageSchema.FailedTask({
                 reason: "The task could not be created.",
               }),
-            onSuccess: () => PulseMessageSchema.CreatedTask(),
+            onSuccess: () => TasksPageMessageSchema.CreatedTask(),
           })
         )
       );
     },
-
     ToggledCompactMode: ($, { checked }) =>
-      $.evolve({ compactMode: checked }).run(
-        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
-      ),
-
+      $.emit(TasksPageEventsSchema.ToggledCompactMode({ checked })),
     ToggledHaptics: ($, { checked }) =>
-      $.evolve({ hapticsEnabled: checked }).run(
-        TriggerHaptic.make({ enabled: checked, style: "tick" })
-      ),
-
+      $.emit(TasksPageEventsSchema.ToggledHaptics({ checked })),
     ToggledTask: ($, { id }) =>
       $.run(
         ToggleTaskCommand.make({ id }).pipe(
           Command.match({
             onFailure: () =>
-              PulseMessageSchema.FailedTask({
+              TasksPageMessageSchema.FailedTask({
                 reason: "The task could not be updated.",
               }),
-            onSuccess: () => PulseMessageSchema.UpdatedTask(),
+            onSuccess: () => TasksPageMessageSchema.UpdatedTask(),
           })
         )
       ),
-
-    UpdatedDraftTag: ($, { value }) => $.evolve({ draftTag: value }),
-
-    UpdatedDraftTitle: ($, { value }) => $.evolve({ draftTitle: value }),
-
-    UpdatedEmail: ($, { value }) => $.evolve({ email: value }),
-
-    UpdatedPassword: ($, { value }) => $.evolve({ password: value }),
-
-    UpdatedTask: ($) =>
-      $.evolve({ taskError: "" }).run(
-        TriggerHaptic.make({
-          enabled: $.model.hapticsEnabled,
-          style: "success",
-        })
-      ),
+    UpdatedDraftTag: ($, { value }) =>
+      $.emit(TasksPageEventsSchema.UpdatedDraftTag({ value })),
+    UpdatedDraftTitle: ($, { value }) =>
+      $.emit(TasksPageEventsSchema.UpdatedDraftTitle({ value })),
+    UpdatedTask: ($) => $.emit(TasksPageEventsSchema.UpdatedTask()),
   },
-
-  view: (h, model) => {
-    const signedIn = AsyncResult.isSuccess(h.queries.session)
-      ? h.queries.session.value
-      : false;
-
-    const signedOut = !signedIn;
-
+  view: (h) => {
     const tasks = AsyncResult.isSuccess(h.queries.tasks)
       ? h.queries.tasks.value
       : [];
@@ -338,11 +205,11 @@ export const PulseApp = Html.component({
     const rate = total === 0 ? 0 : Math.round((completed / total) * 100);
 
     const visibleTasks = tasks.filter((t) => {
-      if (model.filter === "active") {
+      if (h.props.filter === "active") {
         return !t.done;
       }
 
-      if (model.filter === "done") {
+      if (h.props.filter === "done") {
         return t.done;
       }
 
@@ -358,7 +225,7 @@ export const PulseApp = Html.component({
 
     const tasksError = AsyncResult.isFailure(h.queries.tasks)
       ? "Tasks could not be loaded."
-      : model.taskError;
+      : h.props.taskError;
 
     let taskStatus;
 
@@ -377,128 +244,7 @@ export const PulseApp = Html.component({
         .children(tasksError);
     }
 
-    if (signedOut) {
-      return h.main
-        .class(
-          "flex flex-col gap-4 p-4 pb-24 bg-background text-foreground w-full"
-        )
-        .children(
-          h.section
-            .class("ep-hero-banner flex flex-col gap-3 p-5 rounded-2xl")
-            .children(
-              h.h1.class("text-2xl font-bold").children("Effect Pulse"),
-              h.p
-                .class("ep-hero-subtitle text-sm")
-                .children("Sign in to sync tasks across devices.")
-            ),
-          h.section
-            .class(
-              "flex flex-col gap-4 p-5 rounded-2xl bg-card border border-border"
-            )
-            .children(
-              h.div.class("flex flex-row gap-2").children(
-                h.button
-                  .id("auth-mode-sign-in")
-                  .attr("type", "button")
-                  .attr("data-active", String(model.authMode === "sign-in"))
-                  .class(
-                    "ep-filter-btn px-3 py-2 rounded-lg text-xs font-semibold"
-                  )
-                  .on(
-                    "click",
-                    PulseMessageSchema.SelectedAuthMode({ mode: "sign-in" })
-                  )
-                  .children("Sign in"),
-                h.button
-                  .id("auth-mode-sign-up")
-                  .attr("type", "button")
-                  .attr("data-active", String(model.authMode === "sign-up"))
-                  .class(
-                    "ep-filter-btn px-3 py-2 rounded-lg text-xs font-semibold"
-                  )
-                  .on(
-                    "click",
-                    PulseMessageSchema.SelectedAuthMode({ mode: "sign-up" })
-                  )
-                  .children("Sign up")
-              ),
-              h.form
-                .class("flex flex-col gap-4")
-                .on("submit", PulseMessageSchema.ClickedAuthenticate())
-                .children(
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "email-input")
-                      .class("text-xs font-semibold text-muted-foreground")
-                      .children("Email"),
-                    h.input
-                      .id("email-input")
-                      .attr("name", "email")
-                      .attr("type", "email")
-                      .attr("autocomplete", "email")
-                      .attr("placeholder", "you@example.com")
-                      .class(
-                        "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-                      )
-                      .value(model.email)
-                      .on("input", ({ value }) =>
-                        PulseMessageSchema.UpdatedEmail({ value })
-                      )
-                  ),
-                  h.div.class("flex flex-col gap-1.5").children(
-                    h.label
-                      .attr("for", "password-input")
-                      .class("text-xs font-semibold text-muted-foreground")
-                      .children("Password"),
-                    h.input
-                      .id("password-input")
-                      .attr("name", "password")
-                      .attr("type", "password")
-                      .attr(
-                        "autocomplete",
-                        model.authMode === "sign-in"
-                          ? "current-password"
-                          : "new-password"
-                      )
-                      .attr("placeholder", "Password")
-                      .class(
-                        "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-                      )
-                      .value(Redacted.value(model.password))
-                      .on("input", ({ value }) =>
-                        PulseMessageSchema.UpdatedPassword({
-                          value: Redacted.make(value),
-                        })
-                      )
-                  ),
-                  model.authError === ""
-                    ? h.p
-                        .class("text-xs text-muted-foreground")
-                        .children(
-                          model.authMode === "sign-in"
-                            ? "Use your existing account."
-                            : "Create an account with your email and password."
-                        )
-                    : h.p
-                        .id("auth-error")
-                        .attr("role", "alert")
-                        .class("text-xs text-red-500")
-                        .children(model.authError),
-                  h.button
-                    .id("submit-auth-btn")
-                    .attr("type", "submit")
-                    .class(
-                      "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
-                    )
-                    .children(
-                      model.authMode === "sign-in" ? "Sign in" : "Sign up"
-                    )
-                )
-            )
-        );
-    }
-
-    const rowPad = model.compactMode ? "px-3 py-2" : "px-4 py-3";
+    const rowPad = h.props.compactMode ? "px-3 py-2" : "px-4 py-3";
 
     return h.main
       .class(
@@ -583,13 +329,13 @@ export const PulseApp = Html.component({
                   .key(key)
                   .id(`filter-${key}`)
                   .attr("type", "button")
-                  .attr("data-active", String(model.filter === key))
+                  .attr("data-active", String(h.props.filter === key))
                   .class(
                     "ep-filter-btn px-3 py-2 rounded-lg text-xs font-semibold"
                   )
                   .on(
                     "click",
-                    PulseMessageSchema.SelectedFilter({ filter: key })
+                    TasksPageMessageSchema.SelectedFilter({ filter: key })
                   )
                   .children(label)
               )
@@ -600,7 +346,7 @@ export const PulseApp = Html.component({
               .class(
                 "px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
               )
-              .on("click", PulseMessageSchema.ClickedOpenComposer())
+              .on("click", TasksPageMessageSchema.ClickedOpenComposer())
               .children("+ New Task")
           ),
 
@@ -640,7 +386,7 @@ export const PulseApp = Html.component({
                           )
                           .on(
                             "click",
-                            PulseMessageSchema.ToggledTask({ id: task.id })
+                            TasksPageMessageSchema.ToggledTask({ id: task.id })
                           )
                           .children(
                             h.span
@@ -682,7 +428,7 @@ export const PulseApp = Html.component({
                           )
                           .on(
                             "click",
-                            PulseMessageSchema.DeletedTask({ id: task.id })
+                            TasksPageMessageSchema.DeletedTask({ id: task.id })
                           )
                           .children("✕")
                       )
@@ -714,8 +460,11 @@ export const PulseApp = Html.component({
                   ),
                 Switch(h, {
                   onToggle: ({ checked }) =>
-                    PulseMessageSchema.ToggledHaptics({ checked }),
-                  props: { checked: model.hapticsEnabled, name: "haptics" },
+                    TasksPageMessageSchema.ToggledHaptics({ checked }),
+                  props: {
+                    checked: h.props.hapticsEnabled,
+                    name: "haptics",
+                  },
                   view: (parts) =>
                     parts
                       .root(
@@ -748,8 +497,8 @@ export const PulseApp = Html.component({
                   ),
                 Switch(h, {
                   onToggle: ({ checked }) =>
-                    PulseMessageSchema.ToggledCompactMode({ checked }),
-                  props: { checked: model.compactMode, name: "compact" },
+                    TasksPageMessageSchema.ToggledCompactMode({ checked }),
+                  props: { checked: h.props.compactMode, name: "compact" },
                   view: (parts) =>
                     parts
                       .root(
@@ -789,7 +538,7 @@ export const PulseApp = Html.component({
                   .class(
                     "px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold"
                   )
-                  .on("click", PulseMessageSchema.ClickedSyncFeed())
+                  .on("click", TasksPageMessageSchema.ClickedSyncFeed())
                   .children(syncing ? "Syncing..." : "Refresh")
               ),
             snapshot
@@ -813,15 +562,15 @@ export const PulseApp = Html.component({
 
         h.dialog
           .id("task-composer-dialog")
-          .modal(model.composerOpen)
+          .modal(h.props.composerOpen)
           .class(
             "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
           )
-          .on("cancel", PulseMessageSchema.RequestedCloseComposer())
+          .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
           .children(
             h.form
               .class("flex flex-col gap-4 p-5")
-              .on("submit", PulseMessageSchema.SubmittedComposer())
+              .on("submit", TasksPageMessageSchema.SubmittedComposer())
               .children(
                 h.div
                   .class("flex flex-row items-center justify-between")
@@ -835,7 +584,10 @@ export const PulseApp = Html.component({
                       .class(
                         "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
                       )
-                      .on("click", PulseMessageSchema.RequestedCloseComposer())
+                      .on(
+                        "click",
+                        TasksPageMessageSchema.RequestedCloseComposer()
+                      )
                       .children("Close")
                   ),
                 h.div.class("flex flex-col gap-1.5").children(
@@ -849,9 +601,9 @@ export const PulseApp = Html.component({
                     .class(
                       "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
                     )
-                    .value(model.draftTitle)
+                    .value(h.props.draftTitle)
                     .on("input", ({ value }) =>
-                      PulseMessageSchema.UpdatedDraftTitle({ value })
+                      TasksPageMessageSchema.UpdatedDraftTitle({ value })
                     )
                 ),
                 h.div.class("flex flex-col gap-1.5").children(
@@ -865,9 +617,9 @@ export const PulseApp = Html.component({
                     .class(
                       "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
                     )
-                    .value(model.draftTag)
+                    .value(h.props.draftTag)
                     .on("input", ({ value }) =>
-                      PulseMessageSchema.UpdatedDraftTag({ value })
+                      TasksPageMessageSchema.UpdatedDraftTag({ value })
                     )
                 ),
                 h.div.class("flex flex-col gap-1.5").children(
@@ -881,14 +633,14 @@ export const PulseApp = Html.component({
                         .attr("type", "button")
                         .attr(
                           "data-selected",
-                          String(model.draftPriority === p)
+                          String(h.props.draftPriority === p)
                         )
                         .class(
                           "ep-priority-pick py-2 rounded-lg border text-xs font-semibold"
                         )
                         .on(
                           "click",
-                          PulseMessageSchema.SelectedDraftPriority({
+                          TasksPageMessageSchema.SelectedDraftPriority({
                             priority: p,
                           })
                         )
@@ -904,7 +656,10 @@ export const PulseApp = Html.component({
                       .class(
                         "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
                       )
-                      .on("click", PulseMessageSchema.RequestedCloseComposer())
+                      .on(
+                        "click",
+                        TasksPageMessageSchema.RequestedCloseComposer()
+                      )
                       .children("Cancel"),
                     h.button
                       .id("submit-task-btn")
@@ -919,3 +674,15 @@ export const PulseApp = Html.component({
       );
   },
 });
+
+export const TasksPage = TasksPageNoDeps.pipe(
+  Component.provide(
+    Layer.mergeAll(
+      TasksQuery.layer,
+      FetchPulseSnapshot.layer,
+      CreateTaskCommand.layer,
+      ToggleTaskCommand.layer,
+      DeleteTaskCommand.layer
+    )
+  )
+);

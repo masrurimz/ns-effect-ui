@@ -6,17 +6,16 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import { Locator, Play, TestHost } from "effect/ui/testing";
 
-import { ApiClient } from "../api/api-client.ts";
-import { AuthClient } from "../api/auth-client.ts";
-import { TokenStore } from "../api/token-store.ts";
-import { Authenticate } from "../domain/authenticate.ts";
-import { CreateTaskCommand } from "../domain/create-task.ts";
-import { DeleteTaskCommand } from "../domain/delete-task.ts";
-import { TriggerHaptic } from "../domain/haptic.ts";
-import { SessionQuery } from "../domain/session.ts";
-import { FetchPulseSnapshot } from "../domain/snapshot.ts";
-import { TasksQuery } from "../domain/tasks-query.ts";
-import { ToggleTaskCommand } from "../domain/toggle-task.ts";
+import { Authenticate } from "../pages/sign-in/index.ts";
+import {
+  CreateTaskCommand,
+  DeleteTaskCommand,
+  TasksQuery,
+  ToggleTaskCommand,
+} from "../pages/tasks/index.ts";
+import { ApiClient } from "../shared/api/index.ts";
+import { AuthClient, SessionQuery, TokenStore } from "../shared/auth/index.ts";
+import { FetchPulseSnapshot, TriggerHaptic } from "../shared/device/index.ts";
 import { PulseApp } from "./app.ts";
 import type { PulseMessage, PulseModel } from "./app.ts";
 

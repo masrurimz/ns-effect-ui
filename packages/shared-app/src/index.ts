@@ -1,51 +1,58 @@
 import * as Layer from "effect/Layer";
 
-import { Authenticate } from "./domain/authenticate.ts";
-import { CreateTaskCommand } from "./domain/create-task.ts";
-import { DeleteTaskCommand } from "./domain/delete-task.ts";
-import { TriggerHaptic } from "./domain/haptic.ts";
-import { SessionQuery } from "./domain/session.ts";
-import { FetchPulseSnapshot } from "./domain/snapshot.ts";
-import { TasksQuery } from "./domain/tasks-query.ts";
-import { ToggleTaskCommand } from "./domain/toggle-task.ts";
+import { Authenticate } from "./pages/sign-in/index.ts";
+import {
+  CreateTaskCommand,
+  DeleteTaskCommand,
+  TasksQuery,
+  ToggleTaskCommand,
+} from "./pages/tasks/index.ts";
+import { SessionQuery } from "./shared/auth/index.ts";
+import { FetchPulseSnapshot, TriggerHaptic } from "./shared/device/index.ts";
 
-export { FetchPulseSnapshot } from "./domain/snapshot.ts";
+export { FetchPulseSnapshot } from "./shared/device/snapshot.ts";
 
-export { TriggerHaptic } from "./domain/haptic.ts";
+export { TriggerHaptic } from "./shared/device/haptic.ts";
 
-export { ApiBaseUrl, normalizeApiBaseUrl } from "./api/api-base-url.ts";
+export { ApiBaseUrl, normalizeApiBaseUrl } from "./shared/api/api-base-url.ts";
 
-export { ApiClient } from "./api/api-client.ts";
+export { ApiClient } from "./shared/api/api-client.ts";
 
-export type { TasksRpcClient } from "./api/api-client.ts";
+export type { TasksRpcClient } from "./shared/api/api-client.ts";
 
-export { AuthClient } from "./api/auth-client.ts";
+export { AuthClient } from "./shared/auth/auth-client.ts";
 
-export type { AuthClientService, AuthCredentials } from "./api/auth-client.ts";
+export type {
+  AuthClientService,
+  AuthCredentials,
+} from "./shared/auth/auth-client.ts";
 
-export { AuthFailure, AuthFailureReasonSchema } from "./api/auth-failure.ts";
+export {
+  AuthFailure,
+  AuthFailureReasonSchema,
+} from "./shared/auth/auth-failure.ts";
 
-export type { AuthFailureReason } from "./api/auth-failure.ts";
+export type { AuthFailureReason } from "./shared/auth/auth-failure.ts";
 
-export { decodeStoredToken, TokenStore } from "./api/token-store.ts";
+export { decodeStoredToken, TokenStore } from "./shared/auth/token-store.ts";
 
-export type { TokenStoreService } from "./api/token-store.ts";
+export type { TokenStoreService } from "./shared/auth/token-store.ts";
 
-export { AuthModeSchema, Authenticate } from "./domain/authenticate.ts";
+export { AuthModeSchema, Authenticate } from "./pages/sign-in/index.ts";
 
-export type { AuthMode } from "./domain/authenticate.ts";
+export type { AuthMode } from "./pages/sign-in/index.ts";
 
-export { SessionQuery } from "./domain/session.ts";
+export { SessionQuery } from "./shared/auth/index.ts";
 
-export { TasksQuery, TasksTag } from "./domain/tasks-query.ts";
+export { TasksQuery, TasksTag } from "./pages/tasks/index.ts";
 
-export { CreateTaskCommand } from "./domain/create-task.ts";
+export { CreateTaskCommand } from "./pages/tasks/index.ts";
 
-export { ToggleTaskCommand } from "./domain/toggle-task.ts";
+export { ToggleTaskCommand } from "./pages/tasks/index.ts";
 
-export { DeleteTaskCommand } from "./domain/delete-task.ts";
+export { DeleteTaskCommand } from "./pages/tasks/index.ts";
 
-export type { PulseSnapshot } from "./domain/snapshot.ts";
+export type { PulseSnapshot } from "./shared/device/snapshot.ts";
 
 export {
   FilterSchema,
@@ -56,13 +63,9 @@ export {
 
 export type { Filter, Priority, Task } from "@ns-effect-ui/domain";
 
-export {
-  PulseApp,
-  PulseMessageSchema,
-  PulseModelSchema,
-} from "./components/app.ts";
+export { PulseApp, PulseMessageSchema, PulseModelSchema } from "./app/app.ts";
 
-export type { PulseMessage, PulseModel } from "./components/app.ts";
+export type { PulseMessage, PulseModel } from "./app/app.ts";
 
 export const SharedDomainLayer = Layer.mergeAll(
   FetchPulseSnapshot.layer,

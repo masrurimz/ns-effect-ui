@@ -20,8 +20,8 @@ import * as Ref from "effect/Ref";
 import { RpcClient, RpcSerialization, RpcTest } from "effect/rpc";
 import type * as RpcClientError from "effect/rpc/RpcClientError";
 
+import { TokenStore } from "../auth/token-store.ts";
 import { ApiBaseUrl, normalizeApiBaseUrl } from "./api-base-url.ts";
-import { TokenStore } from "./token-store.ts";
 
 export type TasksRpcClient = RpcClient.FromGroup<
   typeof TasksRpc,

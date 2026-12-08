@@ -3,7 +3,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 
-import { TokenStore } from "../api/token-store.ts";
+import { TokenStore } from "./token-store.ts";
 
 export class SessionQuery extends Query.Service<SessionQuery>()(
   "pulse/Session",

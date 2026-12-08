@@ -7,7 +7,7 @@ import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { ApiBaseUrl, normalizeApiBaseUrl } from "./api-base-url.ts";
+import { ApiBaseUrl, normalizeApiBaseUrl } from "../api/api-base-url.ts";
 import {
   AuthFailure,
   DecodeFailedReasonSchema,

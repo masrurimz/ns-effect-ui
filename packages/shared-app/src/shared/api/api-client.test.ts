@@ -3,10 +3,10 @@ import { Effect, Layer } from "effect";
 import { FetchHttpClient } from "effect/http";
 import * as Redacted from "effect/Redacted";
 
+import { AuthClient } from "../auth/auth-client.ts";
+import { TokenStore } from "../auth/token-store.ts";
 import { ApiBaseUrl } from "./api-base-url.ts";
 import { ApiClient } from "./api-client.ts";
-import { AuthClient } from "./auth-client.ts";
-import { TokenStore } from "./token-store.ts";
 
 it.effect("sends the token obtained after the RPC client is built", () => {
   const authorization: (string | null)[] = [];
