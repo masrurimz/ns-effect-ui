@@ -21,6 +21,7 @@ export {
   and,
   context,
   DeniedSchema,
+  GrantsSchema,
   not,
   or,
   resource,

@@ -15,6 +15,8 @@ export { Api } from "./api.ts";
 
 export { AuthZenApi } from "./authzen/authzen-api.ts";
 
+export { AccessGroup } from "./access/access-api.ts";
+
 export { HealthGroup } from "./health-api.ts";
 
 export { TasksGroup } from "./tasks/tasks-api.ts";

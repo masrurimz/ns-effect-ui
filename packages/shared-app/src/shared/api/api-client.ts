@@ -1,15 +1,22 @@
 import {
+  hierarchy,
+  orgId,
+  placement,
+  roleName,
+  seatId,
+  subjectId,
+  subjectUserId,
+  userSubject,
+} from "@ns-effect-ui/access";
+import type { Grants, ResourceValue, Seat } from "@ns-effect-ui/access";
+import {
   CurrentUserProvider,
   CurrentUserRpcLive,
   TasksRpc,
 } from "@ns-effect-ui/contracts";
-import {
-  can,
-  CurrentUser,
-  Forbidden,
-  TaskNotFound,
-} from "@ns-effect-ui/domain";
-import type { Action, Task } from "@ns-effect-ui/domain";
+import { Forbidden, model, TaskNotFound } from "@ns-effect-ui/domain";
+import type { ActionName, Task } from "@ns-effect-ui/domain";
+import { DateTime } from "effect";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import { HttpClient, HttpClientRequest } from "effect/http";
@@ -28,20 +35,54 @@ export type TasksRpcClient = RpcClient.FromGroup<
   RpcClientError.RpcClientError
 >;
 
-const authorize = (action: Action) =>
-  Effect.gen(function* checkAccess() {
-    const user = yield* CurrentUser;
+type TaskAction = ActionName<typeof model.config>;
 
-    if (!can(user, action)) {
+const authorize = (
+  grants: Grants,
+  action: TaskAction,
+  resource: ResourceValue
+) =>
+  Effect.gen(function* checkAccess() {
+    if (!model.can(grants, action, resource)) {
       return yield* new Forbidden({
-        decisionId: "legacy",
+        decisionId: grants.version,
         message: "Forbidden",
         rules: ["no_grant"],
       });
     }
 
-    return user.id;
+    return yield* Effect.void;
   });
+
+const testGrants = model.compileGrants(
+  [
+    {
+      id: seatId("test-seat"),
+      orgId: orgId("root"),
+      placements: [placement("ledger", "root")],
+      role: roleName("chair"),
+      userId: subjectId("test-user"),
+      validFrom: DateTime.makeUnsafe("2026-01-01T00:00:00Z"),
+    } satisfies Seat,
+  ],
+  [],
+  DateTime.makeUnsafe("2026-12-08T00:00:00Z"),
+  userSubject("test-user")
+);
+
+const taskResource = (id: string): ResourceValue => ({
+  id,
+  ownerId: subjectUserId(testGrants.subject),
+  placements: [placement("ledger", "root")],
+  type: "Task",
+});
+
+const orgResource = (): ResourceValue => ({
+  hierarchy: hierarchy("ledger"),
+  id: "root",
+  placements: [placement("ledger", "root")],
+  type: "Org",
+});
 
 export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
   "shared/ApiClient"
@@ -98,7 +139,7 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
         const handlers = TasksRpc.toLayer({
           "tasks.create": (payload) =>
             Effect.gen(function* create() {
-              yield* authorize("task.create");
+              yield* authorize(testGrants, "task.create", orgResource());
 
               const task = yield* Ref.modify(state, (current) => {
                 const created: Task = {
@@ -122,7 +163,11 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
             }),
           "tasks.delete": (payload) =>
             Effect.gen(function* remove() {
-              yield* authorize("task.delete");
+              yield* authorize(
+                testGrants,
+                "task.delete",
+                taskResource(payload.id)
+              );
 
               const current = yield* Ref.get(state);
 
@@ -143,7 +188,7 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
             }),
           "tasks.list": () =>
             Effect.gen(function* list() {
-              yield* authorize("task.read");
+              yield* authorize(testGrants, "task.read", taskResource("tasks"));
 
               const current = yield* Ref.get(state);
 
@@ -151,7 +196,11 @@ export class ApiClient extends Context.Service<ApiClient, TasksRpcClient>()(
             }),
           "tasks.toggle": (payload) =>
             Effect.gen(function* toggle() {
-              yield* authorize("task.toggle");
+              yield* authorize(
+                testGrants,
+                "task.toggle",
+                taskResource(payload.id)
+              );
 
               const current = yield* Ref.get(state);
 

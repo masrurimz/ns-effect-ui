@@ -28,6 +28,7 @@ import { HttpApiBuilder } from "effect/http-api";
 import { OtlpSerialization, OtlpTracer } from "effect/observability";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 
+import { grantsHandler } from "./access/access-handlers.ts";
 import { AccessLive } from "./access/access-live.ts";
 import { withCurrentSubject } from "./access/current-subject.ts";
 import type { CurrentSubject } from "./access/current-subject.ts";
@@ -267,6 +268,34 @@ const tasksApiLive = HttpApiBuilder.group(
   })
 );
 
+const accessApiLive = HttpApiBuilder.group(
+  Api,
+  "access",
+  Effect.fn(function* buildAccessHandlers(handlers) {
+    const accessRepo = yield* AccessRepo;
+    const db = yield* Database;
+
+    return handlers.handleAll({
+      grants: () =>
+        Effect.provideService(
+          withCurrentSubject(
+            grantsHandler.pipe(
+              Effect.provide(AccessLiveFull),
+              Effect.catchTag("DatabaseError", Effect.die),
+              Effect.catchTag("ConfigError", Effect.die),
+              Effect.catchTag("SqlError", Effect.die)
+            )
+          ),
+          AccessRepo,
+          accessRepo
+        ).pipe(
+          Effect.provideService(Database, db),
+          Effect.catchTag("DatabaseError", Effect.die)
+        ),
+    });
+  })
+);
+
 const authRoute = Layer.unwrap(
   Effect.gen(function* buildAuthRoute() {
     const { auth } = yield* BetterAuth;
@@ -295,6 +324,7 @@ const authRoute = Layer.unwrap(
 const apiLive = HttpApiBuilder.layer(Api).pipe(
   Layer.provide(healthLive),
   Layer.provide(tasksApiLive),
+  Layer.provide(accessApiLive),
   Layer.provide(CurrentUserHttpLive),
   Layer.provide(
     Layer.mergeAll(BunServices.layer, BunHttpPlatform.layer, Etag.layer)
