@@ -1,6 +1,20 @@
-export { orgs } from "./orgs/schema.ts";
+export {
+  invites,
+  orgCapabilities,
+  orgChangeEvents,
+  orgEdges,
+  orgKinds,
+  orgPaths,
+  orgs,
+} from "./orgs/schema.ts";
 
-export { accessDecisions, roleOverrides, seats } from "./access/schema.ts";
+export {
+  accessDecisions,
+  agentDelegations,
+  approvals,
+  roleOverrides,
+  seats,
+} from "./access/schema.ts";
 
 export { account, session, user, verification } from "./auth/schema.ts";
 

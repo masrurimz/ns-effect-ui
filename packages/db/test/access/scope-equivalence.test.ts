@@ -17,7 +17,7 @@ import { roleOverrides, seats } from "../../src/access/schema.ts";
 import { scopeWhere } from "../../src/access/scope-where.ts";
 import { user } from "../../src/auth/schema.ts";
 import { Database } from "../../src/database.ts";
-import { orgs } from "../../src/orgs/schema.ts";
+import { orgKinds, orgPaths, orgs } from "../../src/orgs/schema.ts";
 import { tasks } from "../../src/tasks/schema.ts";
 import { TestPostgres } from "../support/postgres.ts";
 
@@ -102,12 +102,20 @@ const buildTree = (run: number): Tree => {
 
   const users = [0, 1, 2].map((index) => `${prefix}u${index}`);
 
-  const seatRows = Array.from({ length: 1 + draw(5) }, (_, index) => ({
-    id: `${prefix}s${index}`,
-    node: choose(nodes, draw(nodes.length)),
-    role: choose(roles, draw(roles.length)),
-    user: choose(users, draw(users.length)),
-  }));
+  const seatRows = [
+    ...new Map(
+      Array.from({ length: 1 + draw(5) }, (_, index) => {
+        const seat = {
+          id: `${prefix}s${index}`,
+          node: choose(nodes, draw(nodes.length)),
+          role: choose(roles, draw(roles.length)),
+          user: choose(users, draw(users.length)),
+        };
+
+        return [`${seat.user}|${seat.node.id}|${seat.role}`, seat];
+      })
+    ).values(),
+  ];
 
   const overrideRows = new Map<string, Override>();
   const overrideCount = draw(3);
@@ -173,49 +181,73 @@ const insertTree = (tree: Tree) =>
       }))
     );
 
-    yield* db.insert(orgs).values(
-      tree.nodes.map((node) => ({
-        id: node.id,
-        kind: "team",
-        name: node.id,
-        parentId: node.parentId,
-        path: node.path,
-      }))
-    );
+    yield* db.withTenant(
+      "tenant",
+      Effect.gen(function* insertTenantTree() {
+        yield* db
+          .insert(orgKinds)
+          .values([{ baseKind: "team", id: "team", tenantId: "tenant" }])
+          .onConflictDoNothing();
+        yield* db.insert(orgs).values(
+          tree.nodes.map((node) => ({
+            id: node.id,
+            kindId: "team",
+            name: node.id,
+            tenantId: "tenant",
+          }))
+        );
+        yield* db
+          .insert(orgPaths)
+          .values(
+            tree.nodes.flatMap((node) => [
+              {
+                hierarchy: "ledger",
+                orgId: node.id,
+                path: node.path,
+                tenantId: "tenant",
+              },
+            ])
+          );
 
-    yield* db.insert(seats).values(
-      tree.seatRows.map((seat) => ({
-        id: seat.id,
-        orgId: seat.node.id,
-        roleKey: seat.role,
-        userId: seat.user,
-        validFrom: DateTime.toDateUtc(
-          DateTime.makeUnsafe("2020-01-01T00:00:00Z")
-        ),
-      }))
-    );
+        yield* db.insert(seats).values(
+          tree.seatRows.map((seat) => ({
+            id: seat.id,
+            orgId: seat.node.id,
+            roleKey: seat.role,
+            tenantId: "tenant",
+            userId: seat.user,
+            validFrom: DateTime.toDateUtc(
+              DateTime.makeUnsafe("2020-01-01T00:00:00Z")
+            ),
+          }))
+        );
 
-    if (tree.overrides.length > 0) {
-      yield* db.insert(roleOverrides).values(
-        tree.overrides.map((override) => ({
-          action: override.action,
-          orgId: override.orgId,
-          roleKey: override.role,
-          scope: override.scope,
-        }))
-      );
-    }
+        if (tree.overrides.length > 0) {
+          yield* db.insert(roleOverrides).values(
+            tree.overrides.map((override) => ({
+              action: override.action,
+              orgId: override.orgId,
+              roleKey: override.role,
+              scope: override.scope,
+              tenantId: "tenant",
+            }))
+          );
+        }
 
-    yield* db.insert(tasks).values(
-      tree.taskRows.map((task) => ({
-        done: task.done,
-        id: task.id,
-        orgId: task.node.id,
-        ownerId: task.owner,
-        priority: "low",
-        tag: "core",
-        title: task.id,
-      }))
+        yield* db.insert(tasks).values(
+          tree.taskRows.map((task) => ({
+            done: task.done,
+            id: task.id,
+            ledgerPath: task.node.path,
+            orgId: task.node.id,
+            ownerId: task.owner,
+            priority: "low",
+            tag: "core",
+            tenantId: "tenant",
+            title: task.id,
+          }))
+        );
+      })
     );
   });
 
@@ -248,10 +280,13 @@ const checkRun = (run: number) =>
 
         const filter = model.scopeFilter(grants, action);
 
-        const visible = yield* db
-          .select({ id: tasks.id })
-          .from(tasks)
-          .where(and(inArray(tasks.id, ids), scopeWhere(tasks, filter)));
+        const visible = yield* db.withTenant(
+          "tenant",
+          db
+            .select({ id: tasks.id })
+            .from(tasks)
+            .where(and(inArray(tasks.id, ids), scopeWhere(tasks, filter)))
+        );
 
         expect(visible.map((row) => row.id).toSorted()).toEqual(decided);
       }

@@ -34,7 +34,9 @@ layer(TestPostgres.layer, {
     "running the migrations again on a migrated database changes nothing",
     () =>
       Effect.gen(function* rerunMigrations() {
-        const url = yield* (yield* TestPostgres).database;
+        const testPostgres = yield* TestPostgres;
+        const appUrl = yield* testPostgres.database;
+        const url = testPostgres.migrateUrl(new URL(appUrl).pathname.slice(1));
         const provider = ConfigProvider.fromEnv({ env: { DATABASE_URL: url } });
 
         yield* Effect.gen(function* rerun() {

@@ -1,25 +1,46 @@
-import type { Override, ResourceValue, Seat } from "@ns-effect-ui/domain";
+import type {
+  AccessSubject,
+  Delegation,
+  Override,
+  ResourceValue,
+  Seat,
+} from "@ns-effect-ui/domain";
 import {
   DatabaseError,
+  agentSubject,
   hierarchy,
   orgId,
+  path,
   placement,
   roleName,
   seatId,
   subjectId,
+  userSubject,
 } from "@ns-effect-ui/domain";
-import { eq, inArray } from "drizzle-orm";
-import { Context, DateTime, Effect, Layer, Schema } from "effect";
+import { and, desc, eq, gt, inArray, isNull, sql } from "drizzle-orm";
+import { Context, DateTime, Effect, Layer, Option, Schema } from "effect";
 
-import { Database } from "../database.ts";
-import { orgs } from "../orgs/schema.ts";
+import { user } from "../auth/schema.ts";
+import { currentTenantId, Database } from "../database.ts";
+import { invites, orgPaths, orgs } from "../orgs/schema.ts";
 import { tasks } from "../tasks/schema.ts";
-import { roleOverrides, seats } from "./schema.ts";
+import {
+  accessDecisions,
+  agentDelegations,
+  roleOverrides,
+  seats,
+} from "./schema.ts";
 
 export interface AccessRef {
   readonly id: string;
   readonly type: string;
   readonly hierarchy?: string | undefined;
+}
+
+export interface TenantMember {
+  readonly tenantId: string;
+  readonly orgId: string;
+  readonly roleKey: string;
 }
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
@@ -46,7 +67,12 @@ const toSeat = (
 });
 
 const scopeOf = (value: string): Override["scope"] | undefined => {
-  if (value === "self" || value === "own_org" || value === "subtree") {
+  if (
+    value === "self" ||
+    value === "own_org" ||
+    value === "subtree" ||
+    value === "tree"
+  ) {
     return value;
   }
 
@@ -73,21 +99,65 @@ const toOverride = (
 const TaskFactRow = Schema.Struct({
   done: Schema.Boolean,
   id: Schema.String,
-  orgPath: Schema.String,
+  ledgerPath: Schema.String,
   ownerId: Schema.String,
 });
 
 const OrgFactRow = Schema.Struct({
+  endsAt: Schema.NullOr(Schema.Date),
   id: Schema.String,
-  path: Schema.String,
 });
+
+const TenantMemberRow = Schema.Struct({
+  org_id: Schema.String,
+  role_key: Schema.String,
+  tenant_id: Schema.String,
+});
+
+const InviteLookupRow = Schema.Struct({
+  email: Schema.String,
+  expires_at: Schema.Date,
+  id: Schema.String,
+  inviter_user_id: Schema.String,
+  org_id: Schema.String,
+  revoked_at: Schema.NullOr(Schema.Date),
+  role_key: Schema.String,
+  tenant_id: Schema.String,
+  used_at: Schema.NullOr(Schema.Date),
+});
+
+export interface InviteLookup {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly orgId: string;
+  readonly roleKey: string;
+  readonly inviterUserId: string;
+  readonly email: string;
+  readonly expiresAt: Date;
+  readonly usedAt: Date | null;
+  readonly revokedAt: Date | null;
+}
+
+export interface InviteRow {
+  readonly id: string;
+  readonly tenantId: string;
+  readonly targetOrgId: string;
+  readonly roleKey: string;
+  readonly invitedBy: string;
+  readonly email: string;
+  readonly expiresAt: Date;
+  readonly usedAt: Date | null;
+  readonly revokedAt: Date | null;
+}
 
 export interface AccessRepoService {
   readonly loadSeats: (
-    userId: string
+    userId: string,
+    lock?: boolean
   ) => Effect.Effect<readonly Seat[], DatabaseError>;
   readonly loadOverrides: (
-    seats: readonly Seat[]
+    seats: readonly Seat[],
+    lock?: boolean
   ) => Effect.Effect<readonly Override[], DatabaseError>;
   readonly loadFacts: (
     refs: readonly AccessRef[]
@@ -95,6 +165,46 @@ export interface AccessRepoService {
   readonly loadFactsLocked: (
     refs: readonly AccessRef[]
   ) => Effect.Effect<readonly ResourceValue[], DatabaseError>;
+  readonly loadDelegations: (
+    agentId: string
+  ) => Effect.Effect<readonly Delegation[], DatabaseError>;
+  readonly searchDelegations: (
+    delegatingUserId: string
+  ) => Effect.Effect<readonly Delegation[], DatabaseError>;
+  readonly loadSubjects: (
+    ids: readonly string[]
+  ) => Effect.Effect<readonly AccessSubject[], DatabaseError>;
+  readonly loadTenantMembers: (
+    userId: string
+  ) => Effect.Effect<readonly TenantMember[], DatabaseError>;
+  readonly recordDecision: (input: {
+    readonly id: string;
+    readonly actorId: string;
+    readonly actChain: readonly string[];
+    readonly action: string;
+    readonly subjectId: string;
+    readonly resourceType: string;
+    readonly resourceId: string | null;
+    readonly decision: "allow" | "deny";
+    readonly reasons: readonly string[];
+    readonly before: unknown;
+    readonly after: unknown;
+    readonly approvalId: string | undefined;
+  }) => Effect.Effect<void, DatabaseError>;
+  readonly lookupInvite: (
+    tokenHash: string
+  ) => Effect.Effect<Option.Option<InviteLookup>, DatabaseError>;
+  readonly lockInviteForAccept: (
+    id: string
+  ) => Effect.Effect<InviteRow | null, DatabaseError>;
+  readonly insertSeat: (input: {
+    readonly id: string;
+    readonly orgId: string;
+    readonly roleKey: string;
+    readonly tenantId: string;
+    readonly userId: string;
+  }) => Effect.Effect<readonly { id: string }[], DatabaseError>;
+  readonly markInviteUsed: (id: string) => Effect.Effect<void, DatabaseError>;
 }
 
 export class AccessRepo extends Context.Service<
@@ -107,35 +217,55 @@ export class AccessRepo extends Context.Service<
       const db = yield* Database;
 
       const loadSeats = Effect.fn("db.loadSeats")(function* loadSeats(
-        userId: string
+        userId: string,
+        lock = false
       ) {
-        const rows = yield* db
+        const query = db
           .select({
             endsAt: orgs.endsAt,
-            path: orgs.path,
+            path: orgPaths.path,
             seat: seats,
           })
           .from(seats)
-          .innerJoin(orgs, eq(seats.orgId, orgs.id))
-          .where(eq(seats.userId, userId))
-          .pipe(Effect.mapError(toDatabaseError));
+          .innerJoin(
+            orgs,
+            and(eq(seats.tenantId, orgs.tenantId), eq(seats.orgId, orgs.id))
+          )
+          .innerJoin(
+            orgPaths,
+            and(
+              eq(seats.tenantId, orgPaths.tenantId),
+              eq(seats.orgId, orgPaths.orgId),
+              eq(orgPaths.hierarchy, "ledger")
+            )
+          )
+          .where(eq(seats.userId, userId));
+
+        const rows =
+          lock === true
+            ? yield* query.for("share").pipe(Effect.mapError(toDatabaseError))
+            : yield* query.pipe(Effect.mapError(toDatabaseError));
 
         return rows.map((row) => toSeat(row.seat, row.path, row.endsAt));
       });
 
       const loadOverrides = Effect.fn("db.loadOverrides")(
-        function* loadOverrides(seatList: readonly Seat[]) {
+        function* loadOverrides(seatList: readonly Seat[], lock = false) {
           const orgIds = [...new Set(seatList.map((seat) => seat.orgId))];
 
           if (orgIds.length === 0) {
             return [];
           }
 
-          const rows = yield* db
+          const query = db
             .select()
             .from(roleOverrides)
-            .where(inArray(roleOverrides.orgId, orgIds))
-            .pipe(Effect.mapError(toDatabaseError));
+            .where(inArray(roleOverrides.orgId, orgIds));
+
+          const rows =
+            lock === true
+              ? yield* query.for("share").pipe(Effect.mapError(toDatabaseError))
+              : yield* query.pipe(Effect.mapError(toDatabaseError));
 
           const filtered = rows.filter((row) =>
             seatList.some(
@@ -156,19 +286,18 @@ export class AccessRepo extends Context.Service<
           .select({
             done: tasks.done,
             id: tasks.id,
-            orgPath: orgs.path,
+            ledgerPath: tasks.ledgerPath,
             ownerId: tasks.ownerId,
           })
           .from(tasks)
-          .innerJoin(orgs, eq(tasks.orgId, orgs.id))
           .where(inArray(tasks.id, ids));
 
         return lock ? query.for("update") : query;
       };
 
-      const orgFacts = (ids: readonly string[], lock: boolean) => {
+      const orgFactsWithLock = (ids: readonly string[], lock: boolean) => {
         const query = db
-          .select({ id: orgs.id, path: orgs.path })
+          .select({ endsAt: orgs.endsAt, id: orgs.id })
           .from(orgs)
           .where(inArray(orgs.id, ids));
 
@@ -212,16 +341,33 @@ export class AccessRepo extends Context.Service<
               hierarchy: hierarchy("ledger"),
               id: decoded.id,
               ownerId: subjectId(decoded.ownerId),
-              placements: [placement("ledger", decoded.orgPath)],
+              placements: [placement("ledger", decoded.ledgerPath)],
               type: "Task",
             });
           }
         }
 
         if (orgIds.length > 0) {
-          const rows = yield* orgFacts(orgIds, lock).pipe(
+          const rows = yield* orgFactsWithLock(orgIds, lock).pipe(
             Effect.mapError(toDatabaseError)
           );
+
+          const pathRows = yield* db
+            .select()
+            .from(orgPaths)
+            .where(inArray(orgPaths.orgId, orgIds))
+            .pipe(Effect.mapError(toDatabaseError));
+
+          const pathsByOrg = new Map<
+            string,
+            { hierarchy: string; path: string }[]
+          >();
+
+          for (const p of pathRows) {
+            const list = pathsByOrg.get(p.orgId) ?? [];
+            list.push({ hierarchy: p.hierarchy, path: p.path });
+            pathsByOrg.set(p.orgId, list);
+          }
 
           for (const row of rows) {
             const decoded = yield* Schema.decodeUnknownEffect(OrgFactRow)(
@@ -230,11 +376,15 @@ export class AccessRepo extends Context.Service<
 
             const hierarchyName = hierarchyByOrgId.get(decoded.id) ?? "ledger";
 
+            const placements = (pathsByOrg.get(decoded.id) ?? []).map((p) =>
+              placement(p.hierarchy, p.path)
+            );
+
             values.push({
               facts: {},
               hierarchy: hierarchy(hierarchyName),
               id: decoded.id,
-              placements: [placement(hierarchyName, decoded.path)],
+              placements,
               type: "Org",
             });
           }
@@ -243,11 +393,301 @@ export class AccessRepo extends Context.Service<
         return values;
       });
 
+      const loadTenantMembers = Effect.fn("db.loadTenantMembers")(
+        function* loadTenantMembers(userId: string) {
+          const rows = yield* db
+            .execute(sql`SELECT * FROM tenant_members_by_user(${userId})`)
+            .pipe(Effect.mapError(toDatabaseError));
+
+          const decoded = yield* Schema.decodeUnknownEffect(
+            Schema.Array(TenantMemberRow)
+          )(rows.rows).pipe(Effect.mapError(toDatabaseError));
+
+          return decoded.map((row) => ({
+            orgId: row.org_id,
+            roleKey: row.role_key,
+            tenantId: row.tenant_id,
+          }));
+        }
+      );
+
+      const DelegationRow = Schema.Struct({
+        allowedActions: Schema.Array(Schema.String),
+        anchors: Schema.Array(
+          Schema.Struct({ hierarchy: Schema.String, path: Schema.String })
+        ),
+        expiresAt: Schema.Date,
+        revokedAt: Schema.NullOr(Schema.Date),
+      });
+
+      const toDelegation = (
+        row: typeof agentDelegations.$inferSelect
+      ): Effect.Effect<Delegation, DatabaseError> =>
+        Effect.gen(function* toDelegationEffect() {
+          const decoded = yield* Schema.decodeUnknownEffect(DelegationRow)({
+            allowedActions: row.allowedActions,
+            anchors: row.anchors,
+            expiresAt: row.expiresAt,
+            revokedAt: row.revokedAt,
+          }).pipe(Effect.mapError(toDatabaseError));
+
+          return {
+            allowedActions: decoded.allowedActions,
+            anchors: decoded.anchors.map((anchor) => ({
+              hierarchy: hierarchy(anchor.hierarchy),
+              path: path(anchor.path),
+            })),
+            expiresAt: DateTime.makeUnsafe(decoded.expiresAt.toISOString()),
+            revokedAt:
+              decoded.revokedAt === null
+                ? undefined
+                : DateTime.makeUnsafe(decoded.revokedAt.toISOString()),
+          };
+        });
+
+      const loadDelegations = Effect.fn("db.loadDelegations")(
+        function* loadDelegations(agentId: string) {
+          const rows = yield* db
+            .select()
+            .from(agentDelegations)
+            .where(
+              and(
+                eq(agentDelegations.agentId, agentId),
+                isNull(agentDelegations.revokedAt),
+                gt(agentDelegations.expiresAt, sql`now()`)
+              )
+            )
+            .orderBy(desc(agentDelegations.createdAt))
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return yield* Effect.all(rows.map(toDelegation));
+        }
+      );
+
+      const searchDelegations = Effect.fn("db.searchDelegations")(
+        function* searchDelegations(delegatingUserId: string) {
+          const rows = yield* db
+            .select()
+            .from(agentDelegations)
+            .where(
+              and(
+                eq(agentDelegations.delegatingUserId, delegatingUserId),
+                isNull(agentDelegations.revokedAt),
+                gt(agentDelegations.expiresAt, sql`now()`)
+              )
+            )
+            .orderBy(desc(agentDelegations.createdAt))
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return yield* Effect.all(rows.map(toDelegation));
+        }
+      );
+
+      const loadSubjects = Effect.fn("db.loadSubjects")(function* loadSubjects(
+        ids: readonly string[]
+      ) {
+        if (ids.length === 0) {
+          return [];
+        }
+
+        const uniqueIds = [...new Set(ids)];
+
+        const userRows = yield* db
+          .select({ id: user.id })
+          .from(user)
+          .where(inArray(user.id, uniqueIds))
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const userIds = new Set(userRows.map((row) => row.id));
+
+        const delegationRows = yield* db
+          .select({
+            agentId: agentDelegations.agentId,
+            delegatingUserId: agentDelegations.delegatingUserId,
+          })
+          .from(agentDelegations)
+          .where(
+            and(
+              inArray(agentDelegations.agentId, uniqueIds),
+              isNull(agentDelegations.revokedAt),
+              gt(agentDelegations.expiresAt, sql`now()`)
+            )
+          )
+          .orderBy(desc(agentDelegations.createdAt))
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const delegationByAgent = new Map<string, string>();
+
+        for (const row of delegationRows) {
+          if (!delegationByAgent.has(row.agentId)) {
+            delegationByAgent.set(row.agentId, row.delegatingUserId);
+          }
+        }
+
+        return uniqueIds.flatMap((id) => {
+          const delegatingUserId = delegationByAgent.get(id);
+
+          if (delegatingUserId !== undefined) {
+            return [agentSubject(id, delegatingUserId)];
+          }
+
+          return userIds.has(id) ? [userSubject(id)] : [];
+        });
+      });
+
+      const recordDecision = Effect.fn("db.recordDecision")(
+        function* recordDecision(input: {
+          readonly id: string;
+          readonly actorId: string;
+          readonly actChain: readonly string[];
+          readonly action: string;
+          readonly subjectId: string;
+          readonly resourceType: string;
+          readonly resourceId: string | null;
+          readonly decision: "allow" | "deny";
+          readonly reasons: readonly string[];
+          readonly before: unknown;
+          readonly after: unknown;
+          readonly approvalId: string | undefined;
+        }) {
+          const tenantId = yield* currentTenantId(db).pipe(
+            Effect.mapError(toDatabaseError)
+          );
+
+          if (tenantId === null || tenantId === undefined || tenantId === "") {
+            return yield* new DatabaseError({
+              cause: new Error("tenant context missing"),
+            });
+          }
+
+          yield* db
+            .insert(accessDecisions)
+            .values({
+              actChain: [...input.actChain],
+              action: input.action,
+              actorId: input.actorId,
+              after: input.after ?? null,
+              approvalId: input.approvalId ?? null,
+              before: input.before ?? null,
+              decision: input.decision,
+              id: input.id,
+              reasons: [...input.reasons],
+              resourceId: input.resourceId,
+              resourceType: input.resourceType,
+              subjectId: input.subjectId,
+              tenantId,
+            })
+            .pipe(Effect.mapError(toDatabaseError));
+
+          return yield* Effect.void;
+        }
+      );
+
+      const lookupInvite = Effect.fn("db.lookupInvite")(function* lookupInvite(
+        tokenHash: string
+      ) {
+        const rows = yield* db
+          .execute(sql`SELECT * FROM invite_by_token(${tokenHash})`)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const [first] = rows.rows;
+
+        if (first === undefined) {
+          return Option.none();
+        }
+
+        const decoded = yield* Schema.decodeUnknownEffect(InviteLookupRow)(
+          first
+        ).pipe(Effect.mapError(toDatabaseError));
+
+        return Option.some({
+          email: decoded.email,
+          expiresAt: decoded.expires_at,
+          id: decoded.id,
+          inviterUserId: decoded.inviter_user_id,
+          orgId: decoded.org_id,
+          revokedAt: decoded.revoked_at,
+          roleKey: decoded.role_key,
+          tenantId: decoded.tenant_id,
+          usedAt: decoded.used_at,
+        });
+      });
+
+      const lockInviteForAccept = Effect.fn("db.lockInviteForAccept")(
+        function* lockInviteForAccept(id: string) {
+          const rows = yield* db
+            .select()
+            .from(invites)
+            .where(eq(invites.id, id))
+            .for("update")
+            .pipe(Effect.mapError(toDatabaseError));
+
+          const [row] = rows;
+
+          if (row === undefined) {
+            return null;
+          }
+
+          return {
+            email: row.email,
+            expiresAt: row.expiresAt,
+            id: row.id,
+            invitedBy: row.invitedBy,
+            revokedAt: row.revokedAt,
+            roleKey: row.roleKey,
+            targetOrgId: row.targetOrgId,
+            tenantId: row.tenantId,
+            usedAt: row.usedAt,
+          };
+        }
+      );
+
+      const insertSeat = Effect.fn("db.insertSeat")(
+        function* insertSeat(input: {
+          readonly id: string;
+          readonly orgId: string;
+          readonly roleKey: string;
+          readonly tenantId: string;
+          readonly userId: string;
+        }) {
+          return yield* db
+            .insert(seats)
+            .values({
+              id: input.id,
+              orgId: input.orgId,
+              roleKey: input.roleKey,
+              tenantId: input.tenantId,
+              userId: input.userId,
+            })
+            .returning({ id: seats.id })
+            .pipe(Effect.mapError(toDatabaseError));
+        }
+      );
+
+      const markInviteUsed = Effect.fn("db.markInviteUsed")(
+        function* markInviteUsed(id: string) {
+          yield* db
+            .update(invites)
+            .set({ usedAt: new Date() })
+            .where(eq(invites.id, id))
+            .pipe(Effect.mapError(toDatabaseError));
+        }
+      );
+
       return AccessRepo.of({
+        insertSeat,
+        loadDelegations,
         loadFacts: (refs) => loadFactsWith(refs, false),
         loadFactsLocked: (refs) => loadFactsWith(refs, true),
         loadOverrides,
         loadSeats,
+        loadSubjects,
+        loadTenantMembers,
+        lockInviteForAccept,
+        lookupInvite,
+        markInviteUsed,
+        recordDecision,
+        searchDelegations,
       });
     })
   );
@@ -265,10 +705,19 @@ export class AccessRepo extends Context.Service<
       );
 
     return Layer.succeed(AccessRepo, {
+      insertSeat: () => Effect.succeed([]),
+      loadDelegations: () => Effect.succeed([]),
       loadFacts: (refs) => Effect.succeed(match(refs)),
       loadFactsLocked: (refs) => Effect.succeed(match(refs)),
       loadOverrides: () => Effect.succeed(facts.overrides ?? []),
       loadSeats: () => Effect.succeed(facts.seats ?? []),
+      loadSubjects: () => Effect.succeed([]),
+      loadTenantMembers: () => Effect.succeed([]),
+      lockInviteForAccept: () => Effect.succeed(null),
+      lookupInvite: () => Effect.succeed(Option.none()),
+      markInviteUsed: () => Effect.void,
+      recordDecision: () => Effect.void,
+      searchDelegations: () => Effect.succeed([]),
     });
   }
 }

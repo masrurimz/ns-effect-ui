@@ -58,10 +58,10 @@ const grantCondition = (
     }
 
     if (grant.scope === "subtree") {
-      return sql`${table.orgId} IN (SELECT id FROM orgs WHERE ${subtreeCondition(grant.anchor.path)})`;
+      return sql`${table.orgId} IN (SELECT org_id FROM org_paths WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '') AND hierarchy = ${grant.anchor.hierarchy} AND ${subtreeCondition(grant.anchor.path)})`;
     }
 
-    return sql`${table.orgId} IN (SELECT id FROM orgs WHERE ${treeCondition(grant.anchor.path)})`;
+    return sql`${table.orgId} IN (SELECT org_id FROM org_paths WHERE tenant_id = nullif(current_setting('app.tenant_id', true), '') AND hierarchy = ${grant.anchor.hierarchy} AND ${treeCondition(grant.anchor.path)})`;
   }
 
   if (grant.scope === "self" || grant.scope === "own_org") {

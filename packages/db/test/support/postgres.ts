@@ -14,9 +14,15 @@ const templateName = "app_template";
 
 const password = "postgres";
 
+const appPassword = "apppass";
+
 export class TestPostgres extends Context.Service<
   TestPostgres,
-  { readonly database: Effect.Effect<string, never, Scope.Scope> }
+  {
+    readonly database: Effect.Effect<string, never, Scope.Scope>;
+    readonly migrateUrl: (database: string) => string;
+    readonly appUrl: (database: string) => string;
+  }
 >()("test/TestPostgres") {
   static readonly layer = Layer.effect(
     TestPostgres,
@@ -110,16 +116,23 @@ export class TestPostgres extends Context.Service<
       const mapping = yield* run("docker", ["port", container, "5432/tcp"]);
       const port = mapping.split(":").at(-1) ?? "";
 
-      const urlFor = (database: string) =>
+      const migrateUrlFor = (database: string) =>
         `postgres://postgres:${password}@127.0.0.1:${port}/${database}`;
+
+      const appUrlFor = (database: string) =>
+        `postgres://ns_app:${appPassword}@127.0.0.1:${port}/${database}`;
 
       yield* psql(`CREATE DATABASE ${templateName}`);
       yield* run("bun", ["run", "src/migrate.ts"], {
-        DATABASE_URL: urlFor(templateName),
+        DATABASE_URL: migrateUrlFor(templateName),
       });
       yield* run("bun", ["run", "src/migrate.ts"], {
-        DATABASE_URL: urlFor(templateName),
+        DATABASE_URL: migrateUrlFor(templateName),
       });
+
+      yield* psql(
+        `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='ns_app') THEN CREATE ROLE ns_app LOGIN PASSWORD '${appPassword}' NOSUPERUSER NOBYPASSRLS; ELSE ALTER ROLE ns_app LOGIN PASSWORD '${appPassword}' NOSUPERUSER NOBYPASSRLS; END IF; END $$;`
+      );
 
       const database = Effect.acquireRelease(
         Effect.gen(function* createDatabase() {
@@ -130,9 +143,13 @@ export class TestPostgres extends Context.Service<
         }).pipe(Effect.orDie),
         (name) =>
           Effect.ignore(psql(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`))
-      ).pipe(Effect.map(urlFor));
+      ).pipe(Effect.map(appUrlFor));
 
-      return TestPostgres.of({ database });
+      return TestPostgres.of({
+        appUrl: appUrlFor,
+        database,
+        migrateUrl: migrateUrlFor,
+      });
     }).pipe(Effect.orDie)
   ).pipe(
     Layer.provide(

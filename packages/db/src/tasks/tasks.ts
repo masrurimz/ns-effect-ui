@@ -1,40 +1,50 @@
 import { DatabaseError, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
-import type { Priority, Task } from "@ns-effect-ui/domain";
-import { and, asc, eq, sql } from "drizzle-orm";
+import type { Priority, ScopeFilter, Task } from "@ns-effect-ui/domain";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 
-import { seats } from "../access/schema.ts";
-import { Database } from "../database.ts";
-import { orgs } from "../orgs/schema.ts";
+import { scopeWhere } from "../access/scope-where.ts";
+import { Database, currentTenantId } from "../database.ts";
 import { tasks } from "./schema.ts";
 
 const toDatabaseError = (cause: unknown) => new DatabaseError({ cause });
 
-export class TasksRepo extends Context.Service<
-  TasksRepo,
-  {
-    readonly createTask: (
-      ownerId: string,
-      input: {
-        readonly title: string;
-        readonly tag: string;
-        readonly priority: Priority;
-      }
-    ) => Effect.Effect<Task, TaskNotFound | DatabaseError>;
-    readonly deleteTask: (
-      ownerId: string,
-      id: string
-    ) => Effect.Effect<void, TaskNotFound | DatabaseError>;
-    readonly listTasks: (
-      ownerId: string
-    ) => Effect.Effect<readonly Task[], DatabaseError>;
-    readonly toggleTask: (
-      ownerId: string,
-      id: string
-    ) => Effect.Effect<Task, TaskNotFound | DatabaseError>;
-  }
->()("db/TasksRepo") {
+export interface TasksRepoService {
+  readonly createTask: (
+    ownerId: string,
+    input: {
+      readonly title: string;
+      readonly tag: string;
+      readonly priority: Priority;
+      readonly orgId: string;
+      readonly ledgerPath: string;
+    }
+  ) => Effect.Effect<Task, TaskNotFound | DatabaseError>;
+  readonly deleteTask: (
+    ownerId: string,
+    id: string
+  ) => Effect.Effect<void, TaskNotFound | DatabaseError>;
+  readonly listTasks: (
+    ownerId: string
+  ) => Effect.Effect<readonly Task[], DatabaseError>;
+  readonly toggleTask: (
+    ownerId: string,
+    id: string
+  ) => Effect.Effect<Task, TaskNotFound | DatabaseError>;
+  readonly toggleLocked: (
+    before: readonly { id: string }[],
+    scope: ScopeFilter
+  ) => Effect.Effect<readonly { id: string; after: Task }[], DatabaseError>;
+  readonly deleteLocked: (
+    before: readonly { id: string }[],
+    scope: ScopeFilter
+  ) => Effect.Effect<readonly { id: string; after: Task }[], DatabaseError>;
+}
+
+export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
+  "db/TasksRepo"
+) {
   static readonly layer = Layer.effect(
     TasksRepo,
     Effect.gen(function* makeTasksRepo() {
@@ -70,26 +80,17 @@ export class TasksRepo extends Context.Service<
           readonly title: string;
           readonly tag: string;
           readonly priority: Priority;
+          readonly orgId: string;
+          readonly ledgerPath: string;
         }
       ) {
-        const roots = yield* db
-          .select({ id: orgs.id })
-          .from(seats)
-          .innerJoin(orgs, eq(seats.orgId, orgs.id))
-          .where(
-            and(
-              eq(seats.userId, ownerId),
-              eq(seats.roleKey, "chair"),
-              sql`${orgs.parentId} IS NULL`
-            )
-          )
-          .pipe(Effect.mapError(toDatabaseError));
+        const tenantId = yield* currentTenantId(db).pipe(
+          Effect.mapError(toDatabaseError)
+        );
 
-        const [root] = roots;
-
-        if (root === undefined) {
+        if (tenantId === undefined) {
           return yield* new DatabaseError({
-            cause: new Error("personal org missing"),
+            cause: new Error("tenant context missing"),
           });
         }
 
@@ -106,10 +107,12 @@ export class TasksRepo extends Context.Service<
           .values({
             done: task.done,
             id: task.id,
-            orgId: root.id,
+            ledgerPath: input.ledgerPath,
+            orgId: input.orgId,
             ownerId,
             priority: task.priority,
             tag: task.tag,
+            tenantId,
             title: task.title,
           })
           .pipe(Effect.mapError(toDatabaseError));
@@ -156,7 +159,61 @@ export class TasksRepo extends Context.Service<
         return yield* Effect.void;
       });
 
-      return TasksRepo.of({ createTask, deleteTask, listTasks, toggleTask });
+      const toggleLocked = Effect.fn("db.toggleLocked")(function* toggleLocked(
+        before: readonly { id: string }[],
+        scope: ScopeFilter
+      ) {
+        const ids = before.map((item) => item.id);
+
+        if (ids.length === 0) {
+          return [];
+        }
+
+        const rows = yield* db
+          .update(tasks)
+          .set({ done: sql`NOT ${tasks.done}`, updatedAt: sql`NOW()` })
+          .where(and(inArray(tasks.id, ids), scopeWhere(tasks, scope)))
+          .returning(taskColumns)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const decoded = yield* decodeTasks(rows).pipe(
+          Effect.mapError(toDatabaseError)
+        );
+
+        return decoded.map((task) => ({ after: task, id: task.id }));
+      });
+
+      const deleteLocked = Effect.fn("db.deleteLocked")(function* deleteLocked(
+        before: readonly { id: string }[],
+        scope: ScopeFilter
+      ) {
+        const ids = before.map((item) => item.id);
+
+        if (ids.length === 0) {
+          return [];
+        }
+
+        const rows = yield* db
+          .delete(tasks)
+          .where(and(inArray(tasks.id, ids), scopeWhere(tasks, scope)))
+          .returning(taskColumns)
+          .pipe(Effect.mapError(toDatabaseError));
+
+        const decoded = yield* decodeTasks(rows).pipe(
+          Effect.mapError(toDatabaseError)
+        );
+
+        return decoded.map((task) => ({ after: task, id: task.id }));
+      });
+
+      return TasksRepo.of({
+        createTask,
+        deleteLocked,
+        deleteTask,
+        listTasks,
+        toggleLocked,
+        toggleTask,
+      });
     })
   );
 }
