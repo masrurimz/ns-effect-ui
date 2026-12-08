@@ -1,5 +1,5 @@
 {
-  "name": "ns-effect-ui",
+  "name": "ns-effect-ui-monorepo",
   "version": "0.1.0",
   "private": true,
   "description": "One Effect UI codebase on Web, iOS and Android through NativeScript and MasonKit",

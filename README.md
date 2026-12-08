@@ -1,6 +1,6 @@
-# ns-effect-ui
+# ns-effect-ui-monorepo
 
-A Bun template for one Effect UI app on the web, iOS, Android, macOS, Windows, and Linux. The shared app defines one `Html.component`. The web mounts it with `BrowserHost`, iOS and Android use NativeScript and MasonKit with `MasonHost`, and desktop apps use their platform hosts.
+A full-stack Bun monorepo template built on Effect. One Effect UI app runs on the web, iOS, Android, macOS, Windows, and Linux. A Bun API serves REST, RPC, MCP, and Better Auth from one contract, over Postgres through Drizzle, with AuthZEN-shaped access control. The shared app defines one `Html.component`. The web mounts it with `BrowserHost`, iOS and Android use NativeScript and MasonKit with `MasonHost`, and desktop apps use their platform hosts.
 
 ## Requirements
 
@@ -17,7 +17,7 @@ bun install
 bun run dev:web
 ```
 
-Open the URL printed by Vite. Edit `packages/shared-app/src/components/App.ts` to change the shared Pulse app. Its shared styles are in `packages/shared-app/src/styles.css`. Platform entry points in `apps/*/src/main.ts` mount the same component with their respective hosts and platform layers.
+Open the URL printed by Vite. Edit `packages/shared-app/src/app/app.ts` to change the shared Pulse app. Its shared styles are in `packages/shared-app/src/app/styles/`. Platform entry points in `apps/*/src/main.ts` mount the same component with their respective hosts and platform layers.
 
 ## Backend
 
