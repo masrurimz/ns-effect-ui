@@ -21,7 +21,17 @@
         "namespaceImportPackages": ["effect"],
         "allowedUnstableApis": [
           "effect/reactivity/AsyncResult",
-          "@effect/vitest"
+          "effect/http",
+          "effect/http-api",
+          "effect/rpc",
+          "effect/sql",
+          "@effect/sql-pg",
+          "@effect/vitest",
+          "effect/FileSystem",
+          "effect/crypto",
+          "effect/process",
+          "@effect/platform-bun",
+          "@effect/platform-node"
         ],
         "allowedExperimentalApis": [
           "effect/ui",
@@ -29,6 +39,7 @@
           "@effect/ui-nativescript-desktop"
         ],
         "diagnosticSeverity": {
+          "allOfMapToForEach": "off",
           "anyUnknownInErrorContext": "error",
           "asyncFunction": "error",
           "cryptoRandomUUID": "error",

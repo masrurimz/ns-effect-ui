@@ -4,14 +4,19 @@
 
 - `packages/shared-app/` holds the shared Effect UI app. It has no host code.
 - `apps/web`, `apps/mobile`, `apps/linux`, `apps/macos` and `apps/windows` hold host entry points only. Desktop apps mount the shared app.
+- `packages/domain` holds shared models, tagged errors, and access rules. It has no internal package dependencies.
+- `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies.
+- `packages/auth` provides Better Auth. `apps/api` serves the API over HTTP.
 - `packages/ui-nativescript/` and `packages/ui-nativescript-desktop/` are vendored upstream code. See their `VENDORED.md`. Never edit them. Never import them outside the apps that need them.
-- `scripts/` holds the oxlint plugins and the Android bench. `tools/oxlint/anti-slop/` holds vendored lint rules. See `PROVENANCE.md`.
+- `scripts/` holds the oxlint plugins, the dependency rule test, and the Android bench. `tools/oxlint/anti-slop/` holds vendored lint rules. See `PROVENANCE.md`.
 
 ## Dependency rule
 
 - `packages/shared-app` may import `effect` and `@effect/ui` packages only. It may not import host packages, `node:` builtins, or app code.
 - Host apps import `packages/shared-app` and the vendored UI packages. They may not import each other.
 - Fix violations in code. Do not weaken a rule to make a violation pass.
+- `packages/domain` has no internal package dependencies. `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies. Packages never depend on apps.
+- Backend commands are `bun run dev:api`, `bun run db:migrate`, and `bun run test:db`.
 
 ## Tooling
 
@@ -23,5 +28,5 @@
 
 - Lint runs `oxlint` with the `ultracite` core config, the local plugins in `scripts/`, and the anti-slop rules in `tools/oxlint/anti-slop/`. Format runs `oxfmt`. Types run `effect-tsrs --strict` per workspace tsconfig.
 - Kept rules: no comments in code, no manual Effect runtime in tests, anti-slop pattern rules, and the Effect language-service diagnostics in `tsconfig.base.json`.
-- Skipped rules: `xstate-effect` (this repo has no XState), `jsdoc/require-param-description` and `jsdoc/require-returns-description` (this repo does not use JSDoc), `unicorn/throw-new-error` (the repo throws typed errors and `Error` literals).
+- Skipped rules: `xstate-effect` (this repo has no XState), `jsdoc/require-param-description` and `jsdoc/require-returns-description` (this repo does not use JSDoc), `unicorn/throw-new-error` (the repo throws typed errors and `Error` literals), `typescript/promise-function-async` (it contradicts the Effect `asyncFunction` diagnostic for `Effect.tryPromise` thunks).
 - The gate must report zero violations. A disable directive needs a `-- reason` and a line in the PR report.

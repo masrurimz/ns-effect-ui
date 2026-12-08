@@ -72,6 +72,7 @@ export default defineConfig({
     "oxc/no-accumulating-spread": "error",
     "rat-stack-patterns/acquire-release-constructs-in-acquire-body": "error",
     "rat-stack-patterns/no-module-level-mutable-state": "error",
+    "typescript/promise-function-async": "off",
     "unicorn/throw-new-error": "off",
   },
 });

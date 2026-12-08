@@ -19,6 +19,22 @@ bun run dev:web
 
 Open the URL printed by Vite. Edit `packages/shared-app/src/components/App.ts` to change the shared Pulse app. Its shared styles are in `packages/shared-app/src/styles.css`. Platform entry points in `apps/*/src/main.ts` mount the same component with their respective hosts and platform layers.
 
+## Backend
+
+Copy [.env.example](.env.example) to `.env`. Start Postgres, apply the migration, and start the API:
+
+```sh
+docker compose up -d db
+bun run db:migrate
+bun run dev:api
+```
+
+The API reads `PORT` (default 3000) and requires `DATABASE_URL` and `BETTER_AUTH_SECRET`. The development Postgres service listens on host port 55432.
+
+`packages/domain` has no internal package dependencies. `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies. Packages never depend on apps.
+
+Run database tests with `bun run test:db`. Database tests use Docker Postgres.
+
 ## Commands
 
 Run these commands from the repository root:
@@ -30,6 +46,9 @@ Run these commands from the repository root:
 | `bun run test:watch` | Run Vitest in watch mode. |
 | `bun run dev:web` | Start the web development server. |
 | `bun run build:web` | Build the web app. |
+| `bun run dev:api` | Start the API development server. |
+| `bun run db:migrate` | Apply database migrations. |
+| `bun run test:db` | Run database tests. |
 | `bun run preview:web` | Preview the web build. |
 | `bun run ios` | Run the mobile app on iOS. |
 | `bun run android` | Run the mobile app on Android. |
@@ -50,11 +69,16 @@ GitHub Actions builds an Android APK and an iOS simulator app. See [CI builds](d
 apps/
   web/                     BrowserHost app
   mobile/                  NativeScript iOS and Android app
+  api/                     API server
+  linux/                   Linux desktop app
   macos/                   macOS desktop app
   windows/                 Windows desktop app
-  linux/                   Linux desktop app
 packages/
   shared-app/              Shared component, styles, domain, and Play tests
+  domain/                  Shared models, tagged errors, and access rules
+  contracts/               API contracts
+  db/                      Database schema and migrations
+  auth/                    Better Auth configuration
   ui-nativescript/         Vendored mobile host
   ui-nativescript-desktop/ Vendored desktop hosts
 docs/                      Design, CI, benchmark, and research notes
