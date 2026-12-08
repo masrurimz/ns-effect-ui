@@ -110,7 +110,7 @@ const host = { createElement: (tag: string) => TestMasonView.make(tag) }
 describe("NativeScriptMotion on MasonHost", () => {
   it("animates on mount, drops `from` on updates, and runs animateTo on a ref", async () => {
     const Box = Html.ref("motion-box", "div")
-    const Msg = UiSchema.TaggedEnum({ Toggle: {}, Pulse: {} })
+    const Msg = UiSchema.TaggedEnum({ Toggle: {}, Enlarge: {} })
 
     const MotionCard = Html.component({
       name: "MotionCard",
@@ -120,7 +120,7 @@ describe("NativeScriptMotion on MasonHost", () => {
       init: () => ({ shifted: false }),
       update: {
         Toggle: ($) => $.evolve({ shifted: (s) => !s }),
-        Pulse: ($) => $.run(NativeScriptMotion.animateTo(Box, { to: { scale: 1.12 }, spring: { damping: 0.6 } }))
+        Enlarge: ($) => $.run(NativeScriptMotion.animateTo(Box, { to: { scale: 1.12 }, spring: { damping: 0.6 } }))
       },
       view: (h, model) =>
         h.div
@@ -154,11 +154,11 @@ describe("NativeScriptMotion on MasonHost", () => {
           expect(toggled.spec.to.translateX).toBe(120)
           expect(toggled.node).toBe(motion.recorded[0]!.node)
 
-          root.send(Msg.Pulse())
+          root.send(Msg.Enlarge())
           yield* settle
-          const pulsed = motion.recorded.at(-1)!
-          expect(pulsed.spec.to.scale).toBe(1.12)
-          expect(pulsed.node).toBe(motion.recorded[0]!.node)
+          const enlarged = motion.recorded.at(-1)!
+          expect(enlarged.spec.to.scale).toBe(1.12)
+          expect(enlarged.node).toBe(motion.recorded[0]!.node)
         }).pipe(Effect.provide(motion.layer))
       )
     )
@@ -274,13 +274,13 @@ describe("NativeScriptCrash on MasonHost", () => {
   it("reads the Cause of an AsyncResult.Failure", () => {
     const report = NativeScriptCrash.buildCrashReport(
       { _tag: "Failure", cause: Cause.die(new Error("Simulated native crash")) },
-      "PulseApp",
+      "App",
       () => new Date("2026-11-26T00:00:00.000Z")
     )
-    expect(report.title).toBe("PulseApp encountered an error")
+    expect(report.title).toBe("App encountered an error")
     expect(report.message).toContain("Simulated native crash")
     expect(report.timestamp).toBe("2026-11-26T00:00:00.000Z")
-    expect(NativeScriptCrash.formatCrashText(report)).toContain("[PulseApp]")
+    expect(NativeScriptCrash.formatCrashText(report)).toContain("[App]")
   })
 })
 

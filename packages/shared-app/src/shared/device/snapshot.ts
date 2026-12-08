@@ -4,7 +4,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
 
-const PulseSnapshotSchema = Schema.Struct({
+const SnapshotSchema = Schema.Struct({
   hostLabel: Schema.String,
   latencyMs: Schema.Finite,
   revision: Schema.Finite,
@@ -12,15 +12,15 @@ const PulseSnapshotSchema = Schema.Struct({
   status: Schema.String,
 });
 
-export type PulseSnapshot = typeof PulseSnapshotSchema.Type;
+export type Snapshot = typeof SnapshotSchema.Type;
 
-export class FetchPulseSnapshot extends Query.Service<FetchPulseSnapshot>()(
-  "pulse/FetchPulseSnapshot",
+export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
+  "app/FetchSnapshot",
   {
     args: { cycle: Schema.Finite },
     error: Schema.Never,
     staleTime: "30 seconds",
-    success: PulseSnapshotSchema,
+    success: SnapshotSchema,
   }
 ) {
   static readonly layer = this.toLayer(

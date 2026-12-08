@@ -10,8 +10,9 @@ import { AuthModeSchema, SignInPageNoDeps } from "../pages/sign-in/index.ts";
 import { TasksPageNoDeps } from "../pages/tasks/index.ts";
 import { AuthFailureReasonSchema, SessionQuery } from "../shared/auth/index.ts";
 import { TriggerHaptic } from "../shared/device/index.ts";
+import { APP_TITLE } from "../shared/ui/index.ts";
 
-export const PulseModelSchema = Schema.Struct({
+export const AppModelSchema = Schema.Struct({
   authError: Schema.String,
   authMode: AuthModeSchema,
   compactMode: Schema.Boolean,
@@ -27,9 +28,9 @@ export const PulseModelSchema = Schema.Struct({
   taskError: Schema.String,
 });
 
-export type PulseModel = typeof PulseModelSchema.Type;
+export type AppModel = typeof AppModelSchema.Type;
 
-export const PulseMessageSchema = UiSchema.TaggedEnum({
+export const AppMessageSchema = UiSchema.TaggedEnum({
   Authenticated: {},
   ClickedAuthenticate: {},
   ClickedOpenComposer: {},
@@ -54,12 +55,12 @@ export const PulseMessageSchema = UiSchema.TaggedEnum({
   UpdatedTask: {},
 });
 
-export type PulseMessage = typeof PulseMessageSchema.Type;
+export type AppMessage = typeof AppMessageSchema.Type;
 
-export const PulseApp = Html.component({
-  message: PulseMessageSchema,
-  model: PulseModelSchema,
-  name: "PulseApp",
+export const App = Html.component({
+  message: AppMessageSchema,
+  model: AppModelSchema,
+  name: "App",
   queries: {
     session: {
       args: () => ({ cycle: 0 }),
@@ -67,7 +68,7 @@ export const PulseApp = Html.component({
     },
   },
 }).make({
-  head: () => [Head.title("Effect Pulse")],
+  head: () => [Head.title(APP_TITLE)],
   init: () => ({
     authError: "",
     authMode: "sign-in" as const,
@@ -220,15 +221,14 @@ export const PulseApp = Html.component({
       return SignInPageNoDeps(h, {
         key: "sign-in",
         onEmit: {
-          Authenticated: () => PulseMessageSchema.Authenticated(),
+          Authenticated: () => AppMessageSchema.Authenticated(),
           AuthenticationFailed: ({ reason }) =>
-            PulseMessageSchema.FailedAuthentication({ reason }),
-          EmailUpdated: ({ value }) =>
-            PulseMessageSchema.UpdatedEmail({ value }),
+            AppMessageSchema.FailedAuthentication({ reason }),
+          EmailUpdated: ({ value }) => AppMessageSchema.UpdatedEmail({ value }),
           PasswordUpdated: ({ value }) =>
-            PulseMessageSchema.UpdatedPassword({ value }),
+            AppMessageSchema.UpdatedPassword({ value }),
           SelectedAuthMode: ({ mode }) =>
-            PulseMessageSchema.SelectedAuthMode({ mode }),
+            AppMessageSchema.SelectedAuthMode({ mode }),
         },
         props: {
           authError: model.authError,
@@ -242,26 +242,25 @@ export const PulseApp = Html.component({
     return TasksPageNoDeps(h, {
       key: "tasks",
       onEmit: {
-        ClickedOpenComposer: () => PulseMessageSchema.ClickedOpenComposer(),
-        ClickedSyncFeed: () => PulseMessageSchema.ClickedSyncFeed(),
-        CreatedTask: () => PulseMessageSchema.CreatedTask(),
-        DeletedTaskSucceeded: () => PulseMessageSchema.DeletedTaskSucceeded(),
-        FailedTask: ({ reason }) => PulseMessageSchema.FailedTask({ reason }),
-        RequestedCloseComposer: () =>
-          PulseMessageSchema.RequestedCloseComposer(),
+        ClickedOpenComposer: () => AppMessageSchema.ClickedOpenComposer(),
+        ClickedSyncFeed: () => AppMessageSchema.ClickedSyncFeed(),
+        CreatedTask: () => AppMessageSchema.CreatedTask(),
+        DeletedTaskSucceeded: () => AppMessageSchema.DeletedTaskSucceeded(),
+        FailedTask: ({ reason }) => AppMessageSchema.FailedTask({ reason }),
+        RequestedCloseComposer: () => AppMessageSchema.RequestedCloseComposer(),
         SelectedDraftPriority: ({ priority }) =>
-          PulseMessageSchema.SelectedDraftPriority({ priority }),
+          AppMessageSchema.SelectedDraftPriority({ priority }),
         SelectedFilter: ({ filter }) =>
-          PulseMessageSchema.SelectedFilter({ filter }),
+          AppMessageSchema.SelectedFilter({ filter }),
         ToggledCompactMode: ({ checked }) =>
-          PulseMessageSchema.ToggledCompactMode({ checked }),
+          AppMessageSchema.ToggledCompactMode({ checked }),
         ToggledHaptics: ({ checked }) =>
-          PulseMessageSchema.ToggledHaptics({ checked }),
+          AppMessageSchema.ToggledHaptics({ checked }),
         UpdatedDraftTag: ({ value }) =>
-          PulseMessageSchema.UpdatedDraftTag({ value }),
+          AppMessageSchema.UpdatedDraftTag({ value }),
         UpdatedDraftTitle: ({ value }) =>
-          PulseMessageSchema.UpdatedDraftTitle({ value }),
-        UpdatedTask: () => PulseMessageSchema.UpdatedTask(),
+          AppMessageSchema.UpdatedDraftTitle({ value }),
+        UpdatedTask: () => AppMessageSchema.UpdatedTask(),
       },
       props: {
         compactMode: model.compactMode,

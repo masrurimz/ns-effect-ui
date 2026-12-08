@@ -5,15 +5,12 @@ import { Query } from "effect/ui";
 
 import { TokenStore } from "./token-store.ts";
 
-export class SessionQuery extends Query.Service<SessionQuery>()(
-  "pulse/Session",
-  {
-    args: { cycle: Schema.Finite },
-    error: Schema.Never,
-    staleTime: "30 seconds",
-    success: Schema.Boolean,
-  }
-) {
+export class SessionQuery extends Query.Service<SessionQuery>()("app/Session", {
+  args: { cycle: Schema.Finite },
+  error: Schema.Never,
+  staleTime: "30 seconds",
+  success: Schema.Boolean,
+}) {
   static readonly layer = this.toLayer(
     Effect.gen(function* build() {
       const tokenStore = yield* TokenStore;

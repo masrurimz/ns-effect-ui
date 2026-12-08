@@ -5,7 +5,7 @@ import {
   ApiClient,
   AuthClient,
   decodeStoredToken,
-  PulseApp,
+  App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -20,17 +20,17 @@ import { BrowserHost } from "effect/ui/html";
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
   TokenStore.of({
     get: Effect.sync(() =>
-      decodeStoredToken(globalThis.localStorage.getItem("effect-pulse-token"))
+      decodeStoredToken(globalThis.localStorage.getItem("app-token"))
     ),
     set: (token) =>
       Effect.sync(() => {
         if (Option.isSome(token)) {
           globalThis.localStorage.setItem(
-            "effect-pulse-token",
+            "app-token",
             Redacted.value(token.value)
           );
         } else {
-          globalThis.localStorage.removeItem("effect-pulse-token");
+          globalThis.localStorage.removeItem("app-token");
         }
       }),
   })
@@ -64,7 +64,7 @@ const appElement = document.querySelector("#app");
 const Main =
   appElement === null
     ? Effect.die(new Error("Missing #app element"))
-    : BrowserHost.mount(PulseApp, {}, appElement).pipe(
+    : BrowserHost.mount(App, {}, appElement).pipe(
         Layer.provide(AppLayer),
         Layer.launch
       );

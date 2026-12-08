@@ -14,15 +14,15 @@ import {
 } from "../pages/tasks/index.ts";
 import { ApiClient, TasksQuery } from "../shared/api/index.ts";
 import { AuthClient, SessionQuery, TokenStore } from "../shared/auth/index.ts";
-import { FetchPulseSnapshot, TriggerHaptic } from "../shared/device/index.ts";
-import { PulseApp } from "./app.ts";
-import type { PulseMessage, PulseModel } from "./app.ts";
+import { FetchSnapshot, TriggerHaptic } from "../shared/device/index.ts";
+import { App } from "./app.ts";
+import type { AppMessage, AppModel } from "./app.ts";
 
 const hapticsLog: HapticStyle[] = [];
 
 const byId = (id: string) => Locator.attr("id", id);
 
-const signIn = (play: Play.Play<PulseModel, PulseMessage, never>) =>
+const signIn = (play: Play.Play<AppModel, AppMessage, never>) =>
   Effect.gen(function* runSignIn() {
     yield* play.fire(byId("email-input"), "input", {
       checked: false,
@@ -61,7 +61,7 @@ const makeAppTestLayer = () => {
   });
 
   const domain = Layer.mergeAll(
-    FetchPulseSnapshot.toLayer(({ cycle }) =>
+    FetchSnapshot.toLayer(({ cycle }) =>
       Effect.succeed({
         hostLabel: "iPhone Duo",
         latencyMs: 12,
@@ -88,12 +88,12 @@ const makeAppTestLayer = () => {
 };
 
 layer(makeAppTestLayer(), { buildPerTest: true })(
-  "Shared PulseApp (portable across BrowserHost & MasonHost)",
+  "Shared sample app (portable across BrowserHost & MasonHost)",
   (it) => {
     it.effect("shows sign-in when signed out", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
-        const play = yield* Play.make(PulseApp, {});
+        const play = yield* Play.make(App, {});
 
         yield* play.expect(byId("email-input")).toExist();
         yield* play.expect(byId("password-input")).toExist();
@@ -104,7 +104,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
     it.effect("signs in, lists server tasks, and creates a task", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
-        const play = yield* Play.make(PulseApp, {});
+        const play = yield* Play.make(App, {});
 
         yield* signIn(play);
         yield* play
@@ -157,7 +157,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
       () =>
         Effect.gen(function* test() {
           hapticsLog.length = 0;
-          const play = yield* Play.make(PulseApp, {});
+          const play = yield* Play.make(App, {});
 
           yield* signIn(play);
           hapticsLog.length = 0;

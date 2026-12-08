@@ -10,7 +10,7 @@ This guide runs the NativeScript Android performance bench with adb. It does not
 
 ## Launching one bench mode
 
-The app reads the `benchMode` launch intent extra in `apps/mobile/src/main.ts`. A normal launch without that extra mounts Pulse.
+The app reads the `benchMode` launch intent extra in `apps/mobile/src/main.ts`. A normal launch without that extra mounts the sample app.
 
 ```sh
 adb shell am start -W -n org.nativescript.effectui/com.tns.NativeScriptActivity -e benchMode rows

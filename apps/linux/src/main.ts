@@ -1,9 +1,10 @@
 import { LinuxHost, LinuxPlatform } from "@effect/ui-nativescript-desktop";
 import {
+  APP_TITLE,
   ApiBaseUrl,
   ApiClient,
   AuthClient,
-  PulseApp,
+  App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -38,7 +39,7 @@ const autoCloseMs =
     : Number(closeArg.slice("--auto-close=".length));
 
 await LinuxHost.run(
-  PulseApp,
+  App,
   {},
   {
     appearance: darkArg ? "dark" : "light",
@@ -48,7 +49,7 @@ await LinuxHost.run(
         : undefined,
     height: 820,
     layer: AppLayer,
-    title: "Effect Pulse",
+    title: APP_TITLE,
     width: 460,
   }
 );

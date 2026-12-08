@@ -17,11 +17,12 @@ import {
   Utils,
 } from "@nativescript/core";
 import {
+  APP_TITLE,
   ApiBaseUrl,
   ApiClient,
   AuthClient,
   decodeStoredToken,
-  PulseApp,
+  App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -58,8 +59,8 @@ const tokenStoreLayer = Layer.sync(TokenStore, () =>
   TokenStore.of({
     get: Effect.sync(() =>
       decodeStoredToken(
-        ApplicationSettings.hasKey("effect-pulse-token")
-          ? ApplicationSettings.getString("effect-pulse-token")
+        ApplicationSettings.hasKey("app-token")
+          ? ApplicationSettings.getString("app-token")
           : null
       )
     ),
@@ -67,11 +68,11 @@ const tokenStoreLayer = Layer.sync(TokenStore, () =>
       Effect.sync(() => {
         if (Option.isSome(token)) {
           ApplicationSettings.setString(
-            "effect-pulse-token",
+            "app-token",
             Redacted.value(token.value)
           );
         } else {
-          ApplicationSettings.remove("effect-pulse-token");
+          ApplicationSettings.remove("app-token");
         }
       }),
   })
@@ -128,15 +129,15 @@ const benchMode = readBenchMode();
 
 if (benchMode === null) {
   MasonHost.run(
-    PulseApp,
+    App,
     {},
     {
       fallback: NativeScriptCrash.makeHtmlCrashFallback({
-        componentName: "Effect Pulse",
+        componentName: APP_TITLE,
         onCopy: copyToNativeClipboard,
       }),
       layer: AppLayer,
-      title: "Effect Pulse",
+      title: APP_TITLE,
     }
   );
 } else {

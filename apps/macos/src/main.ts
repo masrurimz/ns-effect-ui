@@ -1,9 +1,10 @@
 import { MacosHost, MacosPlatform } from "@effect/ui-nativescript-desktop";
 import {
+  APP_TITLE,
   ApiBaseUrl,
   ApiClient,
   AuthClient,
-  PulseApp,
+  App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -37,7 +38,7 @@ const capturePath =
 const darkArg = process.argv.includes("--dark");
 
 await MacosHost.run(
-  PulseApp,
+  App,
   {},
   {
     appearance: darkArg ? "dark" : "light",
@@ -58,7 +59,7 @@ await MacosHost.run(
               )
             );
           },
-    title: "Effect Pulse",
+    title: APP_TITLE,
     width: 460,
   }
 );

@@ -8,9 +8,11 @@ import {
 } from "./pages/tasks/index.ts";
 import { TasksQuery } from "./shared/api/index.ts";
 import { SessionQuery } from "./shared/auth/index.ts";
-import { FetchPulseSnapshot, TriggerHaptic } from "./shared/device/index.ts";
+import { FetchSnapshot, TriggerHaptic } from "./shared/device/index.ts";
 
-export { FetchPulseSnapshot } from "./shared/device/snapshot.ts";
+export { APP_TITLE } from "./shared/ui/index.ts";
+
+export { FetchSnapshot } from "./shared/device/snapshot.ts";
 
 export { TriggerHaptic } from "./shared/device/haptic.ts";
 
@@ -52,7 +54,7 @@ export { ToggleTaskCommand } from "./pages/tasks/index.ts";
 
 export { DeleteTaskCommand } from "./pages/tasks/index.ts";
 
-export type { PulseSnapshot } from "./shared/device/snapshot.ts";
+export type { Snapshot } from "./shared/device/snapshot.ts";
 
 export {
   FilterSchema,
@@ -63,12 +65,12 @@ export {
 
 export type { Filter, Priority, Task } from "@ns-effect-ui/domain";
 
-export { PulseApp, PulseMessageSchema, PulseModelSchema } from "./app/app.ts";
+export { App, AppMessageSchema, AppModelSchema } from "./app/app.ts";
 
-export type { PulseMessage, PulseModel } from "./app/app.ts";
+export type { AppMessage, AppModel } from "./app/app.ts";
 
 export const SharedDomainLayer = Layer.mergeAll(
-  FetchPulseSnapshot.layer,
+  FetchSnapshot.layer,
   TriggerHaptic.layer,
   SessionQuery.layer,
   TasksQuery.layer,

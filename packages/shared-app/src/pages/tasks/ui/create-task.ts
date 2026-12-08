@@ -4,7 +4,7 @@ import { UiRpc } from "effect/ui";
 import { ApiClient, TasksTag } from "../../../shared/api/index.ts";
 
 export class CreateTaskCommand extends UiRpc.CommandService<CreateTaskCommand>()(
-  "pulse/CreateTask",
+  "app/CreateTask",
   {
     client: ApiClient,
     group: TasksRpc,

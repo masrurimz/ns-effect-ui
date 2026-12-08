@@ -4,7 +4,7 @@ import { UiRpc } from "effect/ui";
 import { ApiClient, TasksTag } from "../../../shared/api/index.ts";
 
 export class DeleteTaskCommand extends UiRpc.CommandService<DeleteTaskCommand>()(
-  "pulse/DeleteTask",
+  "app/DeleteTask",
   {
     client: ApiClient,
     group: TasksRpc,

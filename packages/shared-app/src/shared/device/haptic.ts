@@ -4,7 +4,7 @@ import * as Schema from "effect/Schema";
 import { Command } from "effect/ui";
 
 export class TriggerHaptic extends Command.Service<TriggerHaptic>()(
-  "pulse/TriggerHaptic",
+  "app/TriggerHaptic",
   {
     args: {
       enabled: Schema.Boolean,

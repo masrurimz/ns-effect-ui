@@ -6,7 +6,7 @@ Research behind this doc: the backend shape from backpine/effect-worker-mono, th
 
 ## Product/UX
 
-A developer runs `bun run dev`. It starts Postgres in Docker, the API on port 3000 and the web app. The Pulse app signs in, lists tasks from the database and creates tasks. The Android app does the same against `http://10.0.2.2:3000`.
+A developer runs `bun run dev`. It starts Postgres in Docker, the API on port 3000 and the web app. The sample app signs in, lists tasks from the database and creates tasks. The Android app does the same against `http://10.0.2.2:3000`.
 
 ## Structure
 

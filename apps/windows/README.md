@@ -1,6 +1,6 @@
-# Effect Pulse for Windows
+# Tasks for Windows
 
-Runs the shared `PulseApp` (`@ns-effect-ui/shared`) natively on Windows with zero WebViews and zero Electron.
+Runs the shared `App` (`@ns-effect-ui/shared`) natively on Windows with zero WebViews and zero Electron.
 
 ## Option 1: Standalone Node-API Host (`@nativescript/windows-napi`)
 

@@ -1,6 +1,6 @@
-# Effect Pulse for Linux
+# Tasks for Linux
 
-Runs the shared `PulseApp` (`@ns-effect-ui/shared`) natively on Linux GTK4 with zero WebViews and zero Electron.
+Runs the shared `App` (`@ns-effect-ui/shared`) natively on Linux GTK4 with zero WebViews and zero Electron.
 
 ## Option 1: Standalone Node-API Host (`@nativescript/linux-napi`)
 

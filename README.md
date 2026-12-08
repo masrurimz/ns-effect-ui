@@ -17,7 +17,7 @@ bun install
 bun run dev:web
 ```
 
-Open the URL printed by Vite. Edit `packages/shared-app/src/app/app.ts` to change the shared Pulse app. Its shared styles are in `packages/shared-app/src/app/styles/`. Platform entry points in `apps/*/src/main.ts` mount the same component with their respective hosts and platform layers.
+Open the URL printed by Vite. Edit `packages/shared-app/src/app/app.ts` to change the shared sample app. Its shared styles are in `packages/shared-app/src/app/styles/`. Platform entry points in `apps/*/src/main.ts` mount the same component with their respective hosts and platform layers.
 
 ## Backend
 

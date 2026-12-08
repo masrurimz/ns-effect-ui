@@ -1,5 +1,5 @@
 export { TriggerHaptic } from "./haptic.ts";
 
-export { FetchPulseSnapshot } from "./snapshot.ts";
+export { FetchSnapshot } from "./snapshot.ts";
 
-export type { PulseSnapshot } from "./snapshot.ts";
+export type { Snapshot } from "./snapshot.ts";

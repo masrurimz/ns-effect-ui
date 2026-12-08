@@ -8,7 +8,8 @@ import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
-import { FetchPulseSnapshot } from "../../../shared/device/index.ts";
+import { FetchSnapshot } from "../../../shared/device/index.ts";
+import { APP_TITLE } from "../../../shared/ui/index.ts";
 import { CreateTaskCommand } from "./create-task.ts";
 import { DeleteTaskCommand } from "./delete-task.ts";
 import { ToggleTaskCommand } from "./toggle-task.ts";
@@ -99,7 +100,7 @@ export const TasksPageNoDeps = Html.component({
   queries: {
     snapshot: {
       args: ({ props }) => ({ cycle: props.syncCycle }),
-      query: FetchPulseSnapshot,
+      query: FetchSnapshot,
     },
     tasks: {
       args: () => ({}),
@@ -112,13 +113,11 @@ export const TasksPageNoDeps = Html.component({
       const remaining = queries.tasks.value.filter((t) => !t.done).length;
 
       return [
-        Head.title(
-          remaining > 0 ? `Effect Pulse (${remaining})` : "Effect Pulse"
-        ),
+        Head.title(remaining > 0 ? `${APP_TITLE} (${remaining})` : APP_TITLE),
       ];
     }
 
-    return [Head.title("Effect Pulse")];
+    return [Head.title(APP_TITLE)];
   },
   init: () => ({}),
   update: {
@@ -268,7 +267,7 @@ export const TasksPageNoDeps = Html.component({
                   )
                   .children(snapshot ? `Rev #${snapshot.revision}` : "Syncing")
               ),
-            h.h1.class("text-2xl font-bold").children("Effect Pulse"),
+            h.h1.class("text-2xl font-bold").children(APP_TITLE),
             h.p
               .class("ep-hero-subtitle text-sm")
               .children(
@@ -679,7 +678,7 @@ export const TasksPage = TasksPageNoDeps.pipe(
   Component.provide(
     Layer.mergeAll(
       TasksQuery.layer,
-      FetchPulseSnapshot.layer,
+      FetchSnapshot.layer,
       CreateTaskCommand.layer,
       ToggleTaskCommand.layer,
       DeleteTaskCommand.layer

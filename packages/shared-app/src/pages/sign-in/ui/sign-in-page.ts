@@ -4,6 +4,7 @@ import { Command, Component, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { AuthFailureReasonSchema } from "../../../shared/auth/index.ts";
+import { APP_TITLE } from "../../../shared/ui/index.ts";
 import { Authenticate, AuthModeSchema } from "./authenticate.ts";
 
 export const SignInPagePropsSchema = Schema.Struct({
@@ -84,7 +85,7 @@ export const SignInPageNoDeps = Html.component({
         h.section
           .class("ep-hero-banner flex flex-col gap-3 p-5 rounded-2xl")
           .children(
-            h.h1.class("text-2xl font-bold").children("Effect Pulse"),
+            h.h1.class("text-2xl font-bold").children(APP_TITLE),
             h.p
               .class("ep-hero-subtitle text-sm")
               .children("Sign in to sync tasks across devices.")

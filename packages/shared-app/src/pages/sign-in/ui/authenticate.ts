@@ -14,7 +14,7 @@ export const AuthModeSchema = Schema.Literals(["sign-in", "sign-up"]);
 export type AuthMode = typeof AuthModeSchema.Type;
 
 export class Authenticate extends Command.Service<Authenticate>()(
-  "pulse/Authenticate",
+  "app/Authenticate",
   {
     args: {
       email: Schema.String,

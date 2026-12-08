@@ -54,9 +54,9 @@ flowchart TD
 ```text
 ns-effect-ui/
 ├── packages/effect-ui/     reused: nstudio host, 5cb34b2 API (18k lines)
-├── packages/shared-app/    reused: Pulse demo app, Play tests
+├── packages/shared-app/    reused: sample app, Play tests
 ├── apps/web/               reused
-├── apps/mobile/            reused: main.ts, Pulse tab + native-lab.ts (409 lines)
+├── apps/mobile/            reused: main.ts, sample app tab + native-lab.ts (409 lines)
 ├── apps/macos, windows, linux/
 └── .github/workflows/publish.yml   publishes the npm package
 ```
@@ -67,11 +67,11 @@ ns-effect-ui/
  ns-effect-ui/
 -├── packages/effect-ui/     reused: nstudio host, 5cb34b2 API (18k lines)
 +├── packages/ui-nativescript/   vendored: nstudio 4.2 port, upstream name @effect/ui-nativescript
- ├── packages/shared-app/    reused: Pulse demo app, Play tests
+ ├── packages/shared-app/    reused: sample app, Play tests
 +│                           extended: 4.2 imports (effect/ui, effect/ui/html, effect/ui/kit)
  ├── apps/web/               reused
--├── apps/mobile/            reused: main.ts, Pulse tab + native-lab.ts (409 lines)
-+├── apps/mobile/            extended: main.ts mounts Pulse only; bench.ts mounts the bench screen
+-├── apps/mobile/            reused: main.ts, sample app tab + native-lab.ts (409 lines)
++├── apps/mobile/            extended: main.ts mounts the sample app only; bench.ts mounts the bench screen
  ├── apps/macos, windows, linux/
 -└── .github/workflows/publish.yml   publishes the npm package
 +└── .github/workflows/
