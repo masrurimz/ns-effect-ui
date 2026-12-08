@@ -1,7 +1,8 @@
 import { expect, layer } from "@effect/vitest";
-import { Database } from "@ns-effect-ui/db";
+import { Database, user } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
 import { TaskSchema } from "@ns-effect-ui/domain";
+import { eq } from "drizzle-orm";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { McpClient, McpProtocol } from "effect/ai";
 import type { McpSchema } from "effect/ai";
@@ -146,8 +147,11 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
         const { databaseUrl } = yield* TestApi;
         const { token, userId } = yield* signUp("admin-mcp@example.com");
         yield* Effect.gen(function* promote() {
-          const sql = yield* Database;
-          yield* sql`UPDATE "user" SET role = 'admin' WHERE id = ${userId}`;
+          const db = yield* Database;
+          yield* db
+            .update(user)
+            .set({ role: "admin" })
+            .where(eq(user.id, userId));
         }).pipe(Effect.provide(Database.layerFromUrl(databaseUrl)));
 
         yield* createAndList().pipe(

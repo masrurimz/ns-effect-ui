@@ -1,8 +1,9 @@
 import { expect, layer } from "@effect/vitest";
 import { TasksRpc } from "@ns-effect-ui/contracts";
-import { Database } from "@ns-effect-ui/db";
+import { Database, user } from "@ns-effect-ui/db";
 import { TestPostgres } from "@ns-effect-ui/db/testing";
 import { Unauthorized } from "@ns-effect-ui/domain";
+import { eq } from "drizzle-orm";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 import {
@@ -168,8 +169,11 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
         const { databaseUrl } = yield* TestApi;
         const { token, userId } = yield* signUp("admin-rpc@example.com");
         yield* Effect.gen(function* promote() {
-          const sql = yield* Database;
-          yield* sql`UPDATE "user" SET role = 'admin' WHERE id = ${userId}`;
+          const db = yield* Database;
+          yield* db
+            .update(user)
+            .set({ role: "admin" })
+            .where(eq(user.id, userId));
         }).pipe(Effect.provide(Database.layerFromUrl(databaseUrl)));
         const client = yield* rpcClient(token);
 

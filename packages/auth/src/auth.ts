@@ -17,7 +17,7 @@ export const makeAuth = (config: {
   readonly trustedOrigins: readonly string[];
 }) => {
   const schema = { account, session, user, verification };
-  const db = drizzle({ client: config.pool, schema });
+  const db = drizzle({ client: config.pool });
 
   return betterAuth({
     baseURL: config.baseURL,

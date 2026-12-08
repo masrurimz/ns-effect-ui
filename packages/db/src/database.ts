@@ -1,18 +1,15 @@
 import { PgClient } from "@effect/sql-pg";
-import { Context, Effect, Layer, Redacted } from "effect";
-import { SqlClient } from "effect/sql";
+import * as PgDrizzle from "drizzle-orm/effect-postgres";
+import type { Effect } from "effect";
+import { Context, Layer, Redacted } from "effect";
 
-export class Database extends Context.Service<Database, SqlClient.SqlClient>()(
-  "db/Database"
-) {
-  static readonly layer = Layer.effect(
-    Database,
-    Effect.gen(function* build() {
-      const sql = yield* SqlClient.SqlClient;
+const dbEffect = PgDrizzle.makeWithDefaults();
 
-      return Database.of(sql);
-    })
-  );
+export class Database extends Context.Service<
+  Database,
+  Effect.Success<typeof dbEffect>
+>()("db/Database") {
+  static readonly layer = Layer.effect(Database, dbEffect);
 
   static readonly layerFromUrl = (url: string) =>
     Database.layer.pipe(

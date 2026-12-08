@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { BunRuntime, BunServices } from "@effect/platform-bun";
+import { sql } from "drizzle-orm";
 import { Config, Effect, FileSystem, Layer } from "effect";
 
 import { Database } from "./database.ts";
@@ -9,14 +10,16 @@ const migrationsDir = fileURLToPath(new URL("../migrations/", import.meta.url));
 
 const migrate = Effect.gen(function* migrate() {
   const fs = yield* FileSystem.FileSystem;
-  const sql = yield* Database;
+  const db = yield* Database;
 
-  const files = (yield* fs.readDirectory(migrationsDir))
-    .filter((file) => file.endsWith(".sql"))
+  const directories = (yield* fs.readDirectory(migrationsDir))
+    .filter((entry) => !entry.endsWith(".sql"))
     .toSorted();
 
   const statements = yield* Effect.all(
-    files.map((file) => fs.readFileString(`${migrationsDir}${file}`))
+    directories.map((directory) =>
+      fs.readFileString(`${migrationsDir}${directory}/migration.sql`)
+    )
   );
 
   const steps = statements
@@ -24,7 +27,7 @@ const migrate = Effect.gen(function* migrate() {
     .map((statement) => statement.trim())
     .filter((statement) => statement.length > 0);
 
-  yield* Effect.forEach(steps, (statement) => sql.unsafe(statement), {
+  yield* Effect.forEach(steps, (statement) => db.execute(sql.raw(statement)), {
     discard: true,
   });
   yield* Effect.logInfo("migrated");
