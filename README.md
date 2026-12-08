@@ -35,6 +35,12 @@ The API reads `PORT` (default 3000) and requires `DATABASE_URL` and `BETTER_AUTH
 
 Run database tests with `bun run test:db`. Database tests use Docker Postgres.
 
+## MCP and LLM
+
+The API serves MCP at `POST /mcp` with the same Better Auth bearer token as the REST and RPC routes. The tools are `tasks.list`, `tasks.create`, `tasks.toggle`, and `tasks.delete`. They call the same handlers and `can()` checks as the HTTP routes, so a viewer can only list tasks and an admin can create, toggle, and delete them.
+
+`packages/llm` exposes `LlmProvider.complete(prompt)`, which returns a stream of `{ id, delta, done }` chunks. `LlmProvider.layerSimulated` is the deterministic layer used in tests. `LlmProvider.layerHttp(baseUrl)` posts to an OpenAI-compatible `/v1/chat/completions` endpoint with `stream: true` and decodes the server-sent events.
+
 ## Commands
 
 Run these commands from the repository root:
