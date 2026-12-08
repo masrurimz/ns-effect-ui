@@ -1,4 +1,10 @@
-import { Forbidden, NotFound, model } from "@ns-effect-ui/domain";
+import {
+  Forbidden,
+  NotFound,
+  model,
+  path,
+  subjectId,
+} from "@ns-effect-ui/domain";
 import type {
   ConditionValue,
   ActionContextFor,
@@ -23,7 +29,9 @@ export interface Ref<R extends string = string> {
   readonly id: string;
 }
 
-export type Authorized<R extends string = string> = ResourceValue<R>;
+export type Authorized<R extends string = string> = ResourceValue & {
+  readonly type: R;
+};
 
 export interface ResourceFacts {
   readonly placements: readonly string[];
@@ -78,23 +86,25 @@ export class Access extends Context.Service<Access, AccessService>()(
   "contracts/Access"
 ) {
   static layerTest(grants: Grants, facts: FactStore): Layer.Layer<Access> {
-    const resolve = <R extends string>(ref: Ref<R>): ResourceValue<R> => {
+    const resolve = <R extends string>(ref: Ref<R>): Authorized<R> => {
       const keyed = facts[`${ref.type}:${ref.id}`] ?? facts[ref.id];
 
       const base = {
         facts: keyed?.facts ?? {},
         id: ref.id,
-        placements: keyed?.placements ?? [],
+        placements: (keyed?.placements ?? []).map((placement) =>
+          path(placement)
+        ),
         type: ref.type,
       };
 
       return keyed?.ownerId === undefined
         ? base
-        : { ...base, ownerId: keyed.ownerId };
+        : { ...base, ownerId: subjectId(keyed.ownerId) };
     };
 
-    const deny = <R extends ActionResourceName<Config, ActionName<Config>>>(
-      resource: ResourceValue<R>,
+    const deny = (
+      resource: ResourceValue,
       decision: Decision | undefined
     ): Effect.Effect<never, Forbidden | NotFound> => {
       const readAction = model.readActionFor(resource.type);

@@ -1,17 +1,27 @@
+import * as Schema from "effect/Schema";
+
+import { ForbidSchema } from "./condition.ts";
+import type { Forbid } from "./condition.ts";
+import { GrantSchema } from "./grants.ts";
 import type { Grant, Grants } from "./grants.ts";
-import type { Forbid, ActionName, ModelConfig } from "./model.ts";
+import type { ActionName, ModelConfig } from "./model.ts";
 import { isWithin, rootOf } from "./scope.ts";
 
-export interface ScopeFilter<
+export const ScopeFilterSchema = Schema.Struct({
+  action: Schema.String,
+  forbids: Schema.Array(ForbidSchema),
+  grants: Schema.Array(GrantSchema),
+  ids: Schema.optional(Schema.Array(Schema.String)),
+  subjectId: Schema.String,
+});
+
+export type ScopeFilter<
   C extends ModelConfig = ModelConfig,
   A extends ActionName<C> = ActionName<C>,
-> {
-  readonly subjectId: string;
+> = Omit<typeof ScopeFilterSchema.Type, "action" | "ids"> & {
   readonly action: A;
-  readonly grants: readonly Grant[];
-  readonly forbids: readonly Forbid[];
   readonly ids?: readonly string[];
-}
+};
 
 const coversGrant = (outer: Grant, inner: Grant): boolean => {
   if (outer.scope === "none") {
@@ -57,7 +67,7 @@ export const filterGrants = <C extends ModelConfig, A extends ActionName<C>>(
 ): ScopeFilter<C, A> => {
   const matching = grants.grants.filter((grant) => grant.action === action);
 
-  const filter = {
+  const filter: ScopeFilter<C, A> = {
     action,
     forbids: model.forbids.filter((forbid) => forbid.actions.includes(action)),
     grants: dropCoveredGrants(matching),

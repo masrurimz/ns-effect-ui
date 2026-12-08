@@ -1,3 +1,4 @@
+import { HashSet, Option, Record } from "effect";
 import type { DateTime } from "effect";
 import type * as Schema from "effect/Schema";
 
@@ -8,9 +9,9 @@ import {
   toCondition,
 } from "./condition.ts";
 import type {
-  Condition,
   ConditionInput,
   ConditionValue,
+  Forbid,
   OperandBuilder,
 } from "./condition.ts";
 import {
@@ -25,6 +26,10 @@ import type { CompiledGrants, Grants, Override, Seat } from "./grants.ts";
 import { filterGrants } from "./scope-filter.ts";
 import type { ScopeFilter } from "./scope-filter.ts";
 import type { Scope } from "./scope.ts";
+
+export { ForbidSchema } from "./condition.ts";
+
+export type { Forbid } from "./condition.ts";
 
 export type ActionKind = "read" | "write" | "create";
 
@@ -147,10 +152,9 @@ export type RoleTableInput<
   };
 };
 
-export type NormalizedRoleTable<
-  C extends ModelConfig,
-  R extends string,
-> = Record<R, Record<ActionName<C>, Scope>>;
+export type RoleTable = Readonly<
+  Record<string, Readonly<Record<string, Scope>>>
+>;
 
 export type WriteAction<C extends ModelConfig> = {
   [A in ActionName<C>]: ActionKindFor<C, A> extends "write"
@@ -183,12 +187,6 @@ export type NoContextAction<C extends ModelConfig> = {
   [A in ActionName<C>]: ActionContextFor<C, A> extends undefined ? A : never;
 }[ActionName<C>];
 
-export interface Forbid<A extends string = string> {
-  readonly name: string;
-  readonly actions: readonly A[];
-  readonly condition: Condition;
-}
-
 export interface ForbidBuilder {
   named: (name: string) => NamedForbidBuilder;
 }
@@ -199,13 +197,9 @@ export interface NamedForbidBuilder {
 
 export interface PolicyBuilders<C extends ModelConfig> {
   forbid: (...actions: [ActionName<C>, ...ActionName<C>[]]) => ForbidBuilder;
-  resource: <F extends FactName<C>>(field: F) => OperandBuilder<"resource", F>;
-  subject: <F extends SubjectField<C>>(
-    field: F
-  ) => OperandBuilder<"subject", F>;
-  context: <F extends ContextField<C, ActionName<C>>>(
-    field: F
-  ) => OperandBuilder<"context", F>;
+  resource: (field: FactName<C>) => OperandBuilder;
+  subject: (field: SubjectField<C>) => OperandBuilder;
+  context: (field: ContextField<C, ActionName<C>>) => OperandBuilder;
 }
 
 export interface Policy<
@@ -221,8 +215,8 @@ export interface AccessModel<C extends ModelConfig = ModelConfig> {
   readonly resources: ModelResources<C>;
   readonly actions: ModelActions<C>;
   readonly ceiling: string;
-  readonly locked: ReadonlySet<string>;
-  readonly roles: NormalizedRoleTable<C, string>;
+  readonly locked: HashSet.HashSet<string>;
+  readonly roles: RoleTable;
   readonly forbids: readonly Forbid[];
   compileGrants: (
     seats: readonly Seat[],
@@ -237,7 +231,7 @@ export interface AccessModel<C extends ModelConfig = ModelConfig> {
   can: <A extends ActionName<C>>(
     grants: Grants,
     action: A,
-    resource: ResourceValue<ActionResourceName<C, A>>,
+    resource: ResourceValue,
     context?: ActionContextFor<C, A>
   ) => boolean;
   canWithContext: <A extends ActionName<C>>(
@@ -260,53 +254,54 @@ export interface AccessModel<C extends ModelConfig = ModelConfig> {
     grants: Grants,
     input: DecideInput<C, A>
   ) => Decision;
-  readActionFor: (resource: ResourceName<C>) => ActionName<C> | undefined;
+  readActionFor: (resource: string) => ActionName<C> | undefined;
 }
 
 export type AnyAccessModel = AccessModel;
 
-const objectFromEntries = <V>(
-  entries: Iterable<readonly [string, V]>
-): Record<string, V> => Object.fromEntries(entries);
-
 const readAction = <C extends ModelConfig>(
   config: C,
-  resource: ResourceName<C>
+  resource: string
 ): ActionName<C> | undefined => {
-  const entry = Object.entries(config.resources).find(
-    ([name]) => name === resource
+  const read = Option.map(
+    Record.get(config.resources, resource),
+    (entry) => entry.read
   );
 
-  const actionNames = Object.keys(config.actions).filter(
-    (action): action is ActionName<C> => Object.hasOwn(config.actions, action)
+  return Option.getOrUndefined(
+    read.pipe(
+      Option.flatMap((readActionName) =>
+        Option.fromUndefinedOr(
+          Record.keys(config.actions).find(
+            (name): name is ActionName<C> => name === readActionName
+          )
+        )
+      )
+    )
   );
-
-  return actionNames.find((action) => action === entry?.[1].read);
 };
 
 const normalizeRoles = <C extends ModelConfig>(
   config: C,
   table: Readonly<Record<string, Partial<Record<ActionName<C>, Scope>>>>
-): NormalizedRoleTable<C, string> => {
-  const actionNames = Object.keys(config.actions).filter(
-    (action): action is ActionName<C> => Object.hasOwn(config.actions, action)
+): RoleTable => {
+  const actionNames = Record.keys(config.actions).filter(
+    (action): action is ActionName<C> => Record.has(config.actions, action)
   );
 
-  const roleNames = Object.keys(table);
-
-  return objectFromEntries(
-    roleNames.map(
-      (role) =>
-        [
-          role,
-          objectFromEntries<Scope>(
-            actionNames.map(
-              (action) => [action, table[role]?.[action] ?? "none"] as const
-            )
-          ),
-        ] as const
-    )
+  const normalizeRow = Record.map(
+    (
+      row: Partial<Record<ActionName<C>, Scope>>
+    ): Readonly<Record<string, Scope>> =>
+      Record.fromEntries(
+        actionNames.map((action): readonly [string, Scope] => [
+          action,
+          row[action] ?? "none",
+        ])
+      )
   );
+
+  return normalizeRow(table);
 };
 
 const builders = <C extends ModelConfig>(): PolicyBuilders<C> => ({
@@ -346,7 +341,7 @@ export const model = <
     config,
     decide: (grants, input) => decideWith(self, grants, input),
     forbids,
-    locked: new Set(config.locked),
+    locked: HashSet.fromIterable(config.locked ?? []),
     readActionFor: (resource) => readAction(config, resource),
     resources: config.resources,
     roles,

@@ -22,9 +22,14 @@ export type {
 
 export {
   and,
+  ConditionSchema,
+  ConditionValuesSchema,
+  ConditionValueSchema,
   context,
   evaluateCondition,
+  FactsSchema,
   not,
+  OperandSchema,
   or,
   resource,
   subject,
@@ -39,26 +44,42 @@ export type {
   ConditionValues,
   Operand,
   OperandBuilder,
-  OperandFor,
   OperandSource,
 } from "./condition.ts";
 
 export {
+  AllowedSchema,
   canDecision,
   checkDecisions,
   decide,
+  DecisionSchema,
+  DeniedReasonSchema,
+  DeniedSchema,
+  ResourceValueSchema,
+  SubjectValueSchema,
   formatTrace,
   secondPassDecision,
 } from "./decide.ts";
 
 export type {
+  Allowed,
   Decision,
   DecideInput,
+  Denied,
   ResourceValue,
   SubjectValue,
 } from "./decide.ts";
 
-export { compileGrants, stripCompiledGrants } from "./grants.ts";
+export {
+  CompiledGrantsSchema,
+  compileGrants,
+  GrantAnchorSchema,
+  GrantSchema,
+  GrantsSchema,
+  OverrideSchema,
+  SeatSchema,
+  stripCompiledGrants,
+} from "./grants.ts";
 
 export type {
   CompiledGrants,
@@ -72,6 +93,7 @@ export type {
 export {
   Access,
   can,
+  ForbidSchema,
   formatTrace as formatTraceForModel,
   model,
   secondPassDecisionForModel,
@@ -97,7 +119,7 @@ export type {
   ModelResources,
   NamedForbidBuilder,
   NoContextAction,
-  NormalizedRoleTable,
+  RoleTable,
   ReadAction,
   ReadActionFor,
   ResourceDef,
@@ -123,14 +145,27 @@ export {
   path,
   pathFromIds,
   pathSegments,
+  roleName,
+  RoleNameSchema,
   rootOf,
   ScopeSchema,
   scopeAtLeast,
   scopeOrder,
+  seatId,
+  SeatIdSchema,
+  subjectId,
+  SubjectIdSchema,
 } from "./scope.ts";
 
-export type { OrgId, OrgPath, Scope } from "./scope.ts";
+export type {
+  OrgId,
+  OrgPath,
+  RoleName,
+  Scope,
+  SeatId,
+  SubjectId,
+} from "./scope.ts";
 
-export { filterGrants } from "./scope-filter.ts";
+export { filterGrants, ScopeFilterSchema } from "./scope-filter.ts";
 
 export type { ScopeFilter } from "./scope-filter.ts";

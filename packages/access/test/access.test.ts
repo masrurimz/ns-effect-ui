@@ -5,9 +5,16 @@ import {
   AuthZenEvaluationSchema,
   AuthZenEvaluationsRequestSchema,
   compileGrants,
+  DeniedSchema,
   formatTrace,
   isWithin,
+  orgId,
+  path,
+  roleName,
   scopeAtLeast,
+  ScopeSchema,
+  seatId,
+  subjectId,
 } from "@ns-effect-ui/access";
 import type {
   CompiledGrants,
@@ -15,6 +22,7 @@ import type {
   NoContextAction,
   ResourceValue,
   ScopeForAction,
+  Seat,
   WriteAction,
 } from "@ns-effect-ui/access";
 import { DateTime } from "effect";
@@ -84,12 +92,12 @@ const seat = (
   orgPath: string,
   userId = "u1",
   extra: { validTo?: DateTime.Utc; orgEndsAt?: DateTime.Utc } = {}
-) => ({
-  id,
-  orgId: orgPath.split(".")[0] ?? orgPath,
-  orgPath,
-  role,
-  userId,
+): Seat => ({
+  id: seatId(id),
+  orgId: orgId(orgPath.split(".")[0] ?? orgPath),
+  orgPath: path(orgPath),
+  role: roleName(role),
+  userId: subjectId(userId),
   validFrom,
   ...extra,
 });
@@ -99,18 +107,22 @@ const task = (
   placements: readonly string[],
   ownerId?: string,
   facts?: ResourceValue["facts"]
-): ResourceValue<"Task"> => {
-  const base: ResourceValue<"Task"> = { facts, id, placements, type: "Task" };
+): ResourceValue => {
+  const base: ResourceValue = {
+    facts,
+    id,
+    placements: placements.map((placement) => path(placement)),
+    type: "Task",
+  };
 
-  return ownerId === undefined ? base : { ...base, ownerId };
+  return ownerId === undefined
+    ? base
+    : { ...base, ownerId: subjectId(ownerId) };
 };
 
-const org = (
-  id: string,
-  placements: readonly string[]
-): ResourceValue<"Org"> => ({
+const org = (id: string, placements: readonly string[]): ResourceValue => ({
   id,
-  placements,
+  placements: placements.map((placement) => path(placement)),
   type: "Org",
 });
 
@@ -131,7 +143,14 @@ const decide = (
   expect(decision).toBeDefined();
   expect(rest).toHaveLength(0);
 
-  return decision ?? { allowed: false, decision: false, reasons: ["missing"] };
+  return (
+    decision ??
+    DeniedSchema.make({
+      allowed: false,
+      decision: false,
+      reasons: ["no_grant"],
+    })
+  );
 };
 
 describe("decide", () => {
@@ -197,7 +216,7 @@ describe("decide", () => {
     const decision = model.decide(grants, {
       action: "task.read",
       resource: task("t1", ["a"], "u2"),
-      subject: { id: "other" },
+      subject: { id: subjectId("other") },
     });
 
     expect(decision.allowed).toBe(false);
@@ -258,7 +277,14 @@ describe("compileGrants", () => {
   it("overrides never narrow", () => {
     const grants = model.compileGrants(
       [seat("s1", "member", "a")],
-      [{ action: "task.read", orgId: "a", role: "member", scope: "self" }],
+      [
+        {
+          action: "task.read",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "self",
+        },
+      ],
       now
     );
 
@@ -271,9 +297,24 @@ describe("compileGrants", () => {
     const grants = model.compileGrants(
       [seat("s1", "member", "a")],
       [
-        { action: "org.create", orgId: "a", role: "member", scope: "subtree" },
-        { action: "task.toggle", orgId: "a", role: "member", scope: "tree" },
-        { action: "org.read", orgId: "a", role: "member", scope: "self" },
+        {
+          action: "org.create",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "subtree",
+        },
+        {
+          action: "task.toggle",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "tree",
+        },
+        {
+          action: "org.read",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "self",
+        },
       ],
       now
     );
@@ -295,8 +336,18 @@ describe("compileGrants", () => {
     const grants = model.compileGrants(
       [seat("s1", "member", "a")],
       [
-        { action: "task.toggle", orgId: "a", role: "member", scope: "tree" },
-        { action: "task.toggle", orgId: "a", role: "member", scope: "subtree" },
+        {
+          action: "task.toggle",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "tree",
+        },
+        {
+          action: "task.toggle",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "subtree",
+        },
       ],
       now
     );
@@ -312,7 +363,14 @@ describe("compileGrants", () => {
   it("unknown roles and actions grant nothing and are reported", () => {
     const grants = model.compileGrants(
       [seat("s1", "ghost", "a"), seat("s2", "member", "a")],
-      [{ action: "task.nope", orgId: "a", role: "member", scope: "own_org" }],
+      [
+        {
+          action: "task.nope",
+          orgId: orgId("a"),
+          role: roleName("member"),
+          scope: "own_org",
+        },
+      ],
       now
     );
 
@@ -324,7 +382,14 @@ describe("compileGrants", () => {
   it("an override on the chair role is dropped", () => {
     const grants = model.compileGrants(
       [seat("s1", "chair", "a")],
-      [{ action: "task.toggle", orgId: "a", role: "chair", scope: "own_org" }],
+      [
+        {
+          action: "task.toggle",
+          orgId: orgId("a"),
+          role: roleName("chair"),
+          scope: "own_org",
+        },
+      ],
       now
     );
 
@@ -341,11 +406,112 @@ describe("compileGrants", () => {
 
       const grants = model.compileGrants(
         [seat("s1", "member", "a")],
-        [{ action, orgId: "a", role: "member", scope: "self" }],
+        [
+          {
+            action,
+            orgId: orgId("a"),
+            role: roleName("member"),
+            scope: "self",
+          },
+        ],
         now
       );
 
       return decide(grants, "task.read", task("t1", ["a"], "u2")).allowed;
+    }
+  );
+});
+
+describe("authorization properties", () => {
+  it.prop(
+    "an override never narrows a grant",
+    [ScopeSchema, Schema.Literals(["a", "a.child", "other"])],
+    ([scope, placement]) => {
+      const seats = [seat("s1", "member", "a")];
+      const baseline = model.compileGrants(seats, [], now);
+
+      const overridden = model.compileGrants(
+        seats,
+        [
+          {
+            action: "task.read",
+            orgId: orgId("a"),
+            role: roleName("member"),
+            scope,
+          },
+        ],
+        now
+      );
+
+      const resource = task("t1", [placement], "u2");
+
+      if (model.can(baseline, "task.read", resource)) {
+        expect(model.can(overridden, "task.read", resource)).toBe(true);
+      }
+    }
+  );
+
+  it.prop(
+    "a locked action is never widened by an override",
+    [ScopeSchema],
+    ([scope]) => {
+      const seats = [seat("s1", "member", "a")];
+      const baseline = model.compileGrants(seats, [], now);
+
+      const overridden = model.compileGrants(
+        seats,
+        [
+          {
+            action: "org.create",
+            orgId: orgId("a"),
+            role: roleName("member"),
+            scope,
+          },
+        ],
+        now
+      );
+
+      expect(model.can(overridden, "org.create", org("a", ["a"]))).toBe(
+        model.can(baseline, "org.create", org("a", ["a"]))
+      );
+    }
+  );
+
+  it.prop(
+    "a subtree grant never matches outside its org path",
+    [Schema.Literals(["a.bc", "a.c", "b", "b.a"])],
+    ([placement]) => {
+      const grants = model.compileGrants([seat("s1", "chair", "a.b")], [], now);
+      expect(model.can(grants, "task.read", task("t1", [placement]))).toBe(
+        false
+      );
+    }
+  );
+
+  it.prop(
+    "a forbid always beats a permit",
+    [Schema.Literals(["a", "a.child"])],
+    ([placement]) => {
+      const grants = model.compileGrants([seat("s1", "chair", "a")], [], now);
+      const resource = org("a", [placement]);
+
+      const permitted = model.decide(grants, {
+        action: "org.seat.assign_member",
+        context: { targetUserId: "u2" },
+        resource,
+        subject: { id: grants.subjectId },
+      });
+
+      const forbidden = model.decide(grants, {
+        action: "org.seat.assign_member",
+        context: { targetUserId: grants.subjectId },
+        resource,
+        subject: { id: grants.subjectId },
+      });
+
+      expect(permitted.allowed).toBe(true);
+      expect(forbidden.allowed).toBe(false);
+      expect(forbidden.reasons).toContain("forbid:no-self-seat");
     }
   );
 });

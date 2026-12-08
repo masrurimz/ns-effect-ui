@@ -1,17 +1,32 @@
 import { describe, expect, it } from "@effect/vitest";
-import { forbids, model, roles } from "@ns-effect-ui/domain";
+import {
+  forbids,
+  model,
+  orgId,
+  path,
+  roleName,
+  roles,
+  seatId,
+  subjectId,
+} from "@ns-effect-ui/domain";
+import type { Seat } from "@ns-effect-ui/domain";
 import { DateTime, Effect } from "effect";
 
 const now = DateTime.makeUnsafe("2026-12-08T00:00:00Z");
 
 const validFrom = DateTime.makeUnsafe("2026-01-01T00:00:00Z");
 
-const seat = (id: string, role: string, orgPath: string, userId = "u1") => ({
-  id,
-  orgId: orgPath.split(".")[0] ?? orgPath,
-  orgPath,
-  role,
-  userId,
+const seat = (
+  id: string,
+  role: string,
+  orgPath: string,
+  userId = "u1"
+): Seat => ({
+  id: seatId(id),
+  orgId: orgId(orgPath.split(".")[0] ?? orgPath),
+  orgPath: path(orgPath),
+  role: roleName(role),
+  userId: subjectId(userId),
   validFrom,
 });
 
@@ -25,8 +40,13 @@ describe("worked example", () => {
 
     const decision = model.decide(grants, {
       action: "task.delete",
-      resource: { id: "t1", ownerId: "u2", placements: ["a.b"], type: "Task" },
-      subject: { id: "u1" },
+      resource: {
+        id: "t1",
+        ownerId: subjectId("u2"),
+        placements: [path("a.b")],
+        type: "Task",
+      },
+      subject: { id: subjectId("u1") },
     });
 
     expect(decision.allowed).toBe(true);
@@ -42,15 +62,15 @@ describe("worked example", () => {
 
     const resource = {
       id: "t1",
-      ownerId: "u2",
-      placements: ["a.b"],
+      ownerId: subjectId("u2"),
+      placements: [path("a.b")],
       type: "Task",
     } as const;
 
     const decision = model.decide(grants, {
       action: "task.delete",
       resource,
-      subject: { id: "u1" },
+      subject: { id: subjectId("u1") },
     });
 
     expect(decision.allowed).toBe(false);
@@ -58,7 +78,7 @@ describe("worked example", () => {
     const read = model.secondPass(grants, {
       action: "task.delete",
       resource,
-      subject: { id: "u1" },
+      subject: { id: subjectId("u1") },
     });
 
     expect(read.allowed).toBe(true);
@@ -80,8 +100,8 @@ describe("no-self-seat forbid", () => {
     const decision = model.decide(grants, {
       action: "org.seat.assign_member",
       context: { targetUserId: "u1" },
-      resource: { id: "a", placements: ["a"], type: "Org" },
-      subject: { id: "u1" },
+      resource: { id: "a", placements: [path("a")], type: "Org" },
+      subject: { id: subjectId("u1") },
     });
 
     expect(decision.allowed).toBe(false);
@@ -98,8 +118,8 @@ describe("no-self-seat forbid", () => {
     const decision = model.decide(grants, {
       action: "org.seat.assign_member",
       context: { targetUserId: "u2" },
-      resource: { id: "a", placements: ["a"], type: "Org" },
-      subject: { id: "u1" },
+      resource: { id: "a", placements: [path("a")], type: "Org" },
+      subject: { id: subjectId("u1") },
     });
 
     expect(decision.allowed).toBe(true);
@@ -115,7 +135,7 @@ describe("no-self-seat forbid", () => {
     const [decision] = model.check(grants, [
       {
         action: "org.seat.assign_member",
-        resource: { id: "a", placements: ["a"], type: "Org" },
+        resource: { id: "a", placements: [path("a")], type: "Org" },
       },
     ]);
 
@@ -143,24 +163,24 @@ describe("client can", () => {
     expect(
       model.can(grants, "task.read", {
         id: "t1",
-        ownerId: "u2",
-        placements: ["a.b"],
+        ownerId: subjectId("u2"),
+        placements: [path("a.b")],
         type: "Task",
       })
     ).toBe(true);
     expect(
       model.can(grants, "task.toggle", {
         id: "t1",
-        ownerId: "u2",
-        placements: ["a.b"],
+        ownerId: subjectId("u2"),
+        placements: [path("a.b")],
         type: "Task",
       })
     ).toBe(false);
     expect(
       model.can(grants, "task.toggle", {
         id: "t1",
-        ownerId: "u1",
-        placements: ["a.b"],
+        ownerId: subjectId("u1"),
+        placements: [path("a.b")],
         type: "Task",
       })
     ).toBe(true);
@@ -179,8 +199,8 @@ describe("effect integration", () => {
       const allowed = yield* Effect.sync(() =>
         model.can(grants, "task.read", {
           id: "t1",
-          ownerId: "u2",
-          placements: ["a.b"],
+          ownerId: subjectId("u2"),
+          placements: [path("a.b")],
           type: "Task",
         })
       );

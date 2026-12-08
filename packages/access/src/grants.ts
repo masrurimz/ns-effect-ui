@@ -1,51 +1,76 @@
-import { DateTime } from "effect";
+import { Array, DateTime, Hash, HashSet, Option, Record } from "effect";
+import * as Schema from "effect/Schema";
 
-import type { AccessModel, ModelConfig, NormalizedRoleTable } from "./model.ts";
-import { compareScopes, path } from "./scope.ts";
-import type { OrgPath, Scope } from "./scope.ts";
+import type { AccessModel, ModelConfig, RoleTable } from "./model.ts";
+import {
+  OrgIdSchema,
+  OrgPathSchema,
+  RoleNameSchema,
+  ScopeSchema,
+  SeatIdSchema,
+  SubjectIdSchema,
+  compareScopes,
+  subjectId,
+} from "./scope.ts";
+import type { Scope } from "./scope.ts";
 
-export interface GrantAnchor {
-  readonly kind: "org";
-  readonly path: OrgPath;
-}
+export const GrantAnchorSchema = Schema.Struct({
+  kind: Schema.Literals(["org"]),
+  path: OrgPathSchema,
+});
 
-export interface Grant<A extends string = string> {
-  readonly action: A;
-  readonly scope: Scope;
-  readonly anchor: GrantAnchor;
-  readonly seatId: string;
-  readonly source: "role" | "override";
-}
+export type GrantAnchor = typeof GrantAnchorSchema.Type;
 
-export interface Grants {
-  readonly subjectId: string;
-  readonly version: string;
-  readonly grants: readonly Grant[];
-}
+export const GrantSchema = Schema.Struct({
+  action: Schema.String,
+  anchor: GrantAnchorSchema,
+  scope: ScopeSchema,
+  seatId: SeatIdSchema,
+  source: Schema.Literals(["role", "override"]),
+});
 
-export interface CompiledGrants extends Grants {
-  readonly unknownRoles: readonly string[];
-  readonly unknownActions: readonly string[];
-}
+export type Grant = typeof GrantSchema.Type;
 
-export interface Seat {
-  readonly id: string;
-  readonly userId: string;
-  readonly orgId: string;
-  readonly orgPath: string;
-  readonly role: string;
-  readonly validFrom: DateTime.Utc;
-  readonly validTo?: DateTime.Utc;
-  readonly orgEndsAt?: DateTime.Utc;
-}
+export const GrantsSchema = Schema.Struct({
+  grants: Schema.Array(GrantSchema),
+  subjectId: SubjectIdSchema,
+  version: Schema.String,
+});
 
-export interface Override {
-  readonly orgId: string;
-  readonly orgPath?: string;
-  readonly role: string;
-  readonly action: string;
-  readonly scope: Scope;
-}
+export type Grants = typeof GrantsSchema.Type;
+
+export const CompiledGrantsSchema = Schema.Struct({
+  grants: Schema.Array(GrantSchema),
+  subjectId: SubjectIdSchema,
+  unknownActions: Schema.Array(Schema.String),
+  unknownRoles: Schema.Array(Schema.String),
+  version: Schema.String,
+});
+
+export type CompiledGrants = typeof CompiledGrantsSchema.Type;
+
+export const SeatSchema = Schema.Struct({
+  id: SeatIdSchema,
+  orgEndsAt: Schema.optional(Schema.DateTimeUtc),
+  orgId: OrgIdSchema,
+  orgPath: OrgPathSchema,
+  role: RoleNameSchema,
+  userId: SubjectIdSchema,
+  validFrom: Schema.DateTimeUtc,
+  validTo: Schema.optional(Schema.DateTimeUtc),
+});
+
+export type Seat = typeof SeatSchema.Type;
+
+export const OverrideSchema = Schema.Struct({
+  action: Schema.String,
+  orgId: OrgIdSchema,
+  orgPath: Schema.optional(OrgPathSchema),
+  role: RoleNameSchema,
+  scope: ScopeSchema,
+});
+
+export type Override = typeof OverrideSchema.Type;
 
 const validSeat = (seat: Seat, now: DateTime.Utc): boolean => {
   if (DateTime.isGreaterThan(seat.validFrom, now)) {
@@ -69,37 +94,32 @@ const validSeat = (seat: Seat, now: DateTime.Utc): boolean => {
   return true;
 };
 
-const hash = (value: string): string => {
-  let result = 0;
-
-  for (let index = 0; index < value.length; index += 1) {
-    result = ((result + (value.codePointAt(index) ?? 0)) * 33) % 4_294_967_296;
-  }
-
-  return result.toString(16).padStart(8, "0");
-};
-
-const grantsVersion = (subjectId: string, grants: readonly Grant[]): string =>
-  hash(
-    JSON.stringify({
-      grants: grants.map((grant) => ({
-        action: grant.action,
-        path: grant.anchor.path,
-        scope: grant.scope,
-        seatId: grant.seatId,
-        source: grant.source,
-      })),
-      subjectId,
-    })
+const grantsVersion = (owner: string, grants: readonly Grant[]): string =>
+  String(
+    Hash.string(
+      JSON.stringify({
+        grants: grants.map((grant) => ({
+          action: grant.action,
+          path: grant.anchor.path,
+          scope: grant.scope,
+          seatId: grant.seatId,
+          source: grant.source,
+        })),
+        subjectId: owner,
+      })
+    )
   );
 
 const actionResource = <C extends ModelConfig>(
   model: AccessModel<C>,
   action: string
 ): string | undefined =>
-  Object.entries(model.config.actions).find(
-    ([entryAction]) => entryAction === action
-  )?.[1].on;
+  Option.getOrUndefined(
+    Option.map(
+      Record.get(model.config.actions, action),
+      (definition) => definition.on
+    )
+  );
 
 const resourceHasOwner = <C extends ModelConfig>(
   model: AccessModel<C>,
@@ -111,10 +131,12 @@ const resourceHasOwner = <C extends ModelConfig>(
     return false;
   }
 
-  return (
-    Object.entries(model.config.resources).find(
-      ([entryResource]) => entryResource === resourceName
-    )?.[1].owner === true
+  return Option.getOrElse(
+    Option.map(
+      Record.get(model.config.resources, resourceName),
+      (resource) => resource.owner === true
+    ),
+    () => false
   );
 };
 
@@ -127,7 +149,7 @@ const isLockedOverride = <C extends ModelConfig>(
     return true;
   }
 
-  if (model.locked.has(override.action)) {
+  if (HashSet.has(model.locked, override.action)) {
     return true;
   }
 
@@ -139,7 +161,7 @@ const isLockedOverride = <C extends ModelConfig>(
     return true;
   }
 
-  const chairScope = roles[model.ceiling]?.[override.action] ?? "none";
+  const chairScope: Scope = roles[model.ceiling]?.[override.action] ?? "none";
 
   return compareScopes(override.scope, chairScope) > 0;
 };
@@ -149,16 +171,18 @@ const collectRoleGrants = <C extends ModelConfig>(
   seat: Seat,
   row: Readonly<Partial<Record<string, Scope>>>,
   grants: Grant[],
-  unknownActions: Set<string>
-): void => {
-  for (const action of Object.keys(row)) {
-    if (!(action in model.actions)) {
-      unknownActions.add(action);
+  unknownActions: HashSet.HashSet<string>
+): HashSet.HashSet<string> => {
+  let unknown = unknownActions;
+
+  for (const action of Record.keys(row)) {
+    if (!Record.has(model.actions, action)) {
+      unknown = HashSet.add(unknown, action);
     }
   }
 
-  for (const action of Object.keys(model.config.actions)) {
-    const scope = row[action] ?? "none";
+  for (const action of Record.keys(model.config.actions)) {
+    const scope: Scope = row[action] ?? "none";
 
     if (scope === "none") {
       continue;
@@ -166,12 +190,14 @@ const collectRoleGrants = <C extends ModelConfig>(
 
     grants.push({
       action,
-      anchor: { kind: "org", path: path(seat.orgPath) },
+      anchor: { kind: "org", path: seat.orgPath },
       scope,
       seatId: seat.id,
       source: "role",
     });
   }
+
+  return unknown;
 };
 
 const collectOverrideGrants = <C extends ModelConfig>(
@@ -181,14 +207,16 @@ const collectOverrideGrants = <C extends ModelConfig>(
   overrides: readonly Override[],
   now: DateTime.Utc,
   grants: Grant[],
-  unknownActions: Set<string>
-): void => {
+  unknownActions: HashSet.HashSet<string>
+): HashSet.HashSet<string> => {
+  let unknown = unknownActions;
+
   for (const seat of seats) {
     if (!validSeat(seat, now)) {
       continue;
     }
 
-    if (!(seat.role in roles)) {
+    if (!Record.has(roles, seat.role)) {
       continue;
     }
 
@@ -205,8 +233,8 @@ const collectOverrideGrants = <C extends ModelConfig>(
         continue;
       }
 
-      if (!(override.action in model.actions)) {
-        unknownActions.add(override.action);
+      if (!Record.has(model.actions, override.action)) {
+        unknown = HashSet.add(unknown, override.action);
         continue;
       }
 
@@ -220,28 +248,39 @@ const collectOverrideGrants = <C extends ModelConfig>(
 
       grants.push({
         action: override.action,
-        anchor: { kind: "org", path: path(seat.orgPath) },
+        anchor: { kind: "org", path: seat.orgPath },
         scope: override.scope,
         seatId: seat.id,
         source: "override",
       });
     }
   }
+
+  return unknown;
 };
 
 export const compileGrants = <C extends ModelConfig>(
   model: AccessModel<C>,
   roles:
-    | NormalizedRoleTable<C, string>
+    | RoleTable
     | Readonly<Record<string, Readonly<Partial<Record<string, Scope>>>>>,
   seats: readonly Seat[],
   overrides: readonly Override[],
   now: DateTime.Utc,
-  subjectId?: string
+  owner?: string
 ): CompiledGrants => {
-  const unknownRoles = new Set<string>();
-  const unknownActions = new Set<string>();
-  const resolvedSubjectId = subjectId ?? seats[0]?.userId ?? "";
+  let unknownRoles: HashSet.HashSet<string> = HashSet.empty();
+
+  let unknownActions: HashSet.HashSet<string> = HashSet.empty();
+
+  const resolvedSubjectId =
+    owner === undefined
+      ? Option.getOrElse(
+          Option.map(Array.head(seats), (seat) => seat.userId),
+          () => subjectId("unknown")
+        )
+      : subjectId(owner);
+
   const grants: Grant[] = [];
 
   for (const seat of seats) {
@@ -249,17 +288,23 @@ export const compileGrants = <C extends ModelConfig>(
       continue;
     }
 
-    const row = roles[seat.role];
+    const row = Option.getOrUndefined(Record.get(roles, seat.role));
 
     if (row === undefined) {
-      unknownRoles.add(seat.role);
+      unknownRoles = HashSet.add(unknownRoles, seat.role);
       continue;
     }
 
-    collectRoleGrants(model, seat, row, grants, unknownActions);
+    unknownActions = collectRoleGrants(
+      model,
+      seat,
+      row,
+      grants,
+      unknownActions
+    );
   }
 
-  collectOverrideGrants(
+  unknownActions = collectOverrideGrants(
     model,
     roles,
     seats,

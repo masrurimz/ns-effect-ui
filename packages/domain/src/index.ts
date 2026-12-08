@@ -1,5 +1,7 @@
 export { forbids, model, roles } from "./access.ts";
 
+export { orgId, path, roleName, seatId, subjectId } from "@ns-effect-ui/access";
+
 export type {
   AnyAccessModel,
   ActionContextFor,

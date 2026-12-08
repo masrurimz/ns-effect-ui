@@ -177,13 +177,13 @@ export const { roles, forbids } = model;
 
 // apps/api write handler
 const toggle = (id: TaskId) =>
-  access.write("task.toggle", { type: "Task", id }, (task) => toggleTask(task));
+  access.write("task.toggle", { type: "Task", id }, undefined, (task) =>
+    toggleTask(task)
+  );
 
 // apps/api bulk handler
 const toggleMany = (ids: ReadonlyArray<TaskId>) =>
-  access.writeMany("task.toggle", { type: "Task", ids }, (scope) =>
-    toggleTasks(scope)
-  );
+  access.writeMany("task.toggle", { ids }, (scope) => toggleTasks(scope));
 
 // apps/api list handler
 const list = Effect.fn("tasks.list")(function* () {
@@ -191,7 +191,7 @@ const list = Effect.fn("tasks.list")(function* () {
 });
 
 // shared-app view, synchronous
-can(grants, "task.delete", task) ? deleteButton(task) : null;
+model.can(grants, "task.delete", task) ? deleteButton(task) : null;
 ```
 
 The compiler enforces eight rules:

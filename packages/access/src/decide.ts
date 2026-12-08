@@ -1,66 +1,93 @@
-import { Option, Result } from "effect";
+import { Array, Match, Option, Result } from "effect";
 import * as Schema from "effect/Schema";
 
-import { FactsSchema, evaluateCondition } from "./condition.ts";
+import {
+  ConditionValueSchema,
+  FactsSchema,
+  evaluateCondition,
+} from "./condition.ts";
 import type { ConditionValue } from "./condition.ts";
 import type { Grants } from "./grants.ts";
 import type {
   AccessModel,
   ActionContextFor,
   ActionName,
-  ActionResourceName,
   ModelConfig,
 } from "./model.ts";
-import { isWithin, rootOf } from "./scope.ts";
+import { OrgPathSchema, SubjectIdSchema, isWithin, rootOf } from "./scope.ts";
 
-export interface ResourceValue<R extends string = string> {
-  readonly facts?: unknown;
-  readonly id: string;
-  readonly ownerId?: string;
-  readonly placements: readonly string[];
-  readonly type: R;
-}
+export const ResourceValueSchema = Schema.Struct({
+  facts: Schema.optional(FactsSchema),
+  id: Schema.String,
+  ownerId: Schema.optional(SubjectIdSchema),
+  placements: Schema.Array(OrgPathSchema),
+  type: Schema.String,
+});
 
-const conditionFacts = (
-  resource: ResourceValue
-): Readonly<Record<string, ConditionValue>> =>
-  Option.getOrElse(
-    Schema.decodeUnknownOption(FactsSchema)(resource.facts ?? {}),
-    () => ({})
-  );
+export type ResourceValue = typeof ResourceValueSchema.Type;
 
-export interface SubjectValue {
-  readonly id: string;
-  readonly [field: string]: ConditionValue;
-}
+export const SubjectValueSchema = Schema.StructWithRest(
+  Schema.Struct({
+    id: SubjectIdSchema,
+  }),
+  [Schema.Record(Schema.String, ConditionValueSchema)]
+);
+
+export type SubjectValue = typeof SubjectValueSchema.Type;
 
 export type DecideInput<C extends ModelConfig, A extends ActionName<C>> = {
   readonly subject: SubjectValue;
   readonly action: A;
-  readonly resource: ResourceValue<ActionResourceName<C, A>>;
+  readonly resource: ResourceValue;
 } & (ActionContextFor<C, A> extends undefined
   ? { readonly context?: undefined }
   : { readonly context: ActionContextFor<C, A> });
 
-export interface Decision {
-  readonly decision: boolean;
-  readonly allowed: boolean;
-  readonly reasons: readonly string[];
-}
+export const DeniedReasonSchema = Schema.Union([
+  Schema.Literal("no_grant"),
+  Schema.Literal("missing_context"),
+  Schema.TemplateLiteral(["forbid:", Schema.String]),
+]);
 
-const deny = (reasons: readonly string[]): Decision => ({
-  allowed: false,
-  decision: false,
-  reasons,
+export const AllowedSchema = Schema.TaggedStruct("Allowed", {
+  allowed: Schema.Literal(true),
+  decision: Schema.Literal(true),
+  reasons: Schema.Array(Schema.String),
 });
+
+export type Allowed = typeof AllowedSchema.Type;
+
+export const DeniedSchema = Schema.TaggedStruct("Denied", {
+  allowed: Schema.Literal(false),
+  decision: Schema.Literal(false),
+  reasons: Schema.Array(DeniedReasonSchema),
+});
+
+export type Denied = typeof DeniedSchema.Type;
+
+export const DecisionSchema = Schema.Union([AllowedSchema, DeniedSchema]);
+
+export type Decision = typeof DecisionSchema.Type;
+
+const deny = (reasons: Denied["reasons"]): Decision =>
+  DeniedSchema.make({ allowed: false, decision: false, reasons });
 
 const allow = (grant: {
   readonly seatId: string;
   readonly source: string;
-}): Decision => ({
-  allowed: true,
-  decision: true,
-  reasons: [`grant:${grant.seatId}:${grant.source}`],
+}): Decision =>
+  AllowedSchema.make({
+    allowed: true,
+    decision: true,
+    reasons: [`grant:${grant.seatId}:${grant.source}`],
+  });
+
+const conditionFacts = (resource: ResourceValue) => ({
+  id: resource.id,
+  ownerId: resource.ownerId,
+  placements: resource.placements,
+  type: resource.type,
+  ...resource.facts,
 });
 
 const grantCovers = (
@@ -92,10 +119,7 @@ const grantCovers = (
 const findActionDef = <C extends ModelConfig>(
   model: AccessModel<C>,
   action: ActionName<C>
-) =>
-  Object.entries(model.config.actions).find(
-    ([entryAction]) => entryAction === action
-  )?.[1];
+) => model.config.actions[action];
 
 const decideInternal = <C extends ModelConfig>(
   model: AccessModel<C>,
@@ -149,11 +173,19 @@ const decideInternal = <C extends ModelConfig>(
   );
 
   if (matchingForbids.length > 0) {
-    return deny(matchingForbids.map((forbid) => `forbid:${forbid.name}`));
+    return deny(
+      matchingForbids.map(
+        (forbid): Denied["reasons"][number] => `forbid:${forbid.name}`
+      )
+    );
   }
 
-  const grant = grants.grants.find(
-    (item) => item.action === action && grantCovers(item, subject.id, resource)
+  const grant = Option.getOrUndefined(
+    Array.findFirst(
+      grants.grants,
+      (item) =>
+        item.action === action && grantCovers(item, subject.id, resource)
+    )
   );
 
   if (grant === undefined) {
@@ -181,7 +213,7 @@ export const canDecision = <C extends ModelConfig, A extends ActionName<C>>(
   model: AccessModel<C>,
   grants: Grants,
   action: A,
-  resource: ResourceValue<ActionResourceName<C, A>>,
+  resource: ResourceValue,
   context?: ActionContextFor<C, A>
 ): boolean =>
   decideInternal(
@@ -238,4 +270,7 @@ export const secondPassDecision = <
 };
 
 export const formatTrace = (decision: Decision): string =>
-  `${decision.allowed ? "allow" : "deny"} ${decision.reasons.join(" ")}`;
+  Match.valueTags(decision, {
+    Allowed: (result) => `allow ${result.reasons.join(" ")}`,
+    Denied: (result) => `deny ${result.reasons.join(" ")}`,
+  });
