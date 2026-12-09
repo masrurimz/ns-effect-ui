@@ -59,6 +59,16 @@ const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(layerWeb)
 );
 
+const darkScheme = globalThis.matchMedia("(prefers-color-scheme: dark)");
+
+const applyColorScheme = () => {
+  document.documentElement.classList.toggle("dark", darkScheme.matches);
+};
+
+applyColorScheme();
+
+darkScheme.addEventListener("change", applyColorScheme);
+
 const appElement = document.querySelector("#app");
 
 const Main =
