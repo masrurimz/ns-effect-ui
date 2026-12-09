@@ -4,10 +4,10 @@
   "private": true,
   "main": "./src/main.ts",
   "scripts": {
-    "ios": "ns run ios --no-hmr",
-    "android": "ns run android --no-hmr",
-    "windows": "ns run windows --no-hmr",
-    "linux": "ns run linux --no-hmr",
+    "ios": "bun --bun ns run ios --no-hmr",
+    "android": "bun --bun ns run android --no-hmr",
+    "windows": "bun --bun ns run windows --no-hmr",
+    "linux": "bun --bun ns run linux --no-hmr",
     "check": "tsc --noEmit"
   },
   "dependencies": {
@@ -23,6 +23,7 @@
     "@nativescript/tailwind": "4.0.10",
     "@nativescript/types": "~9.1.0",
     "@nativescript/vite": "8.0.18",
+    "nativescript": "9.1.2",
     "postcss": "^8.5.0",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
