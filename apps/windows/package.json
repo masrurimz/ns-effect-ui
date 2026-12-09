@@ -11,7 +11,7 @@
   "dependencies": {
     "@effect/ui-nativescript-desktop": "workspace:*",
     "@ns-effect-ui/shared": "workspace:*",
-    "effect": "^4.2.1"
+    "effect": "catalog:"
   },
   "optionalDependencies": {
     "@nativescript/windows-napi": "1.0.0-beta.28"

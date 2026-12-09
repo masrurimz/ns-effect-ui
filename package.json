@@ -4,18 +4,32 @@
   "private": true,
   "description": "One Effect UI codebase on Web, iOS and Android through NativeScript and MasonKit",
   "license": "MIT",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/*"
+    ],
+    "catalog": {
+      "@effect/platform-bun": "4.2.1",
+      "@effect/platform-node": "4.2.1",
+      "@effect/vitest": "4.2.1",
+      "@types/node": "^24.0.0",
+      "drizzle-orm": "1.0.0-rc.6",
+      "effect": "4.2.1",
+      "tailwindcss": "^4.1.0",
+      "typescript": "7.0.2",
+      "vite": "^8.0.0"
+    }
+  },
   "type": "module",
   "scripts": {
+    "postinstall": "effect-tsgo patch --typescript",
     "lint": "oxlint",
     "fmt": "oxfmt --check .",
     "fmt:write": "oxfmt --write .",
-    "typecheck": "for project in packages/access/tsconfig.json packages/domain/tsconfig.json packages/contracts/tsconfig.json packages/db/tsconfig.json packages/identity/tsconfig.json packages/shared-app/tsconfig.json apps/*/tsconfig.json; do effect-tsrs diagnostics --project \"$project\" --strict || exit $?; done",
-    "typecheck:fast": "for project in packages/access/tsconfig.json packages/domain/tsconfig.json packages/contracts/tsconfig.json packages/db/tsconfig.json packages/identity/tsconfig.json packages/shared-app/tsconfig.json apps/*/tsconfig.json; do tsrs --noEmit -p \"$project\" || exit $?; done",
-    "check": "bun run lint && bun run fmt && bun run typecheck && bun --filter '*' check && bun run test",
+    "typecheck": "bun run --sequential --filter '*' check",
+    "check": "bun run lint && bun run fmt && bun run typecheck && bun run check:formal && bun run test",
+    "check:formal": "bun scripts/formal-check.ts",
     "test": "vitest run --maxWorkers=2",
     "test:db": "vitest run --maxWorkers=2 packages/db/test",
     "test:watch": "vitest --maxWorkers=2",
@@ -37,16 +51,17 @@
     "effect": "^4.2.1"
   },
   "devDependencies": {
+    "@effect/tsgo": "0.74.2",
     "@effect/vitest": "^4.2.1",
     "@oxlint/plugins": "1.88.0",
     "@types/node": "^24.0.0",
-    "@yielded/effect-tsrs": "0.2.0",
+    "everystate": "^0.4.6",
     "happy-dom": "^21.0.4",
     "oxfmt": "0.74.0",
     "oxlint": "1.88.0",
     "oxlint-tsgolint": "7.0.2004",
-    "tsrs": "0.18.0-ts7.1.0-dev.20260929",
-    "typescript": "5.9.3",
+    "playwright-core": "1.65.2",
+    "typescript": "7.0.2",
     "ultracite": "8.0.1",
     "vitest": "^4.0.8"
   },

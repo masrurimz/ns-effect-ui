@@ -25,7 +25,9 @@
 ## Tooling
 
 - Use Bun only. Run `bun install`. Run `bun <file>`. Never run `npm install` or `pnpm install`.
-- Run one check command: `bun run check`. It runs lint, format, typecheck, per-workspace checks, and tests.
+- Run one check command: `bun run check`. It runs lint, format, typecheck, formal specs, and tests. `bun run typecheck` runs each workspace `check` script through `bun run --filter`.
+- Formal specs live in `specs/formal/` and run through everystate. See `docs/testing.md` for allocation, oracle rules, and replay commands.
+- Before you claim a user-visible change works, follow `.agents/skills/verify-web/SKILL.md`. Before you change agent writes, approvals, revokes, grant compilation or reorg due logic, follow `.agents/skills/verify-formal/SKILL.md`. Before you write or review a generated or stateful test, follow `.agents/skills/oracle-tests/SKILL.md`.
 - Before you write Effect code, follow `.agents/skills/effect-ts/SKILL.md` (the official Effect-TS skill). It sends you to `node_modules/effect/AGENTS.md`, which covers `effect/ui` too, and to the runnable examples in `node_modules/effect/ai-docs/src/`. Trust the installed version over memory: Effect 3 APIs do not exist here.
 - Before you place or move code in `packages/shared-app/src`, follow `.agents/skills/feature-sliced-design/SKILL.md` (the official FSD v2.1 skill). Where it conflicts with the Layout rules above, the Layout rules win: no `entities/` (that is `packages/domain`), no `widgets/`, kebab-case file names.
 - Before you touch host code under `apps/mobile`, `apps/linux`, `apps/macos`, `apps/windows` or `packages/ui-nativescript*`, check the `.agents/skills/ns-*` skills (official NativeScript skills) for that topic: insets, safe areas, keyboard, CSS support, animations, web globals, error policy, tracing. They assume plain NativeScript views. In this repo, views come from `Html.component` through MasonHost, so apply only the platform facts.
@@ -34,7 +36,7 @@
 
 ## Fence
 
-- Lint runs `oxlint` with the `ultracite` core config, the local plugins in `scripts/`, and the anti-slop rules in `tools/oxlint/anti-slop/`. Format runs `oxfmt`. Types run `effect-tsrs --strict` per workspace tsconfig.
-- Kept rules: no comments in code, no manual Effect runtime in tests, anti-slop pattern rules, and the Effect language-service diagnostics in `tsconfig.base.json`.
+- Lint runs `oxlint` with the `ultracite` core config, the local plugins in `scripts/`, and the anti-slop rules in `tools/oxlint/anti-slop/`. Format runs `oxfmt`. Types run TypeScript 7 `tsc --noEmit` in each workspace `check` script. `postinstall` patches `tsc` with `@effect/tsgo`, so Effect diagnostics fail the same command.
+- Kept rules: no comments in code, no manual Effect runtime in tests, anti-slop pattern rules, and the Effect language-service diagnostics in `tsconfig.effect.json`. Repo projects extend it. Vendored packages extend `tsconfig.base.json` only.
 - Skipped rules: `xstate-effect` (this repo has no XState), `jsdoc/require-param-description` and `jsdoc/require-returns-description` (this repo does not use JSDoc), `unicorn/throw-new-error` (the repo throws typed errors and `Error` literals), `typescript/promise-function-async` (it contradicts the Effect `asyncFunction` diagnostic for `Effect.tryPromise` thunks).
 - The gate must report zero violations. A disable directive needs a `-- reason` and a line in the PR report.

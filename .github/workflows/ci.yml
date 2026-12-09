@@ -11,16 +11,40 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: bun run check
+      - uses: ./.github/actions/setup-bun
+      - run: bun run lint
+      - run: bun run fmt
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
+      - run: bun run --parallel --filter '*' check
+
+  formal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
+      - run: bun run check:formal
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
       - run: bun run test
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
       - run: bun run build:web
 
   android:
@@ -33,13 +57,10 @@ jobs:
           java-version: "21"
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "24"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: npm install -g nativescript
-      - run: ns package-manager set bun
+          node-version: "26"
+      - uses: ./.github/actions/setup-bun
+      - run: bun run ns package-manager set bun
+        working-directory: apps/mobile
       - name: Install Android SDK packages the NativeScript doctor requires
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "platform-tools" > /dev/null
@@ -50,7 +71,7 @@ jobs:
         working-directory: apps/mobile
         run: |
           mkdir -p "$GITHUB_WORKSPACE/android-apk"
-          ns build android --copy-to "$GITHUB_WORKSPACE/android-apk/app.apk"
+          bun run ns build android --copy-to "$GITHUB_WORKSPACE/android-apk/app.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: android-apk
@@ -63,16 +84,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: "24"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: 1.4.4
-      - run: bun install --frozen-lockfile
-      - run: npm install -g nativescript
-      - run: ns package-manager set bun
+          node-version: "26"
+      - uses: ./.github/actions/setup-bun
+      - run: bun run ns package-manager set bun
+        working-directory: apps/mobile
       - name: Build iOS simulator app
         working-directory: apps/mobile
-        run: ns build ios
+        run: bun run ns build ios
       - name: Archive simulator app
         working-directory: apps/mobile/platforms/ios/build/Debug-iphonesimulator
         run: tar -czf "$GITHUB_WORKSPACE/ios-app.tar.gz" ./*.app

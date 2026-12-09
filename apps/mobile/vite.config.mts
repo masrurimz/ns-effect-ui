@@ -36,7 +36,7 @@ process.env.NS_VENDOR_EXCLUDE = rootDeps
   .join(",");
 
 export default defineConfig(({ mode }): UserConfig => {
-  const base = typescriptConfig({ mode });
+  const base = typescriptConfig({ mode }, { typeCheck: false });
 
   return mergeConfig(base, {
     build: {

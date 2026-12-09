@@ -12,13 +12,8 @@ repos:
         language: system
         pass_filenames: false
       - id: typecheck
-        name: effect-tsrs strict diagnostics
+        name: tsc 7 with Effect diagnostics
         entry: bun run typecheck
-        language: system
-        pass_filenames: false
-      - id: typecheck-fast
-        name: bun check
-        entry: bun run typecheck:fast
         language: system
         pass_filenames: false
       - id: test

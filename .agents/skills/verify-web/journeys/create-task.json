@@ -1,0 +1,22 @@
+[
+  { "do": "goto", "path": "/" },
+  { "do": "click", "id": "auth-mode-sign-up" },
+  { "do": "fill", "id": "email-input", "value": "verify@example.com" },
+  { "do": "fill", "id": "password-input", "value": "verify-password-123" },
+  { "do": "shot", "name": "01-sign-up-filled" },
+  { "do": "click", "id": "submit-auth-btn" },
+  { "do": "expect", "id": "new-task-btn" },
+  { "do": "expect", "id": "stat-total", "has": "0" },
+  { "do": "shot", "name": "02-empty-tasks" },
+  { "do": "click", "id": "new-task-btn" },
+  { "do": "expect", "id": "task-composer-dialog" },
+  { "do": "fill", "id": "draft-title-input", "value": "Verify the web journey" },
+  { "do": "click", "id": "submit-task-btn" },
+  { "do": "expect", "text": "Verify the web journey" },
+  { "do": "expect", "id": "stat-total", "has": "1" },
+  { "do": "shot", "name": "03-task-created" },
+  { "do": "reload" },
+  { "do": "expect", "text": "Verify the web journey" },
+  { "do": "sql", "query": "SELECT title FROM tasks", "equals": "Verify the web journey" },
+  { "do": "shot", "name": "04-after-reload" }
+]

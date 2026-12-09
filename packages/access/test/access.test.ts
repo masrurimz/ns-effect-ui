@@ -882,6 +882,43 @@ describe("delegated agents", () => {
     expect(revoked.grants).toEqual([]);
   });
 
+  it("is dead at the exact expiry and revocation instants", () => {
+    const atExpiry = model.compileGrants(
+      [seat("s1", "chair", "a")],
+      [],
+      now,
+      agentSubject("agent1", "u1"),
+      delegation([placement("ledger", "a")], ["task.read"], {
+        expiresAt: now,
+      })
+    );
+
+    const atRevocation = model.compileGrants(
+      [seat("s1", "chair", "a")],
+      [],
+      now,
+      agentSubject("agent1", "u1"),
+      delegation([placement("ledger", "a")], ["task.read"], {
+        expiresAt: DateTime.makeUnsafe("2027-01-01T00:00:00Z"),
+        revokedAt: now,
+      })
+    );
+
+    const justAlive = model.compileGrants(
+      [seat("s1", "chair", "a")],
+      [],
+      now,
+      agentSubject("agent1", "u1"),
+      delegation([placement("ledger", "a")], ["task.read"], {
+        expiresAt: DateTime.makeUnsafe("2026-12-08T00:00:01Z"),
+      })
+    );
+
+    expect(atExpiry.grants).toEqual([]);
+    expect(atRevocation.grants).toEqual([]);
+    expect(justAlive.grants.length).toBeGreaterThan(0);
+  });
+
   it.prop(
     "an agent's grants never exceed its user's grants",
     [

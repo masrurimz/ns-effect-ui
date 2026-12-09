@@ -600,6 +600,7 @@ export class AccessRepo extends Context.Service<
               )
             )
             .orderBy(desc(agentDelegations.createdAt))
+            .for("share", { of: agentDelegations })
             .pipe(Effect.mapError(toDatabaseError));
 
           return yield* Effect.all(

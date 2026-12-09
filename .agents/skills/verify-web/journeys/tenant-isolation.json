@@ -1,0 +1,12 @@
+[
+  { "do": "sql", "query": "SELECT count(*) FROM tasks WHERE title = 'Verify the web journey'", "equals": "1" },
+  { "do": "goto", "path": "/" },
+  { "do": "click", "id": "auth-mode-sign-up" },
+  { "do": "fill", "id": "email-input", "value": "other@example.com" },
+  { "do": "fill", "id": "password-input", "value": "other-password-123" },
+  { "do": "click", "id": "submit-auth-btn" },
+  { "do": "expect", "id": "new-task-btn" },
+  { "do": "expect", "id": "stat-total", "has": "0" },
+  { "do": "expect", "text": "Verify the web journey", "gone": true },
+  { "do": "shot", "name": "01-other-user-empty" }
+]
