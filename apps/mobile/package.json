@@ -4,10 +4,10 @@
   "private": true,
   "main": "./src/main.ts",
   "scripts": {
-    "ios": "bun --bun ns run ios --no-hmr",
-    "android": "bun --bun ns run android --no-hmr",
-    "windows": "bun --bun ns run windows --no-hmr",
-    "linux": "bun --bun ns run linux --no-hmr",
+    "ios": "ns run ios --no-hmr",
+    "android": "ns run android --no-hmr",
+    "windows": "ns run windows --no-hmr",
+    "linux": "ns run linux --no-hmr",
     "check": "tsc --noEmit"
   },
   "dependencies": {

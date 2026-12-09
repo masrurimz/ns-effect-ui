@@ -13,8 +13,10 @@ This guide covers the GitHub Actions builds and the Android benchmark. Use it wh
 | `formal` | Installs with `bun install --frozen-lockfile`, then runs `bun run check:formal`. | None |
 | `test` | Installs with `bun install --frozen-lockfile`, then runs `bun run test`. | None |
 | `web` | Installs with `bun install --frozen-lockfile`, then runs `bun run build:web`. | None |
-| `android` | Sets up JDK 21 and the Bun workspace. It runs the pinned workspace NativeScript CLI under the Bun runtime with `bun run --bun ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. No Node or npm step. | `android-apk`, with `app.apk` at the artifact root |
-| `ios` | Sets up the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI under the Bun runtime, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. No Node or npm step. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
+| `android` | Sets up JDK 21, Node 26 LTS, and the Bun workspace. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
+| `ios` | Sets up Node 26 LTS and the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
+
+Bun installs dependencies and runs every script. Node is only the runtime for the NativeScript CLI. Under the Bun runtime (`bun --bun ns`) the CLI 9.1.2 prints nothing, exits 0, and builds nothing. The artifact upload catches that false pass because it fails when the file is missing.
 
 Every job checks out the repo, then runs `.github/actions/setup-bun`. That composite action pins Bun 1.4.4 and runs `bun install --frozen-lockfile`.
 
