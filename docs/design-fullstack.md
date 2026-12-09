@@ -30,7 +30,7 @@ Dependency rule: apps depend on packages. `domain` depends on nothing. `contract
 
 ```text
 view -> Message -> update -> Command -> RpcClient (HTTP, json) -> /rpc
-  -> RpcMiddleware CurrentUser (Better Auth getSession) -> handler -> can() -> db query
+  -> RpcMiddleware CurrentSubject (Better Auth session or agent credential, tenant) -> handler -> Access -> db query in withTenant
 ```
 
 Constraints that shape this (from the networking audit):
