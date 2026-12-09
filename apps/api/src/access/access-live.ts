@@ -633,11 +633,7 @@ export const AccessLive = Layer.effect(
               return yield* refused.failure;
             })
         ),
-        Effect.flatMap((outcome) =>
-          Result.isFailure(outcome)
-            ? Effect.fail(outcome.failure)
-            : Effect.succeed(outcome.success)
-        )
+        Effect.flatMap(Effect.fromResult)
       );
     };
 

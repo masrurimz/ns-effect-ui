@@ -6,7 +6,7 @@ One gate runs everything locally and in CI.
 bun run check
 ```
 
-`bun run check` runs lint, format, strict types, formal specs, per-workspace checks, and the Vitest suite. Focused iteration runs one test file.
+`bun run check` runs lint, format, TypeScript 7 with Effect diagnostics, formal specs, and the Vitest suite. Focused iteration runs one test file.
 
 ```sh
 bun run test packages/access/test/access.test.ts
@@ -20,7 +20,7 @@ Budget follows the Testing Trophy. Static checks form the base. Integration test
 
 | Layer | Where it lives here | Rule |
 | --- | --- | --- |
-| Static | oxlint, oxfmt, strict Effect types, slice and dependency lint tests | Zero violations. No weakened rules |
+| Static | oxlint, oxfmt, `tsc` 7 with Effect diagnostics, slice and dependency lint tests | Zero violations. No weakened rules |
 | Unit | `packages/access`, `packages/domain`, contracts, type-level assertions | Pure logic with no collaborators |
 | Integration | `packages/db/test` on real Postgres, `apps/api/test` over HTTP, shared-app Layer tests, MasonHost kit tests | Bulk of new tests |
 | Formal | `specs/formal` TLA+ checked by everystate | Lifecycle invariants only. Bounded constants |
@@ -66,7 +66,8 @@ Local everystate runs stay capped at `-workers 2`. CI may raise it.
 ## Bun tooling decisions
 
 - Vitest stays. `@effect/vitest` layer helpers and root aliases drive the suite. `bun test` fails on these files today. Probed suites error because imports register into the Vitest runner. Upstream Bun test support for Effect is an open request with an unmerged compatibility PR. Revisit when that ships.
-- Native `bun check` stays out of the gate for now. Bun 1.4.4 ships a TypeScript 7 checker. It passes the backend packages and fails shared-app with 129 inference errors in three files. Every host app inherits the failure. Pinned TypeScript 5.9 through workspace `tsc --noEmit` scripts plus strict Effect diagnostics stay the one checker. Revisit when Effect UI inference passes under the Bun checker or this repo moves to TypeScript 7. A deliberate probe error confirmed the native checker fails loudly where it runs.
+- TypeScript 7 is the one checker. Every workspace `check` script runs `tsc --noEmit` from the catalog TypeScript 7.0.2. `postinstall` runs `effect-tsgo patch --typescript`, the official Effect TS7 integration, so that `tsc` also reports the Effect diagnostics as ordinary errors. Repo projects extend `tsconfig.effect.json`, which carries the plugin and its rule severities. The vendored `packages/ui-nativescript*` extend plain `tsconfig.base.json` and get type checking without the repo's Effect rules. A planted `Math.random()` failed the shared-app check with `effect(globalRandom)`, which proves the rules run.
+- Native `bun check` stays out. The Bun 1.4.4 checker reports 129 inference errors in shared-app that `tsc` 7.0.2 does not report on the same files. Revisit when the two agree.
 - Shared versions live in the root catalog. `effect`, the `@effect/platform-*` packages, `@effect/vitest`, `drizzle-orm`, `typescript`, `vite`, `tailwindcss`, and `@types/node` resolve through `catalog:` in workspace manifests. Change a version in the root `package.json` workspaces catalog only.
 - Workspace checks run sequentially locally through `bun run --sequential --filter '*' check`. Filter patterns select by name, path, or dependency relation. Dependents of a package run with `bun --filter '...@ns-effect-ui/domain' check`. CI runs the same filter with `--parallel` in its own job.
 - Oxc lint and format stay. Native binaries already beat JS equivalents here.

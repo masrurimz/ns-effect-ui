@@ -9,7 +9,7 @@ This guide covers the GitHub Actions builds and the Android benchmark. Use it wh
 | Job | What it does | Artifact |
 | --- | --- | --- |
 | `lint` | Installs with `bun install --frozen-lockfile`, then runs `bun run lint` and `bun run fmt`. | None |
-| `types` | Installs with `bun install --frozen-lockfile`, then runs `bun run typecheck` and the per-workspace checks. | None |
+| `types` | Installs with `bun install --frozen-lockfile`, which runs the `effect-tsgo patch` postinstall, then runs every workspace `check` script in parallel. | None |
 | `formal` | Installs with `bun install --frozen-lockfile`, then runs `bun run check:formal`. | None |
 | `test` | Installs with `bun install --frozen-lockfile`, then runs `bun run test`. | None |
 | `web` | Installs with `bun install --frozen-lockfile`, then runs `bun run build:web`. | None |
