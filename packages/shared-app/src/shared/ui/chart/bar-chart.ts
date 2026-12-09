@@ -6,7 +6,7 @@ import { Mount, UiSchema } from "effect/ui";
 import { Canvas, Html, HtmlSubscription } from "effect/ui/html";
 
 import { ChartConfigSchema } from "./chart-config.ts";
-import { hitTest, layoutBarChart } from "./chart-layout.ts";
+import { hitTest, layoutBarChart, seriesColor } from "./chart-layout.ts";
 import { chartPalette } from "./chart-palette.ts";
 
 export const BarChartRowSchema = Schema.Record(
@@ -47,17 +47,13 @@ export const BarChartMessageSchema = UiSchema.TaggedEnum({
 export type BarChartMessage = typeof BarChartMessageSchema.Type;
 
 interface MeasurableNode {
-  readonly addEventListener?:
-    | ((type: string, listener: () => void) => void)
-    | undefined;
+  readonly addEventListener: (type: string, listener: () => void) => void;
   readonly clientWidth?: number | undefined;
   readonly getActualSize?: (() => { readonly width: number }) | undefined;
   readonly getBoundingClientRect?:
     | (() => { readonly width: number })
     | undefined;
-  readonly removeEventListener?:
-    | ((type: string, listener: () => void) => void)
-    | undefined;
+  readonly removeEventListener: (type: string, listener: () => void) => void;
 }
 
 const measureNodeWidth = (node: MeasurableNode): number => {
@@ -103,34 +99,21 @@ export const MeasureChartWidth = Mount.makeStream(
           }
         };
 
-        const onLayoutChanged = () => {
-          send();
-        };
-
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
             observer?.disconnect();
-
-            if (node.removeEventListener !== undefined) {
-              node.removeEventListener("layoutChanged", onLayoutChanged);
-            }
+            node.removeEventListener("layoutChanged", send);
           })
         );
         yield* Effect.sync(() => {
           send();
 
           if (typeof ResizeObserver !== "undefined") {
-            try {
-              observer = new ResizeObserver(send);
-              observer.observe(node);
-            } catch {
-              observer = undefined;
-            }
+            observer = new ResizeObserver(send);
+            observer.observe(node);
           }
 
-          if (node.addEventListener !== undefined) {
-            node.addEventListener("layoutChanged", onLayoutChanged);
-          }
+          node.addEventListener("layoutChanged", send);
         });
         yield* Stream.runForEach(changes, () => Effect.void);
       })
@@ -165,22 +148,31 @@ export const BarChart = Html.component({
 
     const palette = chartPalette(model.dark ? "dark" : "light");
 
-    const layout = layoutBarChart({
-      config: h.props.config,
-      data: h.props.data,
-      height: h.props.height,
-      palette,
-      selectedIndex: model.selectedIndex,
-      series: h.props.series,
-      stacked: h.props.stacked,
-      width,
-      xKey: h.props.xKey,
-    });
+    const selectedIndex =
+      model.selectedIndex !== null &&
+      model.selectedIndex >= 0 &&
+      model.selectedIndex < h.props.data.length
+        ? model.selectedIndex
+        : null;
+
+    const layout =
+      h.props.data.length === 0
+        ? // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this field shapes
+          { hits: [], shapes: [] }
+        : layoutBarChart({
+            config: h.props.config,
+            data: h.props.data,
+            height: h.props.height,
+            palette,
+            selectedIndex,
+            series: h.props.series,
+            stacked: h.props.stacked,
+            width,
+            xKey: h.props.xKey,
+          });
 
     const selectedRow =
-      model.selectedIndex === null
-        ? undefined
-        : h.props.data.at(model.selectedIndex);
+      selectedIndex === null ? undefined : h.props.data.at(selectedIndex);
 
     return h.figure
       .id(h.props.id)
@@ -226,9 +218,7 @@ export const BarChart = Html.component({
                 h.props.series.map((key) => {
                   const seriesConfig = h.props.config[key];
 
-                  const color = seriesConfig
-                    ? palette.series[seriesConfig.tone]
-                    : palette.series["chart-1"];
+                  const color = seriesColor(h.props.config, palette, key);
 
                   return h.div
                     .class("flex flex-row items-center gap-1.5")
@@ -257,9 +247,7 @@ export const BarChart = Html.component({
                       h.props.series.map((key) => {
                         const seriesConfig = h.props.config[key];
 
-                        const color = seriesConfig
-                          ? palette.series[seriesConfig.tone]
-                          : palette.series["chart-1"];
+                        const color = seriesColor(h.props.config, palette, key);
 
                         return h.div
                           .class(

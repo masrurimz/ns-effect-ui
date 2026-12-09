@@ -27,13 +27,9 @@ export type ChartPointerListener = (event: ChartPointerEvent) => void;
 
 interface PointerEntry {
   readonly listener: ChartPointerListener;
-  onAbort: () => void;
+  readonly onAbort: () => void;
   readonly signal: AbortSignal | undefined;
   readonly type: ChartPointerType;
-}
-
-interface EntryHolder {
-  current: PointerEntry | undefined;
 }
 
 export interface ChartCanvasRect {
@@ -57,7 +53,6 @@ export interface ChartCanvasFacade {
     listener: ChartPointerListener,
     options?: { readonly signal?: AbortSignal | undefined }
   ) => void;
-  canvasContext: ChartCanvasContext;
   getBoundingClientRect: () => ChartCanvasRect;
   getContext: (type: "2d") => ChartCanvasContext;
   height: number;
@@ -72,9 +67,7 @@ export interface ChartCanvasFacade {
   width: number;
 }
 
-const ignorePointerCapture = (pointerId: number): void => {
-  void pointerId;
-};
+const ignorePointerCapture = (_pointerId: number): void => undefined;
 
 const pointerTypeForAction = (
   action: TouchGestureEventData["action"]
@@ -146,7 +139,6 @@ export class ChartCanvasView extends CanvasView {
       addEventListener: (type, listener, options) => {
         this.addPointerListener(type, listener, options?.signal);
       },
-      canvasContext: context,
       getBoundingClientRect: () => {
         const size = this.getActualSize();
 
@@ -161,16 +153,18 @@ export class ChartCanvasView extends CanvasView {
           y: 0,
         };
       },
-      getContext: () => context,
+      getContext: () => {
+        context.reset();
+
+        return context;
+      },
       get height() {
         return context.backingHeight;
       },
       set height(value: number) {
         context.setBackingSize(context.backingWidth, value);
       },
-      get isConnected() {
-        return true;
-      },
+      isConnected: true,
       ownerDocument: {
         defaultView: {
           devicePixelRatio: Screen.mainScreen.scale,
@@ -203,19 +197,14 @@ export class ChartCanvasView extends CanvasView {
       return;
     }
 
-    const entryHolder: EntryHolder = { current: undefined };
+    // oxlint-disable-next-line eslint/prefer-const -- entry is assigned after onAbort closes over it
+    let entry: PointerEntry;
 
     const onAbort = (): void => {
-      const entry = entryHolder.current;
-
-      if (entry !== undefined) {
-        this.removePointerEntry(entry);
-      }
+      this.removePointerEntry(entry);
     };
 
-    const entry: PointerEntry = { listener, onAbort, signal, type };
-
-    entryHolder.current = entry;
+    entry = { listener, onAbort, signal, type };
 
     if (this.pointerListeners.size === 0) {
       this.on("touch", this.touchHandler);

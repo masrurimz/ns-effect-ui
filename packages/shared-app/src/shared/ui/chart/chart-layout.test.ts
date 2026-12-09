@@ -19,8 +19,6 @@ const data = [
   { day: "Tue", done: 0, open: 1 },
 ];
 
-const emptyData: readonly { day: string; done: number; open: number }[] = [];
-
 const layoutFor = (selectedIndex: number | null) =>
   layoutBarChart({
     config,
@@ -79,27 +77,5 @@ describe("layoutBarChart", () => {
     expect(hitTest(hits, 60, 60)).toBe(0);
     expect(hitTest(hits, 240, 60)).toBe(1);
     expect(hitTest(hits, 2, 2)).toBeNull();
-  });
-
-  it("shows no data yet for empty data", () => {
-    const layout = layoutBarChart({
-      config,
-      data: emptyData,
-      height: 200,
-      palette: chartPalette("light"),
-      selectedIndex: null,
-      series: ["open", "done"],
-      stacked: true,
-      width: 320,
-      xKey: "day",
-    });
-
-    const firstDrawn = layout.shapes.at(0);
-
-    expect(layout.hits).toEqual([]);
-
-    if (firstDrawn !== undefined && Predicate.isTagged("Text")(firstDrawn)) {
-      expect(firstDrawn.content).toBe("No data yet");
-    }
   });
 });

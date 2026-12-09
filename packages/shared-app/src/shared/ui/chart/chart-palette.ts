@@ -6,7 +6,6 @@ export interface ChartPalette {
   readonly axis: string;
   readonly grid: string;
   readonly series: Readonly<Record<ChartTone, string>>;
-  readonly text: string;
 }
 
 const lightPalette: ChartPalette = {
@@ -19,7 +18,6 @@ const lightPalette: ChartPalette = {
     "chart-4": "#e93d82",
     "chart-5": "#171717",
   },
-  text: "#646464",
 };
 
 const darkPalette: ChartPalette = {
@@ -32,7 +30,6 @@ const darkPalette: ChartPalette = {
     "chart-4": "#ee518a",
     "chart-5": "#e5e5e5",
   },
-  text: "#b4b4b4",
 };
 
 export const chartPalette = (scheme: ChartColorScheme): ChartPalette =>

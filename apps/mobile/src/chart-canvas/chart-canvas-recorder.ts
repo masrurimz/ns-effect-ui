@@ -1,18 +1,12 @@
 import type {
   Align,
   Cap,
-  Direction,
   Join,
-  LinearGradient,
   Matrix,
-  PorterDuffXfermode,
   RectF,
   Style,
-  TileMode,
 } from "@nativescript-community/ui-canvas";
 import type { Font } from "@nativescript/core";
-
-import { ChartCanvasGradient } from "./chart-canvas-gradient.ts";
 
 export type CanvasLineCap = "butt" | "round" | "square";
 
@@ -29,26 +23,22 @@ export type CanvasTextBaseline =
   | "middle"
   | "top";
 
-export type CanvasStyle = ChartCanvasGradient | string;
-
 type MatrixValues = [number, number, number, number, number, number];
 
 interface PaintState {
-  fillStyle: CanvasStyle;
+  fillStyle: string;
   font: string;
   globalAlpha: number;
   lineCap: CanvasLineCap;
   lineJoin: CanvasLineJoin;
   lineWidth: number;
-  strokeStyle: CanvasStyle;
+  strokeStyle: string;
   textAlign: CanvasTextAlign;
   textBaseline: CanvasTextBaseline;
-  transform: MatrixValues;
 }
 
-type PathOp =
+type Command =
   | {
-      readonly anticlockwise: boolean;
       readonly endAngle: number;
       readonly radius: number;
       readonly startAngle: number;
@@ -67,40 +57,7 @@ type PathOp =
       readonly x: number;
       readonly y: number;
     }
-  | { readonly type: "lineTo"; readonly x: number; readonly y: number }
-  | { readonly type: "moveTo"; readonly x: number; readonly y: number }
-  | {
-      readonly cpx: number;
-      readonly cpy: number;
-      readonly type: "quadTo";
-      readonly x: number;
-      readonly y: number;
-    }
-  | {
-      readonly height: number;
-      readonly type: "rect";
-      readonly width: number;
-      readonly x: number;
-      readonly y: number;
-    };
-
-type TransformCommand =
-  | { readonly type: "restore" }
-  | { readonly angle: number; readonly type: "rotate" }
-  | { readonly type: "save" }
-  | { readonly type: "scale"; readonly x: number; readonly y: number }
-  | { readonly transform: MatrixValues; readonly type: "setTransform" }
-  | { readonly type: "translate"; readonly x: number; readonly y: number };
-
-type DrawCommand =
-  | {
-      readonly height: number;
-      readonly type: "clearRect";
-      readonly width: number;
-      readonly x: number;
-      readonly y: number;
-    }
-  | { readonly state: PaintState; readonly type: "fill" }
+  | { readonly type: "fill"; readonly state: PaintState }
   | {
       readonly height: number;
       readonly state: PaintState;
@@ -116,7 +73,21 @@ type DrawCommand =
       readonly x: number;
       readonly y: number;
     }
-  | { readonly state: PaintState; readonly type: "stroke" }
+  | { readonly type: "lineTo"; readonly x: number; readonly y: number }
+  | { readonly type: "moveTo"; readonly x: number; readonly y: number }
+  | {
+      readonly cpx: number;
+      readonly cpy: number;
+      readonly type: "quadTo";
+      readonly x: number;
+      readonly y: number;
+    }
+  | { readonly type: "restore" }
+  | { readonly angle: number; readonly type: "rotate" }
+  | { readonly type: "save" }
+  | { readonly type: "scale"; readonly x: number; readonly y: number }
+  | { readonly transform: MatrixValues; readonly type: "setTransform" }
+  | { readonly type: "stroke"; readonly state: PaintState }
   | {
       readonly height: number;
       readonly state: PaintState;
@@ -131,44 +102,29 @@ type DrawCommand =
       readonly type: "strokeText";
       readonly x: number;
       readonly y: number;
-    };
-
-type Command = DrawCommand | PathOp | TransformCommand;
+    }
+  | { readonly type: "translate"; readonly x: number; readonly y: number };
 
 export interface FontMetricsLike {
   readonly ascent: number;
   readonly descent: number;
 }
 
-export interface TextMetricsLike {
-  readonly width: number;
-}
-
 export interface NativePaintLike {
   getFontMetrics: () => FontMetricsLike;
-  measureText: (text: string) => number;
   setAlpha: (alpha: number) => void;
   setAntiAlias: (enabled: boolean) => void;
   setColor: (color: string) => void;
-  setShader: (shader: LinearGradient) => void;
   setStrokeCap: (cap: Cap) => void;
   setStrokeJoin: (join: Join) => void;
   setStrokeWidth: (width: number) => void;
   setStyle: (style: Style) => void;
   setTextAlign: (align: Align) => void;
   setTypeface: (font: Font) => void;
-  setXfermode?: (xfermode: PorterDuffXfermode) => void;
 }
 
 export interface NativePathLike {
   addArc: (rect: RectF, startAngle: number, sweepAngle: number) => void;
-  addRect: (
-    left: number,
-    top: number,
-    right: number,
-    bottom: number,
-    direction: Direction
-  ) => void;
   close: () => void;
   cubicTo: (
     cp1x: number,
@@ -212,17 +168,7 @@ export interface NativeFactories {
   alignCenter: Align;
   alignLeft: Align;
   alignRight: Align;
-  clearXfermode?: PorterDuffXfermode;
   createFont: (font: string) => Font;
-  createLinearGradient: (
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    colors: readonly string[],
-    stops: readonly number[],
-    tileMode: TileMode
-  ) => LinearGradient;
   createMatrix: (values: readonly number[]) => Matrix;
   createPaint: () => NativePaintLike;
   createPath: () => NativePathLike;
@@ -232,20 +178,10 @@ export interface NativeFactories {
     right: number,
     bottom: number
   ) => RectF;
-  directionClockwise: Direction;
   parseCap: (cap: CanvasLineCap) => Cap;
   parseJoin: (join: CanvasLineJoin) => Join;
   styleFill: Style;
   styleStroke: Style;
-  tileClamp: TileMode;
-}
-
-interface ReplayState {
-  readonly canvas: NativeCanvasLike;
-  current: MatrixValues;
-  readonly factories: NativeFactories;
-  path: NativePathLike | undefined;
-  readonly transformStack: MatrixValues[];
 }
 
 const identity = (): MatrixValues => [1, 0, 0, 1, 0, 0];
@@ -284,43 +220,16 @@ const isIdentity = (matrix: MatrixValues): boolean =>
   matrix[4] === 0 &&
   matrix[5] === 0;
 
-const cloneStyle = (style: CanvasStyle): CanvasStyle => {
-  if (!(style instanceof ChartCanvasGradient)) {
-    return style;
-  }
-
-  const gradient = new ChartCanvasGradient(
-    style.x0,
-    style.y0,
-    style.x1,
-    style.y1
-  );
-
-  for (const stop of style.stops) {
-    gradient.addColorStop(stop.offset, stop.color);
-  }
-
-  return gradient;
-};
-
 const cloneState = (state: PaintState): PaintState => ({
-  fillStyle: cloneStyle(state.fillStyle),
+  fillStyle: state.fillStyle,
   font: state.font,
   globalAlpha: state.globalAlpha,
   lineCap: state.lineCap,
   lineJoin: state.lineJoin,
   lineWidth: state.lineWidth,
-  strokeStyle: cloneStyle(state.strokeStyle),
+  strokeStyle: state.strokeStyle,
   textAlign: state.textAlign,
   textBaseline: state.textBaseline,
-  transform: [
-    state.transform[0],
-    state.transform[1],
-    state.transform[2],
-    state.transform[3],
-    state.transform[4],
-    state.transform[5],
-  ],
 });
 
 const defaultState = (): PaintState => ({
@@ -333,15 +242,50 @@ const defaultState = (): PaintState => ({
   strokeStyle: "#000000",
   textAlign: "start",
   textBaseline: "alphabetic",
-  transform: identity(),
 });
 
-const estimateTextWidth = (text: string, font: string): number => {
-  const match = /(?<size>\d+(?:\.\d+)?)px/u.exec(font);
-  const sizeText = match?.groups?.size;
-  const size = sizeText === undefined ? 10 : Number(sizeText);
+const parseAlphaValue = (value: string): number => {
+  const trimmed = value.trim().replace(/\)$/u, "");
 
-  return text.length * size * 0.55;
+  const parsed = trimmed.endsWith("%")
+    ? Number(trimmed.slice(0, -1)) / 100
+    : Number(trimmed);
+
+  return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1;
+};
+
+const colorAlpha = (style: string): number => {
+  if (style === "transparent") {
+    return 0;
+  }
+
+  if (style.startsWith("#")) {
+    const hex = style.slice(1);
+
+    if (hex.length === 4) {
+      const alpha = Number.parseInt(hex.charAt(3), 16);
+
+      return Number.isFinite(alpha) ? (alpha * 17) / 255 : 1;
+    }
+
+    if (hex.length === 8) {
+      const alpha = Number.parseInt(hex.slice(6, 8), 16);
+
+      return Number.isFinite(alpha) ? alpha / 255 : 1;
+    }
+
+    return 1;
+  }
+
+  const slashIndex = style.lastIndexOf("/");
+
+  if (slashIndex !== -1) {
+    return parseAlphaValue(style.slice(slashIndex + 1));
+  }
+
+  const commaIndex = style.lastIndexOf(",");
+
+  return commaIndex === -1 ? 1 : parseAlphaValue(style.slice(commaIndex + 1));
 };
 
 const toMatrixArray = (matrix: MatrixValues): readonly number[] => [
@@ -360,25 +304,15 @@ const nativeAlign = (
   align: CanvasTextAlign,
   factories: NativeFactories
 ): Align => {
-  switch (align) {
-    case "center": {
-      return factories.alignCenter;
-    }
-
-    case "end":
-    case "right": {
-      return factories.alignRight;
-    }
-
-    case "left":
-    case "start": {
-      return factories.alignLeft;
-    }
-
-    default: {
-      return factories.alignLeft;
-    }
+  if (align === "center") {
+    return factories.alignCenter;
   }
+
+  if (align === "end" || align === "right") {
+    return factories.alignRight;
+  }
+
+  return factories.alignLeft;
 };
 
 const baselineOffset = (
@@ -391,28 +325,19 @@ const baselineOffset = (
 
   const metrics = paint.getFontMetrics();
 
-  switch (baseline) {
-    case "bottom": {
-      return -metrics.descent;
-    }
-
-    case "central":
-    case "middle": {
-      return -(metrics.ascent + metrics.descent) / 2;
-    }
-
-    case "hanging": {
-      return -metrics.ascent * 0.8;
-    }
-
-    case "top": {
-      return -metrics.ascent;
-    }
-
-    default: {
-      return 0;
-    }
+  if (baseline === "bottom") {
+    return -metrics.descent;
   }
+
+  if (baseline === "central" || baseline === "middle") {
+    return -(metrics.ascent + metrics.descent) / 2;
+  }
+
+  if (baseline === "hanging") {
+    return -metrics.ascent * 0.8;
+  }
+
+  return -metrics.ascent;
 };
 
 const createNativePaint = (
@@ -428,23 +353,12 @@ const createNativePaint = (
 
   const style = stroke ? state.strokeStyle : state.fillStyle;
 
-  if (style instanceof ChartCanvasGradient) {
-    paint.setShader(
-      factories.createLinearGradient(
-        style.x0,
-        style.y0,
-        style.x1,
-        style.y1,
-        style.stops.map((stop) => stop.color),
-        style.stops.map((stop) => stop.offset),
-        factories.tileClamp
-      )
-    );
-  } else {
-    paint.setColor(style);
-  }
-
-  paint.setAlpha(Math.round(Math.min(1, Math.max(0, state.globalAlpha)) * 255));
+  paint.setColor(style);
+  paint.setAlpha(
+    Math.round(
+      colorAlpha(style) * Math.min(1, Math.max(0, state.globalAlpha)) * 255
+    )
+  );
   paint.setStrokeWidth(state.lineWidth);
   paint.setStrokeCap(factories.parseCap(state.lineCap));
   paint.setStrokeJoin(factories.parseJoin(state.lineJoin));
@@ -457,316 +371,34 @@ const createNativePaint = (
   return paint;
 };
 
-const currentPath = (state: ReplayState): NativePathLike => {
-  state.path ??= state.factories.createPath();
-
-  return state.path;
-};
-
-const replayTransform = (
-  command: TransformCommand,
-  state: ReplayState
-): void => {
-  const { canvas, factories } = state;
-
-  switch (command.type) {
-    case "restore": {
-      canvas.restore();
-      state.current = state.transformStack.pop() ?? identity();
-      break;
-    }
-
-    case "rotate": {
-      canvas.rotate((command.angle * 180) / Math.PI);
-      const cos = Math.cos(command.angle);
-      const sin = Math.sin(command.angle);
-
-      state.current = multiply(state.current, [cos, sin, -sin, cos, 0, 0]);
-      break;
-    }
-
-    case "save": {
-      canvas.save();
-      state.transformStack.push(state.current);
-      break;
-    }
-
-    case "scale": {
-      canvas.scale(command.x, command.y);
-      state.current = multiply(state.current, [
-        command.x,
-        0,
-        0,
-        command.y,
-        0,
-        0,
-      ]);
-      break;
-    }
-
-    case "setTransform": {
-      const inverse = invert(state.current);
-
-      const delta =
-        inverse === undefined
-          ? command.transform
-          : multiply(inverse, command.transform);
-
-      if (!isIdentity(delta)) {
-        // oxlint-disable-next-line unicorn/prefer-spread -- canvas.concat is the native matrix concat API, not Array concat
-        canvas.concat(factories.createMatrix(toMatrixArray(delta)));
-      }
-
-      state.current = command.transform;
-      break;
-    }
-
-    case "translate": {
-      canvas.translate(command.x, command.y);
-      state.current = multiply(state.current, [
-        1,
-        0,
-        0,
-        1,
-        command.x,
-        command.y,
-      ]);
-      break;
-    }
-
-    default: {
-      break;
-    }
-  }
-};
-
-const replayPath = (command: PathOp, state: ReplayState): void => {
-  const { factories } = state;
-
-  switch (command.type) {
-    case "arc": {
-      const rect = factories.createRectF(
-        command.x - command.radius,
-        command.y - command.radius,
-        command.x + command.radius,
-        command.y + command.radius
-      );
-
-      const start = (command.startAngle * 180) / Math.PI;
-
-      const sweep =
-        ((command.endAngle - command.startAngle) *
-          (command.anticlockwise ? -1 : 1) *
-          180) /
-        Math.PI;
-
-      currentPath(state).addArc(rect, start, sweep);
-      break;
-    }
-
-    case "beginPath": {
-      state.path = factories.createPath();
-      break;
-    }
-
-    case "close": {
-      currentPath(state).close();
-      break;
-    }
-
-    case "cubicTo": {
-      currentPath(state).cubicTo(
-        command.cp1x,
-        command.cp1y,
-        command.cp2x,
-        command.cp2y,
-        command.x,
-        command.y
-      );
-      break;
-    }
-
-    case "lineTo": {
-      currentPath(state).lineTo(command.x, command.y);
-      break;
-    }
-
-    case "moveTo": {
-      currentPath(state).moveTo(command.x, command.y);
-      break;
-    }
-
-    case "quadTo": {
-      currentPath(state).quadTo(command.cpx, command.cpy, command.x, command.y);
-      break;
-    }
-
-    case "rect": {
-      currentPath(state).addRect(
-        command.x,
-        command.y,
-        command.x + command.width,
-        command.y + command.height,
-        factories.directionClockwise
-      );
-      break;
-    }
-
-    default: {
-      break;
-    }
-  }
-};
-
-const replayDraw = (command: DrawCommand, state: ReplayState): void => {
-  const { canvas, factories } = state;
-
-  switch (command.type) {
-    case "clearRect": {
-      const paint = factories.createPaint();
-
-      paint.setStyle(factories.styleFill);
-      paint.setColor("transparent");
-      paint.setAlpha(0);
-
-      if (factories.clearXfermode !== undefined) {
-        paint.setXfermode?.(factories.clearXfermode);
-      }
-
-      canvas.drawRect(
-        command.x,
-        command.y,
-        command.x + command.width,
-        command.y + command.height,
-        paint
-      );
-      break;
-    }
-
-    case "fillText": {
-      const paint = createNativePaint(command.state, factories, false, true);
-
-      canvas.drawText(
-        command.text,
-        command.x,
-        command.y + baselineOffset(paint, command.state.textBaseline),
-        paint
-      );
-      break;
-    }
-
-    case "fillRect": {
-      canvas.drawRect(
-        command.x,
-        command.y,
-        command.x + command.width,
-        command.y + command.height,
-        createNativePaint(command.state, factories, false)
-      );
-      break;
-    }
-
-    case "fill": {
-      canvas.drawPath(
-        currentPath(state),
-        createNativePaint(command.state, factories, false)
-      );
-      break;
-    }
-
-    case "strokeText": {
-      const paint = createNativePaint(command.state, factories, true, true);
-
-      canvas.drawText(
-        command.text,
-        command.x,
-        command.y + baselineOffset(paint, command.state.textBaseline),
-        paint
-      );
-      break;
-    }
-
-    case "strokeRect": {
-      canvas.drawRect(
-        command.x,
-        command.y,
-        command.x + command.width,
-        command.y + command.height,
-        createNativePaint(command.state, factories, true)
-      );
-      break;
-    }
-
-    case "stroke": {
-      canvas.drawPath(
-        currentPath(state),
-        createNativePaint(command.state, factories, true)
-      );
-      break;
-    }
-
-    default: {
-      break;
-    }
-  }
-};
-
-const isTransformCommand = (command: Command): command is TransformCommand =>
-  command.type === "save" ||
-  command.type === "restore" ||
-  command.type === "setTransform" ||
-  command.type === "translate" ||
-  command.type === "rotate" ||
-  command.type === "scale";
-
-const isPathCommand = (
-  command: Command
-): command is PathOp | { readonly type: "beginPath" } =>
-  command.type === "beginPath" ||
-  command.type === "arc" ||
-  command.type === "close" ||
-  command.type === "cubicTo" ||
-  command.type === "lineTo" ||
-  command.type === "moveTo" ||
-  command.type === "quadTo" ||
-  command.type === "rect";
-
 export class ChartCanvasRecorder {
   backingHeight = 0;
   backingWidth = 0;
 
   private readonly commands: Command[] = [];
-  private readonly measureTextValue:
-    | ((text: string, font: string) => number)
-    | undefined;
   private readonly onChange: (() => void) | undefined;
   private state: PaintState = defaultState();
   private readonly stateStack: PaintState[] = [];
 
-  constructor(
-    measureTextValue?: (text: string, font: string) => number,
-    onChange?: () => void
-  ) {
-    this.measureTextValue = measureTextValue;
+  constructor(onChange?: () => void) {
     this.onChange = onChange;
   }
 
-  get fillStyle(): CanvasStyle {
-    return this.state.fillStyle;
+  reset(): void {
+    this.commands.length = 0;
+    this.stateStack.length = 0;
+    this.state = defaultState();
+    this.onChange?.();
   }
 
-  set fillStyle(value: CanvasStyle) {
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
+  set fillStyle(value: string) {
     this.state.fillStyle = value;
-    this.changed();
   }
 
-  get strokeStyle(): CanvasStyle {
-    return this.state.strokeStyle;
-  }
-
-  set strokeStyle(value: CanvasStyle) {
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
+  set strokeStyle(value: string) {
     this.state.strokeStyle = value;
-    this.changed();
   }
 
   get globalAlpha(): number {
@@ -775,70 +407,43 @@ export class ChartCanvasRecorder {
 
   set globalAlpha(value: number) {
     this.state.globalAlpha = Math.min(1, Math.max(0, value));
-    this.changed();
   }
 
-  get lineWidth(): number {
-    return this.state.lineWidth;
-  }
-
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
   set lineWidth(value: number) {
     if (Number.isFinite(value) && value >= 0) {
       this.state.lineWidth = value;
     }
-
-    this.changed();
   }
 
-  get lineCap(): CanvasLineCap {
-    return this.state.lineCap;
-  }
-
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
   set lineCap(value: CanvasLineCap) {
     this.state.lineCap = value;
-    this.changed();
   }
 
-  get lineJoin(): CanvasLineJoin {
-    return this.state.lineJoin;
-  }
-
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
   set lineJoin(value: CanvasLineJoin) {
     this.state.lineJoin = value;
-    this.changed();
   }
 
-  get font(): string {
-    return this.state.font;
-  }
-
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
   set font(value: string) {
     this.state.font = value;
-    this.changed();
   }
 
-  get textAlign(): CanvasTextAlign {
-    return this.state.textAlign;
-  }
-
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
   set textAlign(value: CanvasTextAlign) {
     this.state.textAlign = value;
-    this.changed();
   }
 
-  get textBaseline(): CanvasTextBaseline {
-    return this.state.textBaseline;
-  }
-
+  // oxlint-disable-next-line eslint/accessor-pairs -- Canvas.paint assigns this property and never reads it back
   set textBaseline(value: CanvasTextBaseline) {
     this.state.textBaseline = value;
-    this.changed();
   }
 
   save(): void {
     this.stateStack.push(cloneState(this.state));
     this.commands.push({ type: "save" });
-    this.changed();
   }
 
   restore(): void {
@@ -849,7 +454,6 @@ export class ChartCanvasRecorder {
     }
 
     this.commands.push({ type: "restore" });
-    this.changed();
   }
 
   setTransform(
@@ -862,43 +466,23 @@ export class ChartCanvasRecorder {
   ): void {
     const transform: MatrixValues = [a, b, c, d, e, f];
 
-    this.state.transform = transform;
     this.commands.push({ transform, type: "setTransform" });
-    this.changed();
   }
 
   translate(x: number, y: number): void {
-    this.state.transform = multiply(this.state.transform, [1, 0, 0, 1, x, y]);
     this.commands.push({ type: "translate", x, y });
-    this.changed();
   }
 
   rotate(angle: number): void {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-
-    this.state.transform = multiply(this.state.transform, [
-      cos,
-      sin,
-      -sin,
-      cos,
-      0,
-      0,
-    ]);
     this.commands.push({ angle, type: "rotate" });
-    this.changed();
   }
 
   scale(x: number, y: number): void {
-    this.state.transform = multiply(this.state.transform, [x, 0, 0, y, 0, 0]);
     this.commands.push({ type: "scale", x, y });
-    this.changed();
   }
 
-  clearRect(x: number, y: number, width: number, height: number): void {
-    this.commands.push({ height, type: "clearRect", width, x, y });
-    this.changed();
-  }
+  // oxlint-disable-next-line eslint/no-empty-function, eslint/class-methods-use-this -- each draw already receives a fresh native canvas
+  clearRect(): void {}
 
   fillRect(x: number, y: number, width: number, height: number): void {
     this.commands.push({
@@ -909,7 +493,6 @@ export class ChartCanvasRecorder {
       x,
       y,
     });
-    this.changed();
   }
 
   strokeRect(x: number, y: number, width: number, height: number): void {
@@ -921,27 +504,22 @@ export class ChartCanvasRecorder {
       x,
       y,
     });
-    this.changed();
   }
 
   beginPath(): void {
     this.commands.push({ type: "beginPath" });
-    this.changed();
   }
 
   moveTo(x: number, y: number): void {
     this.commands.push({ type: "moveTo", x, y });
-    this.changed();
   }
 
   lineTo(x: number, y: number): void {
     this.commands.push({ type: "lineTo", x, y });
-    this.changed();
   }
 
   quadraticCurveTo(cpx: number, cpy: number, x: number, y: number): void {
     this.commands.push({ cpx, cpy, type: "quadTo", x, y });
-    this.changed();
   }
 
   bezierCurveTo(
@@ -953,17 +531,10 @@ export class ChartCanvasRecorder {
     y: number
   ): void {
     this.commands.push({ cp1x, cp1y, cp2x, cp2y, type: "cubicTo", x, y });
-    this.changed();
   }
 
   closePath(): void {
     this.commands.push({ type: "close" });
-    this.changed();
-  }
-
-  rect(x: number, y: number, width: number, height: number): void {
-    this.commands.push({ height, type: "rect", width, x, y });
-    this.changed();
   }
 
   arc(
@@ -971,11 +542,9 @@ export class ChartCanvasRecorder {
     y: number,
     radius: number,
     startAngle: number,
-    endAngle: number,
-    anticlockwise = false
+    endAngle: number
   ): void {
     this.commands.push({
-      anticlockwise,
       endAngle,
       radius,
       startAngle,
@@ -983,17 +552,14 @@ export class ChartCanvasRecorder {
       x,
       y,
     });
-    this.changed();
   }
 
   fill(): void {
     this.commands.push({ state: cloneState(this.state), type: "fill" });
-    this.changed();
   }
 
   stroke(): void {
     this.commands.push({ state: cloneState(this.state), type: "stroke" });
-    this.changed();
   }
 
   fillText(text: string, x: number, y: number): void {
@@ -1004,7 +570,6 @@ export class ChartCanvasRecorder {
       x,
       y,
     });
-    this.changed();
   }
 
   strokeText(text: string, x: number, y: number): void {
@@ -1015,41 +580,17 @@ export class ChartCanvasRecorder {
       x,
       y,
     });
-    this.changed();
-  }
-
-  measureText(text: string): TextMetricsLike {
-    const width =
-      this.measureTextValue?.(text, this.state.font) ??
-      estimateTextWidth(text, this.state.font);
-
-    return { width };
-  }
-
-  createLinearGradient(
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number
-  ): ChartCanvasGradient {
-    this.changed();
-
-    return new ChartCanvasGradient(x0, y0, x1, y1);
   }
 
   setBackingSize(width: number, height: number): void {
     this.backingWidth = width;
     this.backingHeight = height;
-    this.changed();
   }
 
-  replay(
-    canvas: NativeCanvasLike,
-    factories: NativeFactories,
-    targetSize?: { readonly height: number; readonly width: number }
-  ): void {
-    const targetWidth = targetSize?.width ?? canvas.getWidth();
-    const targetHeight = targetSize?.height ?? canvas.getHeight();
+  // oxlint-disable-next-line eslint/complexity -- one dispatch pass over the closed command union
+  replay(canvas: NativeCanvasLike, factories: NativeFactories): void {
+    const targetWidth = canvas.getWidth();
+    const targetHeight = canvas.getHeight();
 
     const scaleX =
       this.backingWidth > 0 && targetWidth > 0
@@ -1061,12 +602,15 @@ export class ChartCanvasRecorder {
         ? targetHeight / this.backingHeight
         : 1;
 
-    const state: ReplayState = {
-      canvas,
-      current: identity(),
-      factories,
-      path: undefined,
-      transformStack: [],
+    let current = identity();
+    let path: NativePathLike | undefined;
+
+    const transformStack: MatrixValues[] = [];
+
+    const currentPath = (): NativePathLike => {
+      path ??= factories.createPath();
+
+      return path;
     };
 
     canvas.save();
@@ -1077,20 +621,192 @@ export class ChartCanvasRecorder {
       }
 
       for (const command of this.commands) {
-        if (isTransformCommand(command)) {
-          replayTransform(command, state);
-        } else if (isPathCommand(command)) {
-          replayPath(command, state);
-        } else {
-          replayDraw(command, state);
+        // oxlint-disable-next-line eslint/default-case -- the switch covers every command type
+        switch (command.type) {
+          case "arc": {
+            const rect = factories.createRectF(
+              command.x - command.radius,
+              command.y - command.radius,
+              command.x + command.radius,
+              command.y + command.radius
+            );
+
+            const start = (command.startAngle * 180) / Math.PI;
+
+            const sweep =
+              ((command.endAngle - command.startAngle) * 180) / Math.PI;
+
+            currentPath().addArc(rect, start, sweep);
+            break;
+          }
+
+          case "beginPath": {
+            path = factories.createPath();
+            break;
+          }
+
+          case "close": {
+            currentPath().close();
+            break;
+          }
+
+          case "cubicTo": {
+            currentPath().cubicTo(
+              command.cp1x,
+              command.cp1y,
+              command.cp2x,
+              command.cp2y,
+              command.x,
+              command.y
+            );
+            break;
+          }
+
+          case "fill": {
+            canvas.drawPath(
+              currentPath(),
+              createNativePaint(command.state, factories, false)
+            );
+            break;
+          }
+
+          case "fillRect": {
+            canvas.drawRect(
+              command.x,
+              command.y,
+              command.x + command.width,
+              command.y + command.height,
+              createNativePaint(command.state, factories, false)
+            );
+            break;
+          }
+
+          case "fillText": {
+            const paint = createNativePaint(
+              command.state,
+              factories,
+              false,
+              true
+            );
+
+            canvas.drawText(
+              command.text,
+              command.x,
+              command.y + baselineOffset(paint, command.state.textBaseline),
+              paint
+            );
+            break;
+          }
+
+          case "lineTo": {
+            currentPath().lineTo(command.x, command.y);
+            break;
+          }
+
+          case "moveTo": {
+            currentPath().moveTo(command.x, command.y);
+            break;
+          }
+
+          case "quadTo": {
+            currentPath().quadTo(
+              command.cpx,
+              command.cpy,
+              command.x,
+              command.y
+            );
+            break;
+          }
+
+          case "restore": {
+            canvas.restore();
+            current = transformStack.pop() ?? identity();
+            break;
+          }
+
+          case "rotate": {
+            canvas.rotate((command.angle * 180) / Math.PI);
+            const cos = Math.cos(command.angle);
+            const sin = Math.sin(command.angle);
+
+            current = multiply(current, [cos, sin, -sin, cos, 0, 0]);
+            break;
+          }
+
+          case "save": {
+            canvas.save();
+            transformStack.push(current);
+            break;
+          }
+
+          case "scale": {
+            canvas.scale(command.x, command.y);
+            current = multiply(current, [command.x, 0, 0, command.y, 0, 0]);
+            break;
+          }
+
+          case "setTransform": {
+            const inverse = invert(current);
+
+            const delta =
+              inverse === undefined
+                ? command.transform
+                : multiply(inverse, command.transform);
+
+            if (!isIdentity(delta)) {
+              // oxlint-disable-next-line unicorn/prefer-spread -- canvas.concat is the native matrix concat API, not Array concat
+              canvas.concat(factories.createMatrix(toMatrixArray(delta)));
+            }
+
+            current = command.transform;
+            break;
+          }
+
+          case "stroke": {
+            canvas.drawPath(
+              currentPath(),
+              createNativePaint(command.state, factories, true)
+            );
+            break;
+          }
+
+          case "strokeRect": {
+            canvas.drawRect(
+              command.x,
+              command.y,
+              command.x + command.width,
+              command.y + command.height,
+              createNativePaint(command.state, factories, true)
+            );
+            break;
+          }
+
+          case "strokeText": {
+            const paint = createNativePaint(
+              command.state,
+              factories,
+              true,
+              true
+            );
+
+            canvas.drawText(
+              command.text,
+              command.x,
+              command.y + baselineOffset(paint, command.state.textBaseline),
+              paint
+            );
+            break;
+          }
+
+          case "translate": {
+            canvas.translate(command.x, command.y);
+            current = multiply(current, [1, 0, 0, 1, command.x, command.y]);
+            break;
+          }
         }
       }
     } finally {
       canvas.restore();
     }
-  }
-
-  private changed(): void {
-    this.onChange?.();
   }
 }

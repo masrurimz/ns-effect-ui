@@ -102,14 +102,7 @@ const rowTotal = (values: readonly number[], stacked: boolean): number => {
   return total;
 };
 
-const topSeriesIndex = (
-  values: readonly number[],
-  stacked: boolean
-): number => {
-  if (!stacked) {
-    return -1;
-  }
-
+const topSeriesIndex = (values: readonly number[]): number => {
   let top = -1;
 
   for (const [seriesIndex, value] of values.entries()) {
@@ -121,19 +114,27 @@ const topSeriesIndex = (
   return top;
 };
 
+export const seriesColor = (
+  config: ChartConfig,
+  palette: ChartPalette,
+  key: string
+): string => {
+  const seriesConfig = config[key];
+
+  return seriesConfig
+    ? palette.series[seriesConfig.tone]
+    : palette.series["chart-1"];
+};
+
 const segmentFill = (
   config: ChartConfig,
   palette: ChartPalette,
   key: string,
   dimmed: boolean
 ): string => {
-  const seriesConfig = config[key];
+  const color = seriesColor(config, palette, key);
 
-  const toneColor = seriesConfig
-    ? palette.series[seriesConfig.tone]
-    : palette.series["chart-1"];
-
-  return dimmed ? withAlpha(toneColor, 0.35) : toneColor;
+  return dimmed ? withAlpha(color, 0.35) : color;
 };
 
 export const layoutBarChart = <Row extends Record<string, string | number>>(
@@ -162,24 +163,6 @@ export const layoutBarChart = <Row extends Record<string, string | number>>(
   const plotWidth = plotRight - plotLeft;
 
   const plotHeight = plotBottom - plotTop;
-
-  if (data.length === 0) {
-    return {
-      hits: [],
-      // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this field shapes
-      shapes: [
-        Canvas.Text({
-          align: "center",
-          baseline: "middle",
-          content: "No data yet",
-          fill: palette.axis,
-          font: axisFont,
-          x: width / 2,
-          y: height / 2,
-        }),
-      ],
-    };
-  }
 
   let maxValue = 0;
 
@@ -248,7 +231,7 @@ export const layoutBarChart = <Row extends Record<string, string | number>>(
 
     const values = seriesValues(row, series);
 
-    const topIndex = topSeriesIndex(values, stacked);
+    const topIndex = topSeriesIndex(values);
 
     let cumulative = 0;
 

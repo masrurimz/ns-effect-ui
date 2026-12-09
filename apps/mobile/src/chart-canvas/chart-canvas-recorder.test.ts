@@ -1,14 +1,10 @@
 import type {
   Align,
   Cap,
-  Direction,
   Join,
-  LinearGradient,
   Matrix,
-  PorterDuffXfermode,
   RectF,
   Style,
-  TileMode,
 } from "@nativescript-community/ui-canvas";
 import type { Font } from "@nativescript/core";
 import { Canvas } from "effect/ui/html";
@@ -32,13 +28,11 @@ interface FakePaintState {
   antiAlias?: boolean;
   color?: string;
   font?: Font;
-  shader?: LinearGradient;
   strokeCap?: Cap;
   strokeJoin?: Join;
   strokeWidth?: number;
   style?: Style;
   textAlign?: Align;
-  xfermode?: PorterDuffXfermode;
 }
 
 interface FakePaint extends NativePaintLike {
@@ -63,7 +57,6 @@ const createFakePaint = (): FakePaint => {
 
   return {
     getFontMetrics: () => ({ ascent: -10, descent: 2 }),
-    measureText: (text) => text.length * 5,
     setAlpha: (alpha) => {
       state.alpha = alpha;
     },
@@ -72,9 +65,6 @@ const createFakePaint = (): FakePaint => {
     },
     setColor: (color) => {
       state.color = color;
-    },
-    setShader: (shader) => {
-      state.shader = shader;
     },
     setStrokeCap: (cap) => {
       state.strokeCap = cap;
@@ -94,9 +84,6 @@ const createFakePaint = (): FakePaint => {
     setTypeface: (font) => {
       state.font = font;
     },
-    setXfermode: (xfermode) => {
-      state.xfermode = xfermode;
-    },
     state,
   };
 };
@@ -107,9 +94,6 @@ const createFakePath = (): FakePath => {
   return {
     addArc: (rect, startAngle, sweepAngle) => {
       ops.push(["addArc", rect, startAngle, sweepAngle]);
-    },
-    addRect: (left, top, right, bottom, direction) => {
-      ops.push(["addRect", left, top, right, bottom, direction]);
     },
     close: () => {
       ops.push(["close"]);
@@ -182,9 +166,9 @@ const replayRecorder = (recorder: ChartCanvasRecorder) => {
     alignCenter: token<Align>("center"),
     alignLeft: token<Align>("left"),
     alignRight: token<Align>("right"),
-    clearXfermode: token<PorterDuffXfermode>("clear"),
+
     createFont: (font) => token<Font>(`font:${font}`),
-    createLinearGradient: () => token<LinearGradient>("linear-gradient"),
+
     createMatrix: (values) => token<Matrix>(`matrix:${values.join(",")}`),
     createPaint: () => {
       const paint = createFakePaint();
@@ -202,12 +186,11 @@ const replayRecorder = (recorder: ChartCanvasRecorder) => {
     },
     createRectF: (left, top, right, bottom) =>
       token<RectF>(`rect:${left},${top},${right},${bottom}`),
-    directionClockwise: token<Direction>("cw"),
+
     parseCap: (cap) => token<Cap>(`cap:${cap}`),
     parseJoin: (join) => token<Join>(`join:${join}`),
     styleFill: token<Style>("fill"),
     styleStroke: token<Style>("stroke"),
-    tileClamp: token<TileMode>("clamp"),
   };
 
   recorder.replay(fakeCanvas.canvas, factories);
@@ -246,25 +229,17 @@ describe("ChartCanvasRecorder", () => {
     const result = replayRecorder(recorder);
     const rectCalls = result.calls.filter((call) => call.method === "drawRect");
 
-    expect(rectCalls).toHaveLength(3);
-    expect(rectCalls[0]?.args.slice(0, 4)).toEqual([0, 0, 100, 50]);
+    expect(rectCalls).toHaveLength(2);
+    expect(rectCalls[0]?.args.slice(0, 4)).toEqual([10, 5, 40, 25]);
     expect(result.paints[0]?.state).toEqual(
-      expect.objectContaining({
-        alpha: 0,
-        color: "transparent",
-        xfermode: { name: "clear" },
-      })
-    );
-    expect(rectCalls[1]?.args.slice(0, 4)).toEqual([10, 5, 40, 25]);
-    expect(result.paints[1]?.state).toEqual(
       expect.objectContaining({
         alpha: 255,
         color: "#ff0000",
         style: { name: "fill" },
       })
     );
-    expect(rectCalls[2]?.args.slice(0, 4)).toEqual([10, 5, 40, 25]);
-    expect(result.paints[2]?.state).toEqual(
+    expect(rectCalls[1]?.args.slice(0, 4)).toEqual([10, 5, 40, 25]);
+    expect(result.paints[1]?.state).toEqual(
       expect.objectContaining({
         alpha: 255,
         color: "#00ff00",
@@ -274,6 +249,86 @@ describe("ChartCanvasRecorder", () => {
         style: { name: "stroke" },
       })
     );
+  });
+
+  it("multiplies a translucent fill alpha by global alpha", () => {
+    const recorder = new ChartCanvasRecorder();
+
+    paintScene(recorder, [
+      Canvas.Rect({
+        fill: "rgba(0,144,255,0.35)",
+        height: 20,
+        width: 30,
+        x: 10,
+        y: 5,
+      }),
+    ]);
+
+    const dimmed = replayRecorder(recorder);
+
+    expect(dimmed.paints[0]?.state.alpha).toBe(89);
+
+    const grouped = new ChartCanvasRecorder();
+
+    paintScene(grouped, [
+      Canvas.Group({
+        opacity: 0.5,
+        // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this field shapes
+        shapes: [
+          Canvas.Rect({
+            fill: "rgba(0,144,255,0.35)",
+            height: 20,
+            width: 30,
+            x: 10,
+            y: 5,
+          }),
+        ],
+      }),
+    ]);
+
+    const dimmedGroup = replayRecorder(grouped);
+
+    expect(dimmedGroup.paints[0]?.state.alpha).toBe(45);
+  });
+
+  it("reset clears the previous scene and notifies once", () => {
+    let changes = 0;
+
+    const recorder = new ChartCanvasRecorder(() => {
+      changes += 1;
+    });
+
+    paintScene(recorder, [
+      Canvas.Rect({
+        fill: "#ff0000",
+        height: 20,
+        width: 30,
+        x: 10,
+        y: 5,
+      }),
+    ]);
+
+    expect(changes).toBe(0);
+
+    recorder.reset();
+
+    expect(changes).toBe(1);
+
+    paintScene(recorder, [
+      Canvas.Rect({
+        fill: "#00ff00",
+        height: 10,
+        width: 10,
+        x: 1,
+        y: 2,
+      }),
+    ]);
+
+    const result = replayRecorder(recorder);
+    const rectCalls = result.calls.filter((call) => call.method === "drawRect");
+
+    expect(rectCalls).toHaveLength(1);
+    expect(result.paints[0]?.state.color).toBe("#00ff00");
   });
 
   it("records a path scene as native path operations", () => {
@@ -314,10 +369,10 @@ describe("ChartCanvasRecorder", () => {
       ["cubicTo", 10, 40, 40, 40, 50, 20],
       ["close"],
     ]);
-    expect(result.paints[1]?.state).toEqual(
+    expect(result.paints[0]?.state).toEqual(
       expect.objectContaining({ color: "#123456", style: { name: "fill" } })
     );
-    expect(result.paints[2]?.state).toEqual(
+    expect(result.paints[1]?.state).toEqual(
       expect.objectContaining({
         color: "#abcdef",
         strokeCap: { name: "cap:round" },
@@ -348,7 +403,7 @@ describe("ChartCanvasRecorder", () => {
 
     expect(textCalls).toHaveLength(1);
     expect(textCalls[0]?.args.slice(0, 3)).toEqual(["12", 36, 24]);
-    expect(result.paints[1]?.state).toEqual(
+    expect(result.paints[0]?.state).toEqual(
       expect.objectContaining({
         color: "#111111",
         font: { name: "font:11px sans-serif" },

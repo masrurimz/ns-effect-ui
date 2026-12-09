@@ -1,17 +1,12 @@
 import {
   Align,
   Cap,
-  Direction,
   Join,
-  LinearGradient,
   Matrix,
   Paint,
   Path,
-  PorterDuffMode,
-  PorterDuffXfermode,
   RectF,
   Style,
-  TileMode,
 } from "@nativescript-community/ui-canvas";
 import type { Canvas as NativeCanvas } from "@nativescript-community/ui-canvas";
 import { Font } from "@nativescript/core";
@@ -55,22 +50,11 @@ const createNativeFont = (font: string): Font => {
   return nativeFont;
 };
 
-const measureNativeText = (text: string, font: string): number => {
-  const paint = new Paint();
-
-  paint.setTypeface(createNativeFont(font));
-
-  return paint.measureText(text);
-};
-
 const nativeFactories: NativeFactories = {
   alignCenter: Align.CENTER,
   alignLeft: Align.LEFT,
   alignRight: Align.RIGHT,
-  clearXfermode: new PorterDuffXfermode(PorterDuffMode.CLEAR),
   createFont: (font) => createNativeFont(font),
-  createLinearGradient: (x0, y0, x1, y1, colors, stops, tileMode) =>
-    new LinearGradient(x0, y0, x1, y1, [...colors], [...stops], tileMode),
   createMatrix: (values) => {
     const matrix = new Matrix();
 
@@ -82,7 +66,6 @@ const nativeFactories: NativeFactories = {
   createPath: () => new Path(),
   createRectF: (left, top, right, bottom) =>
     new RectF(left, top, right, bottom),
-  directionClockwise: Direction.CW,
   parseCap: (cap) => {
     if (cap === "round") {
       return Cap.ROUND;
@@ -107,14 +90,9 @@ const nativeFactories: NativeFactories = {
   },
   styleFill: Style.FILL,
   styleStroke: Style.STROKE,
-  tileClamp: TileMode.CLAMP,
 };
 
 export class ChartCanvasContext extends ChartCanvasRecorder {
-  constructor(onChange?: () => void) {
-    super(measureNativeText, onChange);
-  }
-
   replayNative(canvas: NativeCanvas): void {
     // SAFETY: ui-canvas Canvas implements the recorder canvas subset through its Paint and Path classes.
     // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- replay treats native objects through a structural subset
