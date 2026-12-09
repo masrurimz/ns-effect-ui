@@ -56,7 +56,7 @@ Non-functional:
 
 AuthZEN calls the access target a `subject`. Audit also names the `actor` that performed the request. For a user these identify the same user. For an agent the actor is the agent and the subject is its delegating user.
 
-`packages/identity` owns who is calling. It owns users, sessions, bearer tokens, agent principals and delegations, and API keys. `packages/access` owns what a caller may do. Org structure is not a package. It stays in the `orgs` feature folder in each of domain, contracts, db, and api.
+`packages/identity` owns who is calling. It owns users, sessions, bearer tokens, agent principals and delegations, and API keys. `packages/access` owns what a caller may do. Org structure is not a package. It stays in the `orgs` feature folder in each of domain, contracts, db, and api. In `packages/db`, dated reorg tables (`org_edges`, `org_change_events`) and the reorg repository live in the opt-in `reorgs/` folder, and `org_capabilities` lives in the opt-in `capabilities/` folder. A project that does not need dated reorg history or the example capability table deletes those two folders and their migrations. Agents, delegations, and approvals stay core in `access/`.
 
 ### What the code takes from gatehouse-effect
 
@@ -286,7 +286,7 @@ apps/api/               fact loader, middleware, AuthZEN endpoints, policy combi
 | --- | --- | --- |
 | `packages/access` | The model, grant compiler, fixed pure `decide`, filters, schemas, and client `can` | `effect` |
 | `packages/domain` | Product hierarchies, kind rules, role table, and forbids | `access` |
-| `packages/db` | Tenant-scoped orgs, dated edges, seats, paths, delegations, approvals, audit, and `scopeWhere` | `access`, `domain` |
+| `packages/db` | Tenant-scoped orgs, seats, paths, delegations, approvals, audit, and `scopeWhere`, plus opt-in `reorgs/` (dated edges and change events) and `capabilities/` (`org_capabilities`) folders | `access`, `domain` |
 | Product modules | Their own dated capability tables and immutable owner snapshots | `db`, `domain` |
 | `packages/identity` | Users, sessions, bearer tokens, agent principals, delegations, and API keys | `db` |
 | `apps/api` | `AccessLive`, subject and tenant middleware, authorization handlers, and AuthZEN endpoints | packages above |

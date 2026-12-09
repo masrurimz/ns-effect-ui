@@ -14,7 +14,9 @@ export {
 
 export { scopeWhere } from "./access/scope-where.ts";
 
-export { Database, currentTenantId, listDueReorgTenants } from "./database.ts";
+export { Database, currentTenantId } from "./database.ts";
+
+export { listDueReorgTenants } from "./reorgs/reorg-repo.ts";
 
 export type { DatabaseClient, DatabaseService } from "./database.ts";
 

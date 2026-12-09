@@ -12,13 +12,7 @@ import {
 } from "../../src/access/schema.ts";
 import { user } from "../../src/auth/schema.ts";
 import { Database } from "../../src/database.ts";
-import {
-  invites,
-  orgChangeEvents,
-  orgKinds,
-  orgPaths,
-  orgs,
-} from "../../src/orgs/schema.ts";
+import { invites, orgKinds, orgPaths, orgs } from "../../src/orgs/schema.ts";
 import { tasks } from "../../src/tasks/schema.ts";
 import { TestPostgres } from "../support/postgres.ts";
 
@@ -201,39 +195,6 @@ layer(TestPostgres.layer, {
           );
 
           expect(second.map((row) => row.id)).toEqual(["task-other"]);
-        }).pipe(
-          Effect.provide(Database.layer),
-          Effect.provideService(ConfigProvider.ConfigProvider, provider)
-        );
-      })
-  );
-
-  it.effect(
-    "list_due_reorg_tenants returns tenants with due unapplied events",
-    () =>
-      Effect.gen(function* dueTenants() {
-        const url = yield* (yield* TestPostgres).database;
-        const provider = ConfigProvider.fromEnv({ env: { DATABASE_URL: url } });
-
-        yield* Effect.gen(function* check() {
-          const db = yield* Database;
-          yield* seedBase;
-
-          yield* db.withTenant(
-            Tenant,
-            db.insert(orgChangeEvents).values({
-              actorId: "inviter",
-              effectiveAt: date("2026-12-01T00:00:00Z"),
-              id: "event-1",
-              tenantId: Tenant,
-            })
-          );
-
-          const rows = yield* db.execute(
-            sql`SELECT tenant_id FROM list_due_reorg_tenants()`
-          );
-
-          expect(rows.rows).toEqual([{ tenant_id: Tenant }]);
         }).pipe(
           Effect.provide(Database.layer),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)

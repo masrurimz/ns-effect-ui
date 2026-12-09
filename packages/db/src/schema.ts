@@ -1,12 +1,8 @@
-export {
-  invites,
-  orgCapabilities,
-  orgChangeEvents,
-  orgEdges,
-  orgKinds,
-  orgPaths,
-  orgs,
-} from "./orgs/schema.ts";
+export { invites, orgKinds, orgPaths, orgs } from "./orgs/schema.ts";
+
+export { orgCapabilities } from "./capabilities/schema.ts";
+
+export { orgChangeEvents, orgEdges } from "./reorgs/schema.ts";
 
 export {
   accessDecisions,
