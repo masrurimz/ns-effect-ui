@@ -1,0 +1,1 @@
+ALTER ROLE ns_app PASSWORD NULL;

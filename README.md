@@ -25,11 +25,11 @@ Copy [.env.example](.env.example) to `.env`. Start Postgres, apply the migration
 
 ```sh
 docker compose up -d db
-bun run db:migrate
+DATABASE_URL="$DATABASE_MIGRATE_URL" bun run db:migrate
 bun run dev:api
 ```
 
-The API reads `PORT` (default 3000) and requires `DATABASE_URL` and `BETTER_AUTH_SECRET`. The development Postgres service listens on host port 55432.
+The API reads `PORT` (default 3000) and requires `DATABASE_URL`, `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`. `DATABASE_URL` connects as the `ns_app` role, which cannot bypass row-level security. Migrations run as the database owner. The migration creates `ns_app` with no password, and `db:migrate` sets it from `APP_DATABASE_PASSWORD` when that variable is present. The development Postgres service listens on host port 55432.
 
 `packages/domain` has no internal package dependencies. `packages/contracts` and `packages/db` depend only on `packages/domain` for internal package dependencies. Packages never depend on apps.
 
@@ -37,7 +37,7 @@ Run database tests with `bun run test:db`. Database tests use Docker Postgres.
 
 ## MCP and LLM
 
-The API serves MCP at `POST /mcp` with the same Better Auth bearer token as the REST and RPC routes. The tools are `tasks.list`, `tasks.create`, `tasks.toggle`, and `tasks.delete`. They call the same handlers and `can()` checks as the HTTP routes, so a viewer can only list tasks and an admin can create, toggle, and delete them.
+The API serves MCP at `POST /mcp`. A user signs in with the same Better Auth bearer token as the REST and RPC routes, and an agent signs in with its own credential. The tools are `tasks.list`, `tasks.create`, `tasks.toggle`, and `tasks.delete`. They call the same handlers and `Access` checks as the HTTP routes. An agent's writes may wait for a human approval.
 
 `packages/llm` exposes `LlmProvider.complete(prompt)`, which returns a stream of `{ id, delta, done }` chunks. `LlmProvider.layerSimulated` is the deterministic layer used in tests. `LlmProvider.layerHttp(baseUrl)` posts to an OpenAI-compatible `/v1/chat/completions` endpoint with `stream: true` and decodes the server-sent events.
 
