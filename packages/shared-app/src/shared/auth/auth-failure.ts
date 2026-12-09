@@ -30,10 +30,10 @@ export const AuthFailureReasonSchema = Schema.TaggedUnion({
 
 export type AuthFailureReason = typeof AuthFailureReasonSchema.Type;
 
-export class AuthFailure extends Schema.TaggedError<AuthFailure>()(
-  "AuthFailure",
-  {
-    cause: Schema.suspend(() => Schema.Unknown),
-    reason: AuthFailureReasonSchema,
-  }
-) {}
+export class AuthFailure extends Schema.TaggedError<
+  AuthFailure,
+  { readonly brand: unique symbol }
+>()("AuthFailure", {
+  cause: Schema.suspend(() => Schema.Unknown),
+  reason: AuthFailureReasonSchema,
+}) {}

@@ -35,10 +35,9 @@ import { CurrentSubject } from "../../src/access/current-subject.ts";
 const expectPending = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.flip,
-    Effect.flatMap((failure) =>
-      Predicate.isTagged(failure, "ApprovalPending")
-        ? Effect.succeed(failure)
-        : Effect.fail(failure)
+    Effect.filterOrFail(
+      (failure) => Predicate.isTagged(failure, "ApprovalPending"),
+      (failure) => failure
     )
   );
 
@@ -994,16 +993,14 @@ layer(TestPostgres.layer, {
 
         yield* db.withTenant(
           tenantId,
-          Effect.gen(function* endSeat() {
-            yield* db
-              .update(seats)
-              .set({
-                validTo: DateTime.toDateUtc(
-                  DateTime.makeUnsafe("2021-01-01T00:00:00Z")
-                ),
-              })
-              .where(eq(seats.userId, "westmember"));
-          })
+          db
+            .update(seats)
+            .set({
+              validTo: DateTime.toDateUtc(
+                DateTime.makeUnsafe("2021-01-01T00:00:00Z")
+              ),
+            })
+            .where(eq(seats.userId, "westmember"))
         );
 
         yield* db.withTenant(

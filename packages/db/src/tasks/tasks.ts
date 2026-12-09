@@ -71,11 +71,10 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
           .select(taskColumns)
           .from(tasks)
           .where(eq(tasks.ownerId, ownerId))
-          .orderBy(asc(tasks.createdAt), asc(tasks.id))
-          .pipe(Effect.mapError(toDatabaseError));
+          .orderBy(asc(tasks.createdAt), asc(tasks.id));
 
-        return yield* decodeTasks(rows).pipe(Effect.mapError(toDatabaseError));
-      });
+        return yield* decodeTasks(rows);
+      }, Effect.mapError(toDatabaseError));
 
       const listScoped = Effect.fn("db.listScoped")(function* listScoped(
         scope: ScopeFilter
@@ -84,11 +83,10 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
           .select(taskColumns)
           .from(tasks)
           .where(scopeWhere(tasks, scope))
-          .orderBy(desc(tasks.createdAt), asc(tasks.id))
-          .pipe(Effect.mapError(toDatabaseError));
+          .orderBy(desc(tasks.createdAt), asc(tasks.id));
 
-        return yield* decodeTasks(rows).pipe(Effect.mapError(toDatabaseError));
-      });
+        return yield* decodeTasks(rows);
+      }, Effect.mapError(toDatabaseError));
 
       const createTask = Effect.fn("db.createTask")(function* createTask(
         ownerId: string,
@@ -189,15 +187,12 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
           .update(tasks)
           .set({ done: sql`NOT ${tasks.done}`, updatedAt: sql`NOW()` })
           .where(and(inArray(tasks.id, ids), scopeWhere(tasks, scope)))
-          .returning(taskColumns)
-          .pipe(Effect.mapError(toDatabaseError));
+          .returning(taskColumns);
 
-        const decoded = yield* decodeTasks(rows).pipe(
-          Effect.mapError(toDatabaseError)
-        );
+        const decoded = yield* decodeTasks(rows);
 
         return decoded.map((task) => ({ after: task, id: task.id }));
-      });
+      }, Effect.mapError(toDatabaseError));
 
       const deleteLocked = Effect.fn("db.deleteLocked")(function* deleteLocked(
         before: readonly { id: string }[],
@@ -212,15 +207,12 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
         const rows = yield* db
           .delete(tasks)
           .where(and(inArray(tasks.id, ids), scopeWhere(tasks, scope)))
-          .returning(taskColumns)
-          .pipe(Effect.mapError(toDatabaseError));
+          .returning(taskColumns);
 
-        const decoded = yield* decodeTasks(rows).pipe(
-          Effect.mapError(toDatabaseError)
-        );
+        const decoded = yield* decodeTasks(rows);
 
         return decoded.map((task) => ({ after: task, id: task.id }));
-      });
+      }, Effect.mapError(toDatabaseError));
 
       return TasksRepo.of({
         createTask,

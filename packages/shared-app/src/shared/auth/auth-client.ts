@@ -42,7 +42,7 @@ const AuthBodySchema = Schema.Struct({
 const AuthResponseSchema = Schema.Struct({
   body: AuthBodySchema,
   headers: Schema.Record(Schema.String, Schema.UndefinedOr(Schema.String)),
-  status: Schema.Number,
+  status: Schema.Finite,
 });
 
 const toAuthFailureReason = (

@@ -12,7 +12,7 @@ const migrationsFolder = fileURLToPath(
   new URL("../../migrations/", import.meta.url)
 );
 
-const MigrationCount = Schema.Struct({ count: Schema.Number });
+const MigrationCount = Schema.Struct({ count: Schema.Finite });
 
 const appliedMigrations = Effect.gen(function* countMigrations() {
   const db = yield* Database;

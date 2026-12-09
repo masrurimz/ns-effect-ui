@@ -24,7 +24,7 @@ export const ConditionValueSchema: Schema.Codec<ConditionValue> =
   Schema.suspend(() =>
     Schema.Union([
       Schema.String,
-      Schema.Number,
+      Schema.Finite,
       Schema.Boolean,
       Schema.Null,
       Schema.Date,

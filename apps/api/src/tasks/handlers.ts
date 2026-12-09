@@ -98,11 +98,10 @@ export const createHandler = Effect.fn("tasks.create")(
     });
 
     return yield* operation.pipe(
-      Effect.catchTag(
-        "NotFound",
-        (error: NotFound) => new TaskNotFound({ id: error.id })
-      ),
-      Effect.catchTag("DatabaseError", dieDatabaseError)
+      Effect.catchTags({
+        DatabaseError: dieDatabaseError,
+        NotFound: (error: NotFound) => new TaskNotFound({ id: error.id }),
+      })
     );
   }
 );

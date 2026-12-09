@@ -352,10 +352,7 @@ export class AccessRepo extends Context.Service<
           .where(eq(seats.userId, userId))
           .orderBy(asc(orgPaths.hierarchy), asc(orgPaths.path));
 
-        const rows =
-          lock === true
-            ? yield* query.for("share").pipe(Effect.mapError(toDatabaseError))
-            : yield* query.pipe(Effect.mapError(toDatabaseError));
+        const rows = lock === true ? yield* query.for("share") : yield* query;
 
         const grouped = new Map<
           string,
@@ -383,7 +380,7 @@ export class AccessRepo extends Context.Service<
         return [...grouped.values()].map(({ endsAt, placements, row }) =>
           toSeat(row, placements, endsAt)
         );
-      });
+      }, Effect.mapError(toDatabaseError));
 
       const loadOverrides = Effect.fn("db.loadOverrides")(
         function* loadOverrides(seatList: readonly Seat[], lock = false) {
@@ -398,10 +395,7 @@ export class AccessRepo extends Context.Service<
             .from(roleOverrides)
             .where(inArray(roleOverrides.orgId, orgIds));
 
-          const rows =
-            lock === true
-              ? yield* query.for("share").pipe(Effect.mapError(toDatabaseError))
-              : yield* query.pipe(Effect.mapError(toDatabaseError));
+          const rows = lock === true ? yield* query.for("share") : yield* query;
 
           const filtered = rows.filter((row) =>
             seatList.some(
@@ -414,7 +408,8 @@ export class AccessRepo extends Context.Service<
 
             return override === undefined ? [] : [override];
           });
-        }
+        },
+        Effect.mapError(toDatabaseError)
       );
 
       const taskFacts = (ids: readonly string[], lock: boolean) => {
@@ -463,14 +458,10 @@ export class AccessRepo extends Context.Service<
         const values: ResourceValue[] = [];
 
         if (taskIds.length > 0) {
-          const rows = yield* taskFacts(taskIds, lock).pipe(
-            Effect.mapError(toDatabaseError)
-          );
+          const rows = yield* taskFacts(taskIds, lock);
 
           for (const row of rows) {
-            const decoded = yield* Schema.decodeUnknownEffect(TaskFactRow)(
-              row
-            ).pipe(Effect.mapError(toDatabaseError));
+            const decoded = yield* Schema.decodeEffect(TaskFactRow)(row);
 
             values.push({
               facts: { done: decoded.done },
@@ -484,15 +475,12 @@ export class AccessRepo extends Context.Service<
         }
 
         if (orgIds.length > 0) {
-          const rows = yield* orgFactsWithLock(orgIds, lock).pipe(
-            Effect.mapError(toDatabaseError)
-          );
+          const rows = yield* orgFactsWithLock(orgIds, lock);
 
           const pathRows = yield* db
             .select()
             .from(orgPaths)
-            .where(inArray(orgPaths.orgId, orgIds))
-            .pipe(Effect.mapError(toDatabaseError));
+            .where(inArray(orgPaths.orgId, orgIds));
 
           const pathsByOrg = new Map<
             string,
@@ -506,9 +494,7 @@ export class AccessRepo extends Context.Service<
           }
 
           for (const row of rows) {
-            const decoded = yield* Schema.decodeUnknownEffect(OrgFactRow)(
-              row
-            ).pipe(Effect.mapError(toDatabaseError));
+            const decoded = yield* Schema.decodeEffect(OrgFactRow)(row);
 
             const hierarchyName = hierarchyByOrgId.get(decoded.id) ?? "ledger";
 
@@ -527,24 +513,25 @@ export class AccessRepo extends Context.Service<
         }
 
         return values;
-      });
+      }, Effect.mapError(toDatabaseError));
 
       const loadTenantMembers = Effect.fn("db.loadTenantMembers")(
         function* loadTenantMembers(userId: string) {
-          const rows = yield* db
-            .execute(sql`SELECT * FROM tenant_members_by_user(${userId})`)
-            .pipe(Effect.mapError(toDatabaseError));
+          const rows = yield* db.execute(
+            sql`SELECT * FROM tenant_members_by_user(${userId})`
+          );
 
           const decoded = yield* Schema.decodeUnknownEffect(
             Schema.Array(TenantMemberRow)
-          )(rows.rows).pipe(Effect.mapError(toDatabaseError));
+          )(rows.rows);
 
           return decoded.map((row) => ({
             orgId: row.org_id,
             roleKey: row.role_key,
             tenantId: row.tenant_id,
           }));
-        }
+        },
+        Effect.mapError(toDatabaseError)
       );
 
       const DelegationRow = Schema.Struct({
@@ -1035,16 +1022,14 @@ export class AccessRepo extends Context.Service<
         const userRows = yield* db
           .select({ id: user.id })
           .from(user)
-          .where(inArray(user.id, uniqueIds))
-          .pipe(Effect.mapError(toDatabaseError));
+          .where(inArray(user.id, uniqueIds));
 
         const userIds = new Set(userRows.map((row) => row.id));
 
         const agentRows = yield* db
           .select({ id: agents.id, ownerUserId: agents.ownerUserId })
           .from(agents)
-          .where(inArray(agents.id, uniqueIds))
-          .pipe(Effect.mapError(toDatabaseError));
+          .where(inArray(agents.id, uniqueIds));
 
         const ownerByAgent = new Map(
           agentRows.map((row) => [row.id, row.ownerUserId])
@@ -1059,7 +1044,7 @@ export class AccessRepo extends Context.Service<
 
           return userIds.has(id) ? [userSubject(id)] : [];
         });
-      });
+      }, Effect.mapError(toDatabaseError));
 
       const recordDecision = Effect.fn("db.recordDecision")(
         function* recordDecision(input: {
@@ -1112,9 +1097,9 @@ export class AccessRepo extends Context.Service<
       const lookupInvite = Effect.fn("db.lookupInvite")(function* lookupInvite(
         tokenHash: string
       ) {
-        const rows = yield* db
-          .execute(sql`SELECT * FROM invite_by_token(${tokenHash})`)
-          .pipe(Effect.mapError(toDatabaseError));
+        const rows = yield* db.execute(
+          sql`SELECT * FROM invite_by_token(${tokenHash})`
+        );
 
         const [first] = rows.rows;
 
@@ -1122,9 +1107,8 @@ export class AccessRepo extends Context.Service<
           return Option.none();
         }
 
-        const decoded = yield* Schema.decodeUnknownEffect(InviteLookupRow)(
-          first
-        ).pipe(Effect.mapError(toDatabaseError));
+        const decoded =
+          yield* Schema.decodeUnknownEffect(InviteLookupRow)(first);
 
         return Option.some({
           email: decoded.email,
@@ -1137,7 +1121,7 @@ export class AccessRepo extends Context.Service<
           tenantId: decoded.tenant_id,
           usedAt: decoded.used_at,
         });
-      });
+      }, Effect.mapError(toDatabaseError));
 
       const lockInviteForAccept = Effect.fn("db.lockInviteForAccept")(
         function* lockInviteForAccept(id: string) {
@@ -1257,22 +1241,22 @@ export class AccessRepo extends Context.Service<
       createDelegation: () =>
         Effect.die(new Error("repository not available in test layer")),
       insertSeat: () => Effect.succeed([]),
-      loadActiveDelegationRecord: () => Effect.succeed(Option.none()),
-      loadAgent: () => Effect.succeed(Option.none()),
-      loadAgentCredentialById: () => Effect.succeed(Option.none()),
-      loadAgentCredentialByTokenHash: () => Effect.succeed(Option.none()),
-      loadApproval: () => Effect.succeed(Option.none()),
-      loadDelegationById: () => Effect.succeed(Option.none()),
+      loadActiveDelegationRecord: () => Effect.succeedNone,
+      loadAgent: () => Effect.succeedNone,
+      loadAgentCredentialById: () => Effect.succeedNone,
+      loadAgentCredentialByTokenHash: () => Effect.succeedNone,
+      loadApproval: () => Effect.succeedNone,
+      loadDelegationById: () => Effect.succeedNone,
       loadDelegations: () => Effect.succeed([]),
       loadFacts: (refs) => Effect.succeed(match(refs)),
       loadFactsLocked: (refs) => Effect.succeed(match(refs)),
-      loadOrgIdByPath: () => Effect.succeed(Option.none()),
+      loadOrgIdByPath: () => Effect.succeedNone,
       loadOverrides: () => Effect.succeed(facts.overrides ?? []),
       loadSeats: () => Effect.succeed(facts.seats ?? []),
       loadSubjects: () => Effect.succeed([]),
       loadTenantMembers: () => Effect.succeed([]),
       lockInviteForAccept: () => Effect.succeed(null),
-      lookupInvite: () => Effect.succeed(Option.none()),
+      lookupInvite: () => Effect.succeedNone,
       markInviteUsed: () => Effect.void,
       recordDecision: () => Effect.void,
       revokeAgent: () => Effect.succeed(false),

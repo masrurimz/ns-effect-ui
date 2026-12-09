@@ -680,9 +680,7 @@ describe("AuthZEN schemas", () => {
   };
 
   it("round-trips the evaluation example", () => {
-    const decoded = Schema.decodeUnknownSync(AuthZenEvaluationSchema)(
-      evaluation
-    );
+    const decoded = Schema.decodeSync(AuthZenEvaluationSchema)(evaluation);
 
     expect(Schema.encodeSync(AuthZenEvaluationSchema)(decoded)).toEqual(
       evaluation
@@ -695,9 +693,7 @@ describe("AuthZEN schemas", () => {
       options: { evaluations_semantic: "execute_all" as const },
     };
 
-    const decoded = Schema.decodeUnknownSync(AuthZenEvaluationsRequestSchema)(
-      batch
-    );
+    const decoded = Schema.decodeSync(AuthZenEvaluationsRequestSchema)(batch);
 
     expect(Schema.encodeSync(AuthZenEvaluationsRequestSchema)(decoded)).toEqual(
       batch
@@ -713,7 +709,7 @@ describe("AuthZEN schemas", () => {
       policy_decision_point: "https://api.example.com",
     };
 
-    const decoded = Schema.decodeUnknownSync(AuthZenConfigurationSchema)(
+    const decoded = Schema.decodeSync(AuthZenConfigurationSchema)(
       configuration
     );
 

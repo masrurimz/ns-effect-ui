@@ -34,26 +34,24 @@ layer(TestApiLive, { excludeTestServices: true, timeout: "120 seconds" })(
 
           return yield* db.withTenant(
             tenantId,
-            Effect.gen(function* selectSeats() {
-              return yield* db
-                .select({
-                  kind: orgKinds.baseKind,
-                  orgId: orgs.id,
-                  orgPath: orgPaths.path,
-                  role: seats.roleKey,
-                })
-                .from(seats)
-                .innerJoin(orgs, eq(seats.orgId, orgs.id))
-                .innerJoin(orgKinds, eq(orgs.kindId, orgKinds.id))
-                .innerJoin(
-                  orgPaths,
-                  and(
-                    eq(orgPaths.orgId, orgs.id),
-                    eq(orgPaths.hierarchy, "structure")
-                  )
+            db
+              .select({
+                kind: orgKinds.baseKind,
+                orgId: orgs.id,
+                orgPath: orgPaths.path,
+                role: seats.roleKey,
+              })
+              .from(seats)
+              .innerJoin(orgs, eq(seats.orgId, orgs.id))
+              .innerJoin(orgKinds, eq(orgs.kindId, orgKinds.id))
+              .innerJoin(
+                orgPaths,
+                and(
+                  eq(orgPaths.orgId, orgs.id),
+                  eq(orgPaths.hierarchy, "structure")
                 )
-                .where(eq(seats.userId, userId));
-            })
+              )
+              .where(eq(seats.userId, userId))
           );
         }).pipe(
           Effect.provide(Database.layer),

@@ -342,10 +342,7 @@ export class Access extends Context.Service<Access, AccessService>()(
         ),
       filter: (action) => Effect.succeed(model.scopeFilter(grants, action)),
       grants: Effect.succeed(grants),
-      require: (action, ref) =>
-        Effect.gen(function* run() {
-          return yield* checkOne(action, ref);
-        }),
+      require: (action, ref) => checkOne(action, ref),
       revokeAgent: () => Effect.succeed(false),
       revokeAgentCredential: () => Effect.succeed(false),
       revokeDelegation: () => Effect.succeed(false),

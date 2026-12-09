@@ -13,20 +13,18 @@ const TenantRow = Schema.Struct({ tenant: Schema.NullOr(Schema.String) });
 
 export const currentTenantId = (db: DatabaseClient) =>
   Effect.gen(function* readTenant() {
-    const rows = yield* db
-      .execute(
-        sql`SELECT nullif(current_setting('app.tenant_id', true), '') AS tenant`
-      )
-      .pipe(Effect.mapError((cause: unknown) => new DatabaseError({ cause })));
+    const rows = yield* db.execute(
+      sql`SELECT nullif(current_setting('app.tenant_id', true), '') AS tenant`
+    );
 
     const [first] = rows.rows;
 
     const decoded = yield* Schema.decodeUnknownEffect(TenantRow)(
       first ?? { tenant: null }
-    ).pipe(Effect.mapError((cause: unknown) => new DatabaseError({ cause })));
+    );
 
     return decoded.tenant ?? undefined;
-  });
+  }).pipe(Effect.mapError((cause: unknown) => new DatabaseError({ cause })));
 
 export type DatabaseService = Effect.Success<typeof dbEffect> & {
   readonly withTenant: <A, E, R>(

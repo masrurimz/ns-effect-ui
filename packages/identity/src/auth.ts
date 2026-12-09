@@ -236,7 +236,7 @@ export const CurrentUserProviderLive = Layer.effect(
         return yield* new Unauthorized({ message: "Unauthorized" });
       }
 
-      const decodedUser = yield* Schema.decodeUnknownEffect(SessionUser)(
+      const decodedUser = yield* Schema.decodeEffect(SessionUser)(
         sessionUser
       ).pipe(Effect.mapError((cause) => new AuthBackendError({ cause })));
 

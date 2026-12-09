@@ -117,14 +117,13 @@ const Registrations = Layer.unwrap(
         ).pipe(
           Effect.provideService(Database, db),
           Effect.provideService(CurrentUser, user),
-          Effect.catchTag(
-            "TenantSelectionRequired",
-            () =>
+          Effect.catchTags({
+            DatabaseError: Effect.die,
+            TenantSelectionRequired: () =>
               new McpTenantSelectionRequired({
                 message: "Tenant selection required",
-              })
-          ),
-          Effect.catchTag("DatabaseError", Effect.die)
+              }),
+          })
         );
       })
     );
@@ -137,9 +136,11 @@ const Registrations = Layer.unwrap(
             Effect.provideService(createHandler(input), TasksRepo, repo).pipe(
               Effect.provideService(AccessRepo, accessRepo),
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             ),
           "tasks.delete": (input) =>
             Effect.provideService(
@@ -148,18 +149,22 @@ const Registrations = Layer.unwrap(
               repo
             ).pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             ),
           "tasks.list": () =>
             Effect.map(
               Effect.provideService(listHandler(), TasksRepo, repo).pipe(
                 Effect.provideService(AccessRepo, accessRepo),
                 Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
-                Effect.catchTag("DatabaseError", Effect.die),
-                Effect.catchTag("ConfigError", Effect.die),
-                Effect.catchTag("SqlError", Effect.die)
+                Effect.catchTags({
+                  ConfigError: Effect.die,
+                  DatabaseError: Effect.die,
+                  SqlError: Effect.die,
+                })
               ),
               (tasks) => ({ tasks })
             ),
@@ -170,9 +175,11 @@ const Registrations = Layer.unwrap(
               repo
             ).pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             ),
         })
       )

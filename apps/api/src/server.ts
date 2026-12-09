@@ -38,6 +38,7 @@ import {
   evaluate,
   evaluateMany,
 } from "./authzen/authzen-handlers.ts";
+import type { AuthZenEvaluationError } from "./authzen/authzen-handlers.ts";
 import { McpLive } from "./mcp.ts";
 import {
   createHandler,
@@ -106,9 +107,11 @@ const tasksRpcLive = Layer.unwrap(
             Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
               Effect.provideService(AccessRepo, accessRepo),
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -126,9 +129,11 @@ const tasksRpcLive = Layer.unwrap(
               repo
             ).pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -143,9 +148,11 @@ const tasksRpcLive = Layer.unwrap(
             Effect.provideService(listHandler(), TasksRepo, repo).pipe(
               Effect.provideService(AccessRepo, accessRepo),
               Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -163,9 +170,11 @@ const tasksRpcLive = Layer.unwrap(
               repo
             ).pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -197,9 +206,11 @@ const tasksApiLive = HttpApiBuilder.group(
             Effect.provideService(createHandler(payload), TasksRepo, repo).pipe(
               Effect.provideService(AccessRepo, accessRepo),
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -214,9 +225,11 @@ const tasksApiLive = HttpApiBuilder.group(
             Effect.provideService(listHandler(), TasksRepo, repo).pipe(
               Effect.provideService(AccessRepo, accessRepo),
               Effect.provide(Layer.merge(AccessLiveFull, Database.layer)),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -234,9 +247,11 @@ const tasksApiLive = HttpApiBuilder.group(
               repo
             ).pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -254,9 +269,11 @@ const tasksApiLive = HttpApiBuilder.group(
               repo
             ).pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -282,9 +299,11 @@ const accessApiLive = HttpApiBuilder.group(
           withCurrentSubject(
             grantsHandler.pipe(
               Effect.provide(AccessLiveFull),
-              Effect.catchTag("DatabaseError", Effect.die),
-              Effect.catchTag("ConfigError", Effect.die),
-              Effect.catchTag("SqlError", Effect.die)
+              Effect.catchTags({
+                ConfigError: Effect.die,
+                DatabaseError: Effect.die,
+                SqlError: Effect.die,
+              })
             )
           ),
           AccessRepo,
@@ -339,16 +358,18 @@ const authZenHandlersLive = HttpApiBuilder.group(
     const accessRepo = yield* AccessRepo;
     const db = yield* Database;
 
-    const withAccess = <A, E>(
-      effect: Effect.Effect<A, E, Access | CurrentSubject>
+    const withAccess = <A>(
+      effect: Effect.Effect<A, AuthZenEvaluationError, Access | CurrentSubject>
     ) =>
       Effect.provideService(
         withCurrentSubject(
           effect.pipe(
             Effect.provide(AccessLiveFull),
-            Effect.catchTag("DatabaseError", Effect.die),
-            Effect.catchTag("ConfigError", Effect.die),
-            Effect.catchTag("SqlError", Effect.die)
+            Effect.catchTags({
+              ConfigError: Effect.die,
+              DatabaseError: Effect.die,
+              SqlError: Effect.die,
+            })
           )
         ),
         AccessRepo,

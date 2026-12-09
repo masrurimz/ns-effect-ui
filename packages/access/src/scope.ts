@@ -85,13 +85,13 @@ export const RoleNameSchema = Schema.String.check(
 export type RoleName = typeof RoleNameSchema.Type;
 
 export const path = (value: string): OrgPath =>
-  Schema.decodeUnknownSync(OrgPathSchema)(value);
+  Schema.decodeSync(OrgPathSchema)(value);
 
 export const orgId = (value: string): OrgId =>
-  Schema.decodeUnknownSync(OrgIdSchema)(value);
+  Schema.decodeSync(OrgIdSchema)(value);
 
 export const subjectId = (value: string): SubjectId =>
-  Schema.decodeUnknownSync(SubjectIdSchema)(value);
+  Schema.decodeSync(SubjectIdSchema)(value);
 
 export const userSubject = (id: string): Subject =>
   UserSubjectSchema.make({ id: subjectId(id), type: "User" });
@@ -107,13 +107,13 @@ export const subjectUserId = (subject: Subject): SubjectId =>
   subject.type === "User" ? subject.id : subject.delegatingUserId;
 
 export const seatId = (value: string): SeatId =>
-  Schema.decodeUnknownSync(SeatIdSchema)(value);
+  Schema.decodeSync(SeatIdSchema)(value);
 
 export const roleName = (value: string): RoleName =>
-  Schema.decodeUnknownSync(RoleNameSchema)(value);
+  Schema.decodeSync(RoleNameSchema)(value);
 
 export const hierarchy = (value: string): HierarchyName =>
-  Schema.decodeUnknownSync(HierarchyNameSchema)(value);
+  Schema.decodeSync(HierarchyNameSchema)(value);
 
 export const placement = (
   hierarchyName: string,
