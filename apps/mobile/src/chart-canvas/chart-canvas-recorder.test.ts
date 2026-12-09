@@ -1,0 +1,360 @@
+import type {
+  Align,
+  Cap,
+  Direction,
+  Join,
+  LinearGradient,
+  Matrix,
+  PorterDuffXfermode,
+  RectF,
+  Style,
+  TileMode,
+} from "@nativescript-community/ui-canvas";
+import type { Font } from "@nativescript/core";
+import { Canvas } from "effect/ui/html";
+import { describe, expect, it } from "vitest";
+
+import { ChartCanvasRecorder } from "./chart-canvas-recorder.ts";
+import type {
+  NativeCanvasLike,
+  NativeFactories,
+  NativePaintLike,
+  NativePathLike,
+} from "./chart-canvas-recorder.ts";
+
+interface FakeCall {
+  readonly args: readonly unknown[];
+  readonly method: string;
+}
+
+interface FakePaintState {
+  alpha?: number;
+  antiAlias?: boolean;
+  color?: string;
+  font?: Font;
+  shader?: LinearGradient;
+  strokeCap?: Cap;
+  strokeJoin?: Join;
+  strokeWidth?: number;
+  style?: Style;
+  textAlign?: Align;
+  xfermode?: PorterDuffXfermode;
+}
+
+interface FakePaint extends NativePaintLike {
+  readonly state: FakePaintState;
+}
+
+interface FakePath extends NativePathLike {
+  readonly ops: readonly (readonly unknown[])[];
+}
+
+interface FakeCanvas {
+  readonly calls: FakeCall[];
+  readonly canvas: NativeCanvasLike;
+}
+
+// SAFETY: replay treats native tokens as opaque, so test tokens only need stable identity for assertions.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/no-unnecessary-type-parameters, anti-slop/no-chained-type-assertions -- fake natives are opaque tokens in tests
+const token = <T>(name: string): T => ({ name }) as unknown as T;
+
+const createFakePaint = (): FakePaint => {
+  const state: FakePaintState = {};
+
+  return {
+    getFontMetrics: () => ({ ascent: -10, descent: 2 }),
+    measureText: (text) => text.length * 5,
+    setAlpha: (alpha) => {
+      state.alpha = alpha;
+    },
+    setAntiAlias: (enabled) => {
+      state.antiAlias = enabled;
+    },
+    setColor: (color) => {
+      state.color = color;
+    },
+    setShader: (shader) => {
+      state.shader = shader;
+    },
+    setStrokeCap: (cap) => {
+      state.strokeCap = cap;
+    },
+    setStrokeJoin: (join) => {
+      state.strokeJoin = join;
+    },
+    setStrokeWidth: (width) => {
+      state.strokeWidth = width;
+    },
+    setStyle: (style) => {
+      state.style = style;
+    },
+    setTextAlign: (align) => {
+      state.textAlign = align;
+    },
+    setTypeface: (font) => {
+      state.font = font;
+    },
+    setXfermode: (xfermode) => {
+      state.xfermode = xfermode;
+    },
+    state,
+  };
+};
+
+const createFakePath = (): FakePath => {
+  const ops: unknown[][] = [];
+
+  return {
+    addArc: (rect, startAngle, sweepAngle) => {
+      ops.push(["addArc", rect, startAngle, sweepAngle]);
+    },
+    addRect: (left, top, right, bottom, direction) => {
+      ops.push(["addRect", left, top, right, bottom, direction]);
+    },
+    close: () => {
+      ops.push(["close"]);
+    },
+    cubicTo: (cp1x, cp1y, cp2x, cp2y, x, y) => {
+      ops.push(["cubicTo", cp1x, cp1y, cp2x, cp2y, x, y]);
+    },
+    lineTo: (x, y) => {
+      ops.push(["lineTo", x, y]);
+    },
+    moveTo: (x, y) => {
+      ops.push(["moveTo", x, y]);
+    },
+    ops,
+    quadTo: (cpx, cpy, x, y) => {
+      ops.push(["quadTo", cpx, cpy, x, y]);
+    },
+  };
+};
+
+const createFakeCanvas = (): FakeCanvas => {
+  const calls: FakeCall[] = [];
+
+  const canvas: NativeCanvasLike = {
+    concat: (matrix) => {
+      calls.push({ args: [matrix], method: "concat" });
+    },
+    drawPath: (path, paint) => {
+      calls.push({ args: [path, paint], method: "drawPath" });
+    },
+    drawRect: (left, top, right, bottom, paint) => {
+      calls.push({
+        args: [left, top, right, bottom, paint],
+        method: "drawRect",
+      });
+    },
+    drawText: (text, x, y, paint) => {
+      calls.push({ args: [text, x, y, paint], method: "drawText" });
+    },
+    getHeight: () => 50,
+    getWidth: () => 100,
+    restore: () => {
+      calls.push({ args: [], method: "restore" });
+    },
+    rotate: (degrees) => {
+      calls.push({ args: [degrees], method: "rotate" });
+    },
+    save: () => {
+      calls.push({ args: [], method: "save" });
+
+      return 1;
+    },
+    scale: (sx, sy) => {
+      calls.push({ args: [sx, sy], method: "scale" });
+    },
+    translate: (dx, dy) => {
+      calls.push({ args: [dx, dy], method: "translate" });
+    },
+  };
+
+  return { calls, canvas };
+};
+
+const replayRecorder = (recorder: ChartCanvasRecorder) => {
+  const paints: FakePaint[] = [];
+  const paths: FakePath[] = [];
+  const fakeCanvas = createFakeCanvas();
+
+  const factories: NativeFactories = {
+    alignCenter: token<Align>("center"),
+    alignLeft: token<Align>("left"),
+    alignRight: token<Align>("right"),
+    clearXfermode: token<PorterDuffXfermode>("clear"),
+    createFont: (font) => token<Font>(`font:${font}`),
+    createLinearGradient: () => token<LinearGradient>("linear-gradient"),
+    createMatrix: (values) => token<Matrix>(`matrix:${values.join(",")}`),
+    createPaint: () => {
+      const paint = createFakePaint();
+
+      paints.push(paint);
+
+      return paint;
+    },
+    createPath: () => {
+      const path = createFakePath();
+
+      paths.push(path);
+
+      return path;
+    },
+    createRectF: (left, top, right, bottom) =>
+      token<RectF>(`rect:${left},${top},${right},${bottom}`),
+    directionClockwise: token<Direction>("cw"),
+    parseCap: (cap) => token<Cap>(`cap:${cap}`),
+    parseJoin: (join) => token<Join>(`join:${join}`),
+    styleFill: token<Style>("fill"),
+    styleStroke: token<Style>("stroke"),
+    tileClamp: token<TileMode>("clamp"),
+  };
+
+  recorder.replay(fakeCanvas.canvas, factories);
+
+  return { calls: fakeCanvas.calls, paints, paths };
+};
+
+const paintScene = (
+  recorder: ChartCanvasRecorder,
+  items: Parameters<typeof Canvas.paint>[1]["shapes"]
+): void => {
+  // SAFETY: ChartCanvasRecorder implements every member Canvas.paint calls on a 2D context.
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion, anti-slop/no-chained-type-assertions -- the recorder is the native 2D context surface
+  const context = recorder as unknown as Canvas.Context2D;
+  const sceneKey = "shapes" as const;
+
+  Canvas.paint(context, { height: 50, [sceneKey]: items, width: 100 });
+};
+
+describe("ChartCanvasRecorder", () => {
+  it("records a rect scene as fill and stroke rects", () => {
+    const recorder = new ChartCanvasRecorder();
+
+    paintScene(recorder, [
+      Canvas.Rect({
+        fill: "#ff0000",
+        height: 20,
+        lineWidth: 2,
+        stroke: "#00ff00",
+        width: 30,
+        x: 10,
+        y: 5,
+      }),
+    ]);
+
+    const result = replayRecorder(recorder);
+    const rectCalls = result.calls.filter((call) => call.method === "drawRect");
+
+    expect(rectCalls).toHaveLength(3);
+    expect(rectCalls[0]?.args.slice(0, 4)).toEqual([0, 0, 100, 50]);
+    expect(result.paints[0]?.state).toEqual(
+      expect.objectContaining({
+        alpha: 0,
+        color: "transparent",
+        xfermode: { name: "clear" },
+      })
+    );
+    expect(rectCalls[1]?.args.slice(0, 4)).toEqual([10, 5, 40, 25]);
+    expect(result.paints[1]?.state).toEqual(
+      expect.objectContaining({
+        alpha: 255,
+        color: "#ff0000",
+        style: { name: "fill" },
+      })
+    );
+    expect(rectCalls[2]?.args.slice(0, 4)).toEqual([10, 5, 40, 25]);
+    expect(result.paints[2]?.state).toEqual(
+      expect.objectContaining({
+        alpha: 255,
+        color: "#00ff00",
+        strokeCap: { name: "cap:butt" },
+        strokeJoin: { name: "join:miter" },
+        strokeWidth: 2,
+        style: { name: "stroke" },
+      })
+    );
+  });
+
+  it("records a path scene as native path operations", () => {
+    const recorder = new ChartCanvasRecorder();
+
+    paintScene(recorder, [
+      Canvas.Path({
+        commands: [
+          Canvas.PathCommand.MoveTo({ x: 1, y: 2 }),
+          Canvas.PathCommand.LineTo({ x: 30, y: 2 }),
+          Canvas.PathCommand.QuadTo({ cpx: 20, cpy: 20, x: 30, y: 30 }),
+          Canvas.PathCommand.BezierTo({
+            cp1x: 10,
+            cp1y: 40,
+            cp2x: 40,
+            cp2y: 40,
+            x: 50,
+            y: 20,
+          }),
+          Canvas.PathCommand.Close(),
+        ],
+        fill: "#123456",
+        lineCap: "round",
+        lineJoin: "bevel",
+        lineWidth: 3,
+        stroke: "#abcdef",
+      }),
+    ]);
+
+    const result = replayRecorder(recorder);
+    const pathCalls = result.calls.filter((call) => call.method === "drawPath");
+
+    expect(pathCalls).toHaveLength(2);
+    expect(result.paths[0]?.ops).toEqual([
+      ["moveTo", 1, 2],
+      ["lineTo", 30, 2],
+      ["quadTo", 20, 20, 30, 30],
+      ["cubicTo", 10, 40, 40, 40, 50, 20],
+      ["close"],
+    ]);
+    expect(result.paints[1]?.state).toEqual(
+      expect.objectContaining({ color: "#123456", style: { name: "fill" } })
+    );
+    expect(result.paints[2]?.state).toEqual(
+      expect.objectContaining({
+        color: "#abcdef",
+        strokeCap: { name: "cap:round" },
+        strokeJoin: { name: "join:bevel" },
+        strokeWidth: 3,
+        style: { name: "stroke" },
+      })
+    );
+  });
+
+  it("records a text scene with font, alignment, and baseline adjustment", () => {
+    const recorder = new ChartCanvasRecorder();
+
+    paintScene(recorder, [
+      Canvas.Text({
+        align: "right",
+        baseline: "middle",
+        content: "12",
+        fill: "#111111",
+        font: "11px sans-serif",
+        x: 36,
+        y: 20,
+      }),
+    ]);
+
+    const result = replayRecorder(recorder);
+    const textCalls = result.calls.filter((call) => call.method === "drawText");
+
+    expect(textCalls).toHaveLength(1);
+    expect(textCalls[0]?.args.slice(0, 3)).toEqual(["12", 36, 24]);
+    expect(result.paints[1]?.state).toEqual(
+      expect.objectContaining({
+        color: "#111111",
+        font: { name: "font:11px sans-serif" },
+        style: { name: "fill" },
+        textAlign: { name: "right" },
+      })
+    );
+  });
+});
