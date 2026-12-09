@@ -7,7 +7,11 @@
   { "do": "expect", "text": "Verify the web journey" },
   { "do": "click", "text": "Verify the web journey" },
   { "do": "expect", "id": "stat-done", "has": "1" },
-  { "do": "sql", "query": "SELECT done FROM tasks WHERE title = 'Verify the web journey'", "equals": "t" },
+  {
+    "do": "sql",
+    "query": "SELECT done FROM tasks WHERE title = 'Verify the web journey'",
+    "equals": "t"
+  },
   { "do": "click", "id": "filter-done" },
   { "do": "expect", "text": "Verify the web journey" },
   { "do": "shot", "name": "01-done-filter" },

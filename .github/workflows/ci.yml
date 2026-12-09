@@ -40,6 +40,21 @@ jobs:
       - uses: ./.github/actions/setup-bun
       - run: bun run test
 
+  journeys:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-bun
+      - run: bun run proof --journeys --run ci
+        env:
+          VERIFY_BROWSER: /usr/bin/google-chrome
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: journeys
+          path: artifacts/verify/ci/
+          if-no-files-found: error
+
   web:
     runs-on: ubuntu-latest
     steps:

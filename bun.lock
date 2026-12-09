@@ -13,12 +13,10 @@
         "@effect/vitest": "^4.2.1",
         "@oxlint/plugins": "1.88.0",
         "@types/node": "^24.0.0",
-        "everystate": "^0.4.6",
         "happy-dom": "^21.0.4",
         "oxfmt": "0.74.0",
         "oxlint": "1.88.0",
         "oxlint-tsgolint": "7.0.2004",
-        "playwright-core": "1.65.2",
         "typescript": "7.0.2",
         "ultracite": "8.0.1",
         "vitest": "^4.0.8",
@@ -238,6 +236,19 @@
         "@nativescript/windows",
         "@nativescript/windows-napi",
       ],
+    },
+    "packages/verify": {
+      "name": "@ns-effect-ui/verify",
+      "version": "0.1.0",
+      "dependencies": {
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "everystate": "^0.4.6",
+        "playwright-core": "1.65.2",
+      },
     },
   },
   "trustedDependencies": [
@@ -691,6 +702,8 @@
     "@ns-effect-ui/mobile": ["@ns-effect-ui/mobile@workspace:apps/mobile"],
 
     "@ns-effect-ui/shared": ["@ns-effect-ui/shared@workspace:packages/shared-app"],
+
+    "@ns-effect-ui/verify": ["@ns-effect-ui/verify@workspace:packages/verify"],
 
     "@ns-effect-ui/web": ["@ns-effect-ui/web@workspace:apps/web"],
 

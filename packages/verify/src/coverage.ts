@@ -1,0 +1,114 @@
+export type Check =
+  | { readonly kind: "test" | "oracle"; readonly files: readonly string[] }
+  | {
+      readonly kind: "model";
+      readonly model: string;
+      readonly witness: readonly string[];
+    }
+  | { readonly kind: "journey"; readonly needs: readonly string[] };
+
+export interface Entry {
+  readonly id: string;
+  readonly rule: string;
+  readonly covers: readonly string[];
+  readonly check: Check;
+  readonly sawFail: string;
+}
+
+export const coverage: readonly Entry[] = [
+  {
+    check: {
+      files: ["packages/db/test/access/scope-equivalence.oracle.test.ts"],
+      kind: "oracle",
+    },
+    covers: [
+      "packages/access/src/**",
+      "packages/db/src/access/scope-where.ts",
+      "packages/db/src/orgs/**",
+    ],
+    id: "scope-filter",
+    rule: "The SQL scope filter returns exactly the tasks that decide allows, for every user and action.",
+    sawFail:
+      "The calibration test runs an allow-all filter on every run and must see mismatches.",
+  },
+  {
+    check: {
+      kind: "model",
+      model: "AgentWrite",
+      witness: ["apps/api/test/access/access-live.test.ts"],
+    },
+    covers: [
+      "apps/api/src/access/access-live.ts",
+      "packages/db/src/access/access-repo.ts",
+    ],
+    id: "revoke-waits-for-writes",
+    rule: "A revoke never returns while an approved agent write is still open, and one approval lets at most one write commit.",
+    sawFail:
+      "LockDelegation off breaks NoWriteAfterRevoke on every run. The race test failed with revoke-returned before the FOR SHARE fix.",
+  },
+  {
+    check: {
+      kind: "model",
+      model: "Delegation",
+      witness: ["packages/access/test/access.test.ts"],
+    },
+    covers: ["packages/access/src/grants.ts"],
+    id: "delegation-lifetime",
+    rule: "A delegation grants nothing at or after its expiry or revocation instant.",
+    sawFail:
+      "ExpiryWorks or RevokeWorks off breaks its invariant on every run.",
+  },
+  {
+    check: {
+      kind: "model",
+      model: "Reorg",
+      witness: ["packages/db/test/reorgs/reorg.test.ts"],
+    },
+    covers: ["packages/db/src/reorgs/**", "packages/db/migrations/**"],
+    id: "reorg-due",
+    rule: "A dated org change applies only once it is due, and only once.",
+    sawFail: "DueGuardWorks off breaks AppliedImpliesDue on every run.",
+  },
+  {
+    check: { kind: "journey", needs: [] },
+    covers: [
+      "apps/web/src/**",
+      "packages/shared-app/src/**",
+      "apps/api/src/auth/**",
+      "apps/api/src/tasks/**",
+      "packages/identity/src/**",
+      "packages/db/src/tasks/**",
+    ],
+    id: "create-task",
+    rule: "A new user signs up, creates a task, and the task survives a reload and is stored.",
+    sawFail:
+      "With stat-total expected at 2 after the create, the journey failed at that step.",
+  },
+  {
+    check: { kind: "journey", needs: ["create-task"] },
+    covers: [
+      "packages/shared-app/src/pages/tasks/**",
+      "apps/api/src/access/**",
+      "apps/api/src/tasks/**",
+      "packages/db/src/access/**",
+      "packages/db/src/tasks/**",
+      "packages/db/migrations/**",
+    ],
+    id: "tenant-isolation",
+    rule: "A second user sees none of the first user's tasks.",
+    sawFail:
+      "With stat-total expected at 1 for the second user, the journey failed at that step.",
+  },
+  {
+    check: { kind: "journey", needs: ["create-task"] },
+    covers: [
+      "packages/shared-app/src/pages/tasks/**",
+      "apps/api/src/tasks/**",
+      "packages/db/src/tasks/**",
+    ],
+    id: "toggle-delete-task",
+    rule: "A returning user toggles a task done, filters it, and deletes it from the list and the database.",
+    sawFail:
+      "With the row count expected at 1 after the delete, the journey failed at that step.",
+  },
+];

@@ -13,7 +13,7 @@ import { Exit, Schema } from "effect";
 import { chromium } from "playwright-core";
 import type { Locator, Page } from "playwright-core";
 
-const root = fileURLToPath(new URL("../../../../", import.meta.url));
+const root = fileURLToPath(new URL("../../../", import.meta.url));
 
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),
@@ -71,9 +71,7 @@ const [journeyFile = "", runArg] = process.argv.slice(2);
 const run = runArg ?? process.env.VERIFY_RUN ?? "local";
 
 if (journeyFile === "") {
-  fail(
-    "Usage: bun .agents/skills/verify-web/scripts/drive.ts <journey.json> [run]"
-  );
+  fail("Usage: bun packages/verify/src/drive.ts <journey.json> [run]");
 }
 
 const stateFile = path.join(root, ".verify", run, "state.json");
@@ -125,7 +123,17 @@ const describe = (step: StepValue): string => JSON.stringify(step);
 const sqlValue = (query: string): string =>
   spawnSync(
     "docker",
-    ["exec", state.container, "psql", "-U", "postgres", "-d", "app", "-tAc", query],
+    [
+      "exec",
+      state.container,
+      "psql",
+      "-U",
+      "postgres",
+      "-d",
+      "app",
+      "-tAc",
+      query,
+    ],
     { encoding: "utf-8" }
   ).stdout.trim();
 
