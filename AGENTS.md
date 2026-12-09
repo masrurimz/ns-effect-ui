@@ -25,7 +25,8 @@
 ## Tooling
 
 - Use Bun only. Run `bun install`. Run `bun <file>`. Never run `npm install` or `pnpm install`.
-- Run one check command: `bun run check`. It runs lint, format, typecheck, per-workspace checks, and tests.
+- Run one check command: `bun run check`. It runs lint, format, typecheck, formal specs, per-workspace checks, and tests.
+- Formal specs live in `specs/formal/` and run through everystate. See `docs/testing.md` for allocation, oracle rules, and replay commands.
 - Before you write Effect code, follow `.agents/skills/effect-ts/SKILL.md` (the official Effect-TS skill). It sends you to `node_modules/effect/AGENTS.md`, which covers `effect/ui` too, and to the runnable examples in `node_modules/effect/ai-docs/src/`. Trust the installed version over memory: Effect 3 APIs do not exist here.
 - Before you place or move code in `packages/shared-app/src`, follow `.agents/skills/feature-sliced-design/SKILL.md` (the official FSD v2.1 skill). Where it conflicts with the Layout rules above, the Layout rules win: no `entities/` (that is `packages/domain`), no `widgets/`, kebab-case file names.
 - Before you touch host code under `apps/mobile`, `apps/linux`, `apps/macos`, `apps/windows` or `packages/ui-nativescript*`, check the `.agents/skills/ns-*` skills (official NativeScript skills) for that topic: insets, safe areas, keyboard, CSS support, animations, web globals, error policy, tracing. They assume plain NativeScript views. In this repo, views come from `Html.component` through MasonHost, so apply only the platform facts.

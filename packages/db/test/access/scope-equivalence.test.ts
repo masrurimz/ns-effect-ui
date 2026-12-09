@@ -23,6 +23,34 @@ import { TestPostgres } from "../support/postgres.ts";
 
 const runs = 25;
 
+const envInteger = (name: string, fallback: number): number => {
+  const raw = process.env[name];
+
+  if (raw === undefined) {
+    return fallback;
+  }
+
+  const value = Number(raw);
+
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${name} must be a non-negative integer`);
+  }
+
+  return value;
+};
+
+const seedBase = envInteger("SCOPE_ORACLE_SEED", 0);
+
+const onlyRun =
+  process.env.SCOPE_ORACLE_RUN === undefined
+    ? undefined
+    : envInteger("SCOPE_ORACLE_RUN", 0);
+
+const runList =
+  onlyRun === undefined
+    ? Array.from({ length: runs }, (_, run) => run)
+    : [onlyRun];
+
 const roles = ["chair", "officer", "member"];
 
 const overrideScopes: readonly Override["scope"][] = [
@@ -81,7 +109,7 @@ interface Tree {
 }
 
 const buildTree = (run: number): Tree => {
-  const draw = random(run + 1);
+  const draw = random(seedBase + run + 1);
   const prefix = `r${run}`;
   const nodes: TreeNode[] = [];
 
@@ -305,11 +333,7 @@ layer(TestPostgres.layer, {
           env: { DATABASE_URL: url },
         });
 
-        yield* Effect.forEach(
-          Array.from({ length: runs }, (_, run) => run),
-          checkRun,
-          { discard: true }
-        ).pipe(
+        yield* Effect.forEach(runList, checkRun, { discard: true }).pipe(
           Effect.provide(Database.layer),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)
         );
