@@ -19,6 +19,18 @@ interface Model {
 }
 
 const models = {
+  AgentWrite: {
+    constants: {
+      ConsumeChecksPending: "TRUE",
+      LockDelegation: "TRUE",
+      Writers: '{"w1", "w2"}',
+    },
+    rules: ["TypeOK", "ApprovalAtMostOnce", "NoWriteAfterRevoke"],
+    variants: {
+      ConsumeChecksPending: "ApprovalAtMostOnce",
+      LockDelegation: "NoWriteAfterRevoke",
+    },
+  },
   Delegation: {
     constants: { ExpiresAt: 2, ExpiryWorks: "TRUE", RevokeWorks: "TRUE" },
     rules: ["TypeOK", "NoUseAfterExpiry", "NoUseAfterRevocation"],

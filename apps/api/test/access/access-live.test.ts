@@ -18,11 +18,13 @@ import {
 import { TestPostgres } from "@ns-effect-ui/db/testing";
 import type { ScopeFilter } from "@ns-effect-ui/domain";
 import { userSubject } from "@ns-effect-ui/domain";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import {
   ConfigProvider,
   DateTime,
+  Deferred,
   Effect,
+  Fiber,
   Layer,
   Predicate,
   Schema,
@@ -353,6 +355,28 @@ const visibleTaskIds = (filter: ScopeFilter) =>
       })
     );
   });
+
+const LockWaitRows = Schema.Array(Schema.Struct({ waiting: Schema.Int }));
+
+const lockWaiters = Effect.gen(function* countLockWaiters() {
+  const db = yield* Database;
+
+  const result = yield* db.execute(
+    sql`SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`
+  );
+
+  const [row] = yield* Schema.decodeUnknownEffect(LockWaitRows)(result.rows);
+
+  return row?.waiting ?? 0;
+});
+
+const lockWaitSeen = Effect.gen(function* waitForLockWaiter() {
+  while ((yield* lockWaiters) === 0) {
+    yield* Effect.sleep("20 millis");
+  }
+
+  return "revoke-waited" as const;
+});
 
 layer(TestPostgres.layer, {
   excludeTestServices: true,
@@ -697,6 +721,85 @@ layer(TestPostgres.layer, {
           );
 
           expect(deleteError._tag).toBe("Forbidden");
+        })
+      )
+  );
+
+  it.effect(
+    "revoking a delegation waits for an approved agent write in flight",
+    () =>
+      inTree(
+        Effect.gen(function* revokeRace() {
+          yield* seedTree;
+
+          const db = yield* Database;
+
+          yield* db.withTenant(
+            tenantId,
+            db.insert(agentDelegations).values({
+              agentId: "agt_agent-1",
+              allowedActions: ["task.toggle"],
+              anchors: [{ hierarchy: "ledger", path: "root.east" }],
+              delegatingUserId: "chair",
+              expiresAt: DateTime.toDateUtc(
+                DateTime.makeUnsafe("2099-01-01T00:00:00Z")
+              ),
+              id: "delegation-race",
+              tenantId,
+            })
+          );
+
+          const ref = { id: "task-east-mine", type: "Task" } as const;
+
+          const pending = yield* expectPending(
+            asUser("agt_agent-1", (access) =>
+              access.write("task.toggle", ref, undefined, undefined, () =>
+                markDone("task-east-mine")
+              )
+            )
+          );
+
+          yield* asUser("eastmember", (access) =>
+            access.approveApproval(pending.approvalId)
+          );
+
+          const started = yield* Deferred.make<boolean>();
+          const release = yield* Deferred.make<boolean>();
+
+          const writer = yield* Effect.forkChild(
+            asUser("agt_agent-1", (access) =>
+              access.write(
+                "task.toggle",
+                ref,
+                { approvalId: pending.approvalId },
+                undefined,
+                () =>
+                  Deferred.succeed(started, true).pipe(
+                    Effect.andThen(Deferred.await(release)),
+                    Effect.andThen(markDone("task-east-mine"))
+                  )
+              )
+            )
+          );
+
+          yield* Deferred.await(started);
+
+          const revoker = yield* Effect.forkChild(
+            asUser("chair", (access) =>
+              access.revokeDelegation("delegation-race")
+            )
+          );
+
+          const first = yield* Effect.raceFirst(
+            Fiber.join(revoker).pipe(Effect.as("revoke-returned" as const)),
+            lockWaitSeen
+          );
+
+          yield* Deferred.succeed(release, true);
+          yield* Fiber.join(writer);
+
+          expect(yield* Fiber.join(revoker)).toBe(true);
+          expect(first).toBe("revoke-waited");
         })
       )
   );

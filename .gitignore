@@ -13,3 +13,5 @@ bench.json
 specs/formal/states/
 specs/formal/*.db
 specs/formal/*.old
+.verify/
+artifacts/verify/

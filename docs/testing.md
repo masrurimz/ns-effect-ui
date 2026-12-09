@@ -23,8 +23,8 @@ Budget follows the Testing Trophy. Static checks form the base. Integration test
 | Static | oxlint, oxfmt, `tsc` 7 with Effect diagnostics, slice and dependency lint tests | Zero violations. No weakened rules |
 | Unit | `packages/access`, `packages/domain`, contracts, type-level assertions | Pure logic with no collaborators |
 | Integration | `packages/db/test` on real Postgres, `apps/api/test` over HTTP, shared-app Layer tests, MasonHost kit tests | Bulk of new tests |
-| Formal | `specs/formal` TLA+ checked by everystate | Lifecycle invariants only. Bounded constants |
-| End to end | Android bench smoke through the CI-built APK | Few golden paths. No browser suite for native surfaces |
+| Formal | `specs/formal` TLA+ checked by everystate | Lifecycle and concurrency invariants only. Bounded constants |
+| End to end | Web journeys through the `verify-web` skill on an isolated stack, Android bench smoke through the CI-built APK | Few golden paths. Run on demand for user-visible changes, not in the gate |
 
 ## Oracle rules
 
@@ -53,15 +53,21 @@ Assert observable results through public interfaces. Assert error types where ca
 
 ## Formal specs
 
-`specs/formal` holds TLA+ models for the delegation lifecycle and the reorg due flow. Everystate checks them without Java.
+`specs/formal` holds TLA+ models for concurrent agent writes against a delegation revoke, the delegation lifecycle, and the reorg due flow. Everystate checks them without Java. The `verify-formal` skill maps each model action to code and explains how to read a counterexample.
 
 ```sh
 bun run check:formal
 ```
 
-The harness at `scripts/formal-check.ts` asserts three things per model. The real configuration passes every invariant. Each guard-off variant breaks its named invariant. Recorded traces conform. Fabricated traces mismatch. Trace logs come from real runs in JSONL. One line is one state.
+The harness at `scripts/formal-check.ts` asserts three things per model. The real configuration passes every invariant. Each guard-off variant breaks its named invariant. The good trace conforms and the bad trace mismatches. The traces are hand-written JSONL from the scenarios in the witness tests, one line per state. They are not recordings of real runs.
 
 Local everystate runs stay capped at `-workers 2`. CI may raise it.
+
+## Agent skills
+
+- `.agents/skills/verify-web` starts an isolated web, API and Postgres stack, drives JSON journeys in Chromium, and keeps screenshots and step logs in `artifacts/verify/<run>/`.
+- `.agents/skills/verify-formal` covers the TLA+ models, their mapping to code, and what to do when covered code changes.
+- `.agents/skills/oracle-tests` gives the steps to write and review an oracle test against the card above.
 
 ## Bun tooling decisions
 
