@@ -8,3 +8,8 @@ apps/mobile/.ns-vite-build/
 apps/mobile/node_modules/
 .vite/
 coverage/
+android-apk/
+bench.json
+specs/formal/states/
+specs/formal/*.db
+specs/formal/*.old

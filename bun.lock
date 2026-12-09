@@ -28,17 +28,17 @@
       "name": "@ns-effect-ui/api",
       "version": "0.1.0",
       "dependencies": {
-        "@effect/platform-bun": "4.2.1",
+        "@effect/platform-bun": "catalog:",
         "@effect/sql-pg": "4.2.1",
         "@ns-effect-ui/contracts": "workspace:*",
         "@ns-effect-ui/db": "workspace:*",
         "@ns-effect-ui/domain": "workspace:*",
         "@ns-effect-ui/identity": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1",
+        "drizzle-orm": "catalog:",
+        "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-node": "4.2.1",
+        "@effect/platform-node": "catalog:",
       },
     },
     "apps/linux": {
@@ -47,7 +47,7 @@
       "dependencies": {
         "@effect/ui-nativescript-desktop": "workspace:*",
         "@ns-effect-ui/shared": "workspace:*",
-        "effect": "^4.2.1",
+        "effect": "catalog:",
       },
       "optionalDependencies": {
         "@nativescript/linux-napi": "0.1.0-alpha.8",
@@ -60,7 +60,7 @@
         "@effect/ui-nativescript-desktop": "workspace:*",
         "@nativescript/macos-node-api": "0.5.0-beta.0",
         "@ns-effect-ui/shared": "workspace:*",
-        "effect": "^4.2.1",
+        "effect": "catalog:",
       },
     },
     "apps/mobile": {
@@ -71,7 +71,7 @@
         "@nativescript/core": "~9.1.3",
         "@ns-effect-ui/shared": "workspace:*",
         "@triniwiz/nativescript-masonkit": "1.0.0-beta.135",
-        "effect": "^4.2.1",
+        "effect": "catalog:",
       },
       "devDependencies": {
         "@nativescript/android": "9.1.1",
@@ -80,9 +80,9 @@
         "@nativescript/types": "~9.1.0",
         "@nativescript/vite": "8.0.18",
         "postcss": "^8.5.0",
-        "tailwindcss": "^4.1.0",
-        "typescript": "^5.9.3",
-        "vite": "^8.0.0",
+        "tailwindcss": "catalog:",
+        "typescript": "catalog:",
+        "vite": "catalog:",
       },
     },
     "apps/web": {
@@ -91,12 +91,12 @@
       "dependencies": {
         "@effect/ui-nativescript": "workspace:*",
         "@ns-effect-ui/shared": "workspace:*",
-        "effect": "^4.2.1",
+        "effect": "catalog:",
       },
       "devDependencies": {
         "@tailwindcss/vite": "^4.1.0",
-        "tailwindcss": "^4.1.0",
-        "vite": "^8.0.0",
+        "tailwindcss": "catalog:",
+        "vite": "catalog:",
       },
     },
     "apps/windows": {
@@ -105,7 +105,7 @@
       "dependencies": {
         "@effect/ui-nativescript-desktop": "workspace:*",
         "@ns-effect-ui/shared": "workspace:*",
-        "effect": "^4.2.1",
+        "effect": "catalog:",
       },
       "optionalDependencies": {
         "@nativescript/windows-napi": "1.0.0-beta.28",
@@ -115,7 +115,7 @@
       "name": "@ns-effect-ui/access",
       "version": "0.1.0",
       "dependencies": {
-        "effect": "4.2.1",
+        "effect": "catalog:",
       },
     },
     "packages/contracts": {
@@ -123,21 +123,21 @@
       "version": "0.1.0",
       "dependencies": {
         "@ns-effect-ui/domain": "workspace:*",
-        "effect": "4.2.1",
+        "effect": "catalog:",
       },
     },
     "packages/db": {
       "name": "@ns-effect-ui/db",
       "version": "0.1.0",
       "dependencies": {
-        "@effect/platform-bun": "4.2.1",
+        "@effect/platform-bun": "catalog:",
         "@effect/sql-pg": "4.2.1",
         "@ns-effect-ui/domain": "workspace:*",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1",
+        "drizzle-orm": "catalog:",
+        "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/platform-node": "4.2.1",
+        "@effect/platform-node": "catalog:",
         "drizzle-kit": "1.0.0-rc.6",
       },
     },
@@ -146,7 +146,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@ns-effect-ui/access": "workspace:*",
-        "effect": "4.2.1",
+        "effect": "catalog:",
       },
     },
     "packages/identity": {
@@ -157,19 +157,19 @@
         "@ns-effect-ui/db": "workspace:*",
         "@ns-effect-ui/domain": "workspace:*",
         "better-auth": "1.7.30",
-        "drizzle-orm": "1.0.0-rc.6",
-        "effect": "4.2.1",
+        "drizzle-orm": "catalog:",
+        "effect": "catalog:",
       },
     },
     "packages/llm": {
       "name": "@ns-effect-ui/llm",
       "version": "0.1.0",
       "dependencies": {
-        "effect": "4.2.1",
+        "effect": "catalog:",
       },
       "devDependencies": {
-        "@effect/vitest": "4.2.1",
-        "@types/node": "^24.0.0",
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
       },
     },
     "packages/shared-app": {
@@ -180,7 +180,7 @@
         "@ns-effect-ui/access": "workspace:*",
         "@ns-effect-ui/contracts": "workspace:*",
         "@ns-effect-ui/domain": "workspace:*",
-        "effect": "^4.2.1",
+        "effect": "catalog:",
       },
     },
     "packages/ui-nativescript": {
@@ -243,6 +243,17 @@
     "@tailwindcss/oxide",
     "esbuild",
   ],
+  "catalog": {
+    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-node": "4.2.1",
+    "@effect/vitest": "4.2.1",
+    "@types/node": "^24.0.0",
+    "drizzle-orm": "1.0.0-rc.6",
+    "effect": "4.2.1",
+    "tailwindcss": "^4.1.0",
+    "typescript": "5.9.3",
+    "vite": "^8.0.0",
+  },
   "packages": {
     "@alloc/quick-lru": ["@alloc/quick-lru@5.3.0", "", {}, "sha512-U4+70Pc5ZS9osnCBCE5Jha/ciHM+Yp+CNMNC/7HvYbNRk1Ldd+f7qO65W5qfhu/TCv+/ozljlXXe9Nj8419DMA=="],
 

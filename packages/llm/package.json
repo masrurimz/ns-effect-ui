@@ -10,10 +10,10 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "effect": "4.2.1"
+    "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/vitest": "4.2.1",
-    "@types/node": "^24.0.0"
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:"
   }
 }

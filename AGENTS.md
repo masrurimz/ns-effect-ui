@@ -35,7 +35,7 @@
 
 ## Fence
 
-- Lint runs `oxlint` with the `ultracite` core config, the local plugins in `scripts/`, and the anti-slop rules in `tools/oxlint/anti-slop/`. Format runs `oxfmt`. Types run `effect-tsrs --strict` per workspace tsconfig.
+- Lint runs `oxlint` with the `ultracite` core config, the local plugins in `scripts/`, and the anti-slop rules in `tools/oxlint/anti-slop/`. Format runs `oxfmt`. Types run `effect-tsrs --strict` per workspace tsconfig plus `tsc --noEmit` in each workspace `check` script.
 - Kept rules: no comments in code, no manual Effect runtime in tests, anti-slop pattern rules, and the Effect language-service diagnostics in `tsconfig.base.json`.
 - Skipped rules: `xstate-effect` (this repo has no XState), `jsdoc/require-param-description` and `jsdoc/require-returns-description` (this repo does not use JSDoc), `unicorn/throw-new-error` (the repo throws typed errors and `Error` literals), `typescript/promise-function-async` (it contradicts the Effect `asyncFunction` diagnostic for `Effect.tryPromise` thunks).
 - The gate must report zero violations. A disable directive needs a `-- reason` and a line in the PR report.

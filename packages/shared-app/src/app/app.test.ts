@@ -172,5 +172,27 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
           assert.deepStrictEqual(hapticsLog, []);
         })
     );
+
+    it.effect("toggles and deletes tasks from the list", () =>
+      Effect.gen(function* test() {
+        hapticsLog.length = 0;
+        const play = yield* Play.make(App, {});
+
+        yield* signIn(play);
+        yield* play.click(
+          Locator.text("Trigger native Haptics through Effect Layers")
+        );
+        yield* play.click(byId("filter-active"));
+        yield* play.expect(Locator.text("2 shown")).toExist();
+        yield* play.expect(byId("stat-done")).toHaveText("3");
+        yield* play.click(
+          Locator.attr(
+            "aria-label",
+            "Delete Present <dialog> natively via showModal"
+          )
+        );
+        yield* play.expect(Locator.text("1 shown")).toExist();
+      })
+    );
   }
 );

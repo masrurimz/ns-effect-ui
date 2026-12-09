@@ -9,16 +9,16 @@
     "check": "tsc --noEmit"
   },
   "dependencies": {
-    "@effect/platform-bun": "4.2.1",
+    "@effect/platform-bun": "catalog:",
     "@effect/sql-pg": "4.2.1",
     "@ns-effect-ui/contracts": "workspace:*",
     "@ns-effect-ui/db": "workspace:*",
     "@ns-effect-ui/domain": "workspace:*",
     "@ns-effect-ui/identity": "workspace:*",
-    "drizzle-orm": "1.0.0-rc.6",
-    "effect": "4.2.1"
+    "drizzle-orm": "catalog:",
+    "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-node": "4.2.1"
+    "@effect/platform-node": "catalog:"
   }
 }

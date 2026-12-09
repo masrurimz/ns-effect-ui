@@ -20,20 +20,12 @@ const apps = readdirSync(path.join(root, "apps"), { withFileTypes: true })
 
 const projects = [...packages, ...apps];
 
-const fast = process.argv.includes("--fast");
-
-const binary = path.join(
-  root,
-  "node_modules/.bin",
-  fast ? "tsrs" : "effect-tsrs"
-);
+const binary = path.join(root, "node_modules/.bin/effect-tsrs");
 
 for (const project of projects) {
   const result = spawnSync(
     binary,
-    fast
-      ? ["--noEmit", "-p", project]
-      : ["diagnostics", "--project", project, "--strict"],
+    ["diagnostics", "--project", project, "--strict"],
     { cwd: root, stdio: "inherit" }
   );
 

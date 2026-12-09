@@ -39,7 +39,11 @@ const envInteger = (name: string, fallback: number): number => {
   return value;
 };
 
-const seedBase = envInteger("SCOPE_ORACLE_SEED", 0);
+const randomCampaign = process.env.SCOPE_ORACLE_RANDOM === "1";
+
+const seedBase = randomCampaign
+  ? (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0) % 1_000_000_000
+  : envInteger("SCOPE_ORACLE_SEED", 0);
 
 const onlyRun =
   process.env.SCOPE_ORACLE_RUN === undefined
@@ -319,6 +323,52 @@ const checkRun = (run: number) =>
     }
   });
 
+const calibrationRun = (run: number) =>
+  Effect.gen(function* checkCalibrationRun() {
+    const tree = buildTree(run);
+
+    const db = yield* Database;
+
+    yield* insertTree(tree);
+
+    const ids = tree.taskRows.map((task) => task.id);
+
+    let mismatches = 0;
+
+    for (const userId of tree.users) {
+      const grants = model.compileGrants(
+        domainSeats(tree),
+        tree.overrides,
+        now,
+        userSubject(userId)
+      );
+
+      const decided = tree.taskRows
+        .filter(
+          (task) =>
+            model.check(grants, [
+              { action: "task.read", resource: resourceOf(task) },
+            ])[0]?.allowed === true
+        )
+        .map((task) => task.id)
+        .toSorted();
+
+      const visible = yield* db.withTenant(
+        "tenant",
+        db.select({ id: tasks.id }).from(tasks).where(inArray(tasks.id, ids))
+      );
+
+      if (
+        JSON.stringify(visible.map((row) => row.id).toSorted()) !==
+        JSON.stringify(decided)
+      ) {
+        mismatches += 1;
+      }
+    }
+
+    return mismatches;
+  });
+
 layer(TestPostgres.layer, {
   excludeTestServices: true,
   timeout: "120 seconds",
@@ -333,10 +383,42 @@ layer(TestPostgres.layer, {
           env: { DATABASE_URL: url },
         });
 
+        if (randomCampaign) {
+          yield* Effect.log(`SCOPE_ORACLE_SEED=${seedBase} (random campaign)`);
+        }
+
         yield* Effect.forEach(runList, checkRun, { discard: true }).pipe(
           Effect.provide(Database.layer),
           Effect.provideService(ConfigProvider.ConfigProvider, provider)
         );
+      }),
+    120_000
+  );
+
+  it.effect(
+    "rejects an allow-all filter that ignores scope",
+    () =>
+      Effect.gen(function* calibrateChecker() {
+        const url = yield* (yield* TestPostgres).database;
+
+        const provider = ConfigProvider.fromEnv({
+          env: { DATABASE_URL: url },
+        });
+
+        const counts = yield* Effect.forEach(runList, calibrationRun, {
+          discard: false,
+        }).pipe(
+          Effect.provide(Database.layer),
+          Effect.provideService(ConfigProvider.ConfigProvider, provider)
+        );
+
+        let mismatches = 0;
+
+        for (const count of counts) {
+          mismatches += count;
+        }
+
+        expect(mismatches).toBeGreaterThan(0);
       }),
     120_000
   );

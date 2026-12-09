@@ -11,6 +11,6 @@
   },
   "dependencies": {
     "@ns-effect-ui/access": "workspace:*",
-    "effect": "4.2.1"
+    "effect": "catalog:"
   }
 }

@@ -16,6 +16,8 @@ This guide covers the GitHub Actions builds and the Android benchmark. Use it wh
 | `android` | Sets up JDK 21, Node 24, and Bun 1.4.4. It installs the NativeScript CLI with npm, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
 | `ios` | Sets up Node 24 and Bun 1.4.4 on a macOS runner. It installs the NativeScript CLI with npm, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
 
+Every job checks out the repo, then runs `.github/actions/setup-bun`. That composite action pins Bun 1.4.4 and runs `bun install --frozen-lockfile`.
+
 The Android command uses `--copy-to` only to write the debug APK to a named file for upload. The iOS job archives the result from `apps/mobile/platforms/ios/build/Debug-iphonesimulator`.
 
 ## Android benchmark

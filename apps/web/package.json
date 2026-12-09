@@ -12,11 +12,11 @@
   "dependencies": {
     "@effect/ui-nativescript": "workspace:*",
     "@ns-effect-ui/shared": "workspace:*",
-    "effect": "^4.2.1"
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.0",
-    "tailwindcss": "^4.1.0",
-    "vite": "^8.0.0"
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
   }
 }

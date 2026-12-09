@@ -4,18 +4,30 @@
   "private": true,
   "description": "One Effect UI codebase on Web, iOS and Android through NativeScript and MasonKit",
   "license": "MIT",
-  "workspaces": [
-    "packages/*",
-    "apps/*"
-  ],
+  "workspaces": {
+    "packages": [
+      "packages/*",
+      "apps/*"
+    ],
+    "catalog": {
+      "@effect/platform-bun": "4.2.1",
+      "@effect/platform-node": "4.2.1",
+      "@effect/vitest": "4.2.1",
+      "@types/node": "^24.0.0",
+      "drizzle-orm": "1.0.0-rc.6",
+      "effect": "4.2.1",
+      "tailwindcss": "^4.1.0",
+      "typescript": "5.9.3",
+      "vite": "^8.0.0"
+    }
+  },
   "type": "module",
   "scripts": {
     "lint": "oxlint",
     "fmt": "oxfmt --check .",
     "fmt:write": "oxfmt --write .",
     "typecheck": "bun scripts/typecheck.ts",
-    "typecheck:fast": "bun scripts/typecheck.ts --fast",
-    "check": "bun run lint && bun run fmt && bun run typecheck && bun run check:formal && bun --filter '*' check && bun run test",
+    "check": "bun run lint && bun run fmt && bun run typecheck && bun run check:formal && bun run --sequential --filter '*' check && bun run test",
     "check:formal": "bun scripts/formal-check.ts",
     "test": "vitest run --maxWorkers=2",
     "test:db": "vitest run --maxWorkers=2 packages/db/test",

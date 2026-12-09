@@ -16,6 +16,6 @@
     "@ns-effect-ui/access": "workspace:*",
     "@ns-effect-ui/contracts": "workspace:*",
     "@ns-effect-ui/domain": "workspace:*",
-    "effect": "^4.2.1"
+    "effect": "catalog:"
   }
 }
