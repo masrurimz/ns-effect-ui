@@ -10,13 +10,21 @@
   { "do": "shot", "name": "02-empty-tasks" },
   { "do": "click", "id": "new-task-btn" },
   { "do": "expect", "id": "task-composer-dialog" },
-  { "do": "fill", "id": "draft-title-input", "value": "Verify the web journey" },
+  {
+    "do": "fill",
+    "id": "draft-title-input",
+    "value": "Verify the web journey"
+  },
   { "do": "click", "id": "submit-task-btn" },
   { "do": "expect", "text": "Verify the web journey" },
   { "do": "expect", "id": "stat-total", "has": "1" },
   { "do": "shot", "name": "03-task-created" },
   { "do": "reload" },
   { "do": "expect", "text": "Verify the web journey" },
-  { "do": "sql", "query": "SELECT title FROM tasks", "equals": "Verify the web journey" },
+  {
+    "do": "sql",
+    "query": "SELECT title FROM tasks",
+    "equals": "Verify the web journey"
+  },
   { "do": "shot", "name": "04-after-reload" }
 ]

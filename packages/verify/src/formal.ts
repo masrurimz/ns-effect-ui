@@ -6,11 +6,11 @@ import { fileURLToPath } from "node:url";
 
 import { Exit, Schema } from "effect";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
+const pkg = fileURLToPath(new URL("../", import.meta.url));
 
-const here = path.join(root, "specs/formal");
+const here = path.join(pkg, "models");
 
-const binary = path.join(root, "node_modules/.bin/everystate");
+const binary = path.join(pkg, "node_modules/.bin/everystate");
 
 interface Model {
   readonly constants: Readonly<Record<string, number | string>>;
@@ -105,17 +105,32 @@ const run = (args: readonly string[]): Result => {
   return { message: `${text}${out.stderr}`, status: "spawn-error" };
 };
 
-let failed = 0;
+const failures: string[] = [];
 
 const say = (ok: boolean, text: string): void => {
   if (!ok) {
-    failed += 1;
+    failures.push(text);
   }
 
   console.log(`${ok ? "PASS" : "FAIL"} ${text}`);
 };
 
-for (const [name, model] of Object.entries(models)) {
+const only = process.argv.slice(2);
+
+const unknown = only.filter((name) => !Object.hasOwn(models, name));
+
+if (unknown.length > 0) {
+  console.error(
+    `Unknown model ${unknown.join(", ")}. Models: ${Object.keys(models).join(", ")}`
+  );
+  process.exit(2);
+}
+
+const selected = Object.entries(models).filter(
+  ([name]) => only.length === 0 || only.includes(name)
+);
+
+for (const [name, model] of selected) {
   const tla = path.join(here, `${name}.tla`);
 
   const dir = mkdtempSync(path.join(tmpdir(), "everystate-"));
@@ -166,4 +181,4 @@ for (const [name, model] of Object.entries(models)) {
   }
 }
 
-process.exit(failed ? 1 : 0);
+process.exit(failures.length > 0 ? 1 : 0);

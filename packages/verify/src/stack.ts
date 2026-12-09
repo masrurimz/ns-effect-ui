@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { Exit, Schema } from "effect";
 
-const root = fileURLToPath(new URL("../../../../", import.meta.url));
+const root = fileURLToPath(new URL("../../../", import.meta.url));
 
 const StateSchema = Schema.Struct({
   apiPid: Schema.Int,
@@ -94,7 +94,9 @@ const fetchOk = async (url: string, needle: string): Promise<boolean> => {
 
 const readState = (): State => {
   if (!existsSync(stateFile)) {
-    return fail(`No run "${run}". Start one with: bun ${process.argv[1]} up ${run}`);
+    return fail(
+      `No run "${run}". Start one with: bun ${process.argv[1]} up ${run}`
+    );
   }
 
   const decoded = decodeState(readFileSync(stateFile, "utf-8"));
@@ -136,7 +138,9 @@ const startDetached = (
 
 const up = async (): Promise<void> => {
   if (existsSync(stateFile)) {
-    fail(`Run "${run}" exists. Stop it first: bun ${process.argv[1]} down ${run}`);
+    fail(
+      `Run "${run}" exists. Stop it first: bun ${process.argv[1]} down ${run}`
+    );
   }
 
   mkdirSync(runDir, { recursive: true });
@@ -310,5 +314,5 @@ if (command === "up") {
 } else if (command === "down") {
   down();
 } else {
-  fail("Usage: bun .agents/skills/verify-web/scripts/stack.ts up|doctor|down [run]");
+  fail("Usage: bun packages/verify/src/stack.ts up|doctor|down [run]");
 }

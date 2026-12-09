@@ -12,6 +12,7 @@ This guide covers the GitHub Actions builds and the Android benchmark. Use it wh
 | `types` | Installs with `bun install --frozen-lockfile`, which runs the `effect-tsgo patch` postinstall, then runs every workspace `check` script in parallel. | None |
 | `formal` | Installs with `bun install --frozen-lockfile`, then runs `bun run check:formal`. | None |
 | `test` | Installs with `bun install --frozen-lockfile`, then runs `bun run test`. | None |
+| `journeys` | Installs with `bun install --frozen-lockfile`, then runs `bun run proof --journeys --run ci` with the runner's Chrome and Docker. It starts an isolated web, API and Postgres stack and drives every browser journey. | `journeys`, the `artifacts/verify/ci/` folder with `report.md`, screenshots and step logs |
 | `web` | Installs with `bun install --frozen-lockfile`, then runs `bun run build:web`. | None |
 | `android` | Sets up JDK 21, Node 26 LTS, and the Bun workspace. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
 | `ios` | Sets up Node 26 LTS and the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
@@ -21,6 +22,25 @@ Bun installs dependencies and runs every script. Node is only the runtime for th
 Every job checks out the repo, then runs `.github/actions/setup-bun`. That composite action pins Bun 1.4.4 and runs `bun install --frozen-lockfile`.
 
 The Android command uses `--copy-to` only to write the debug APK to a named file for upload. The iOS job archives the result from `apps/mobile/platforms/ios/build/Debug-iphonesimulator`.
+
+## Tooling decisions
+
+The testing method itself lives in `.agents/skills/verify/SKILL.md`. This section records why the tools are what they are.
+
+- Vitest stays. `@effect/vitest` layer helpers and root aliases drive the suite. `bun test` fails on these files today, because the imports register into the Vitest runner. Upstream Bun test support for Effect is an open request with an unmerged compatibility PR.
+- TypeScript 7 is the one checker. Every workspace `check` script runs `tsc --noEmit` from the catalog TypeScript 7.0.2. `postinstall` runs `effect-tsgo patch --typescript`, the official Effect TS7 integration, so `tsc` also reports the Effect diagnostics as errors. Repo projects extend `tsconfig.effect.json`, which carries the plugin and its rule severities. The vendored `packages/ui-nativescript*` and the tooling in `scripts/` and `packages/verify` extend plain `tsconfig.base.json`.
+- Native `bun check` stays out. The Bun 1.4.4 checker reports 129 inference errors in shared-app that `tsc` 7.0.2 does not report on the same files.
+- Shared versions live in the root catalog. Workspace manifests resolve `effect`, the `@effect/platform-*` packages, `@effect/vitest`, `drizzle-orm`, `typescript`, `vite`, `tailwindcss` and `@types/node` through `catalog:`. Change a version in the root `package.json` only.
+- Workspace checks run through `bun run --sequential --filter '*' check` locally. CI runs the same filter with `--parallel`. Dependents of a package run with `bun --filter '...@ns-effect-ui/domain' check`.
+- Oxc lint and format stay. Their native binaries already beat the JS equivalents.
+- `everystate` checks the TLA+ models. It is TLC-compatible, written in Rust, and needs no Java.
+
+## Revisit triggers
+
+- Turborepo, when the CI gate stays over ten minutes or the workspaces pass twenty five.
+- The Bun test runner, when upstream Effect ships Bun test support.
+- A Workers test pool, only if a Cloudflare Worker is deployed. This repo runs a Bun API server.
+- Native `bun check`, when its results match `tsc` 7 on shared-app.
 
 ## Android benchmark
 

@@ -10,8 +10,8 @@ apps/mobile/node_modules/
 coverage/
 android-apk/
 bench.json
-specs/formal/states/
-specs/formal/*.db
-specs/formal/*.old
+packages/verify/models/states/
+packages/verify/models/*.db
+packages/verify/models/*.old
 .verify/
 artifacts/verify/

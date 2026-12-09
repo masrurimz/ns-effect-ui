@@ -1,0 +1,239 @@
+---
+name: verify
+description: The whole testing and proof guide for this repo. Use before you write or change a test, a TLA+ model or a browser journey, when a change touches access, delegation, approval, revoke, reorg, task or auth code, when `bun run check` or `bun run proof` fails, or when a PR needs proof.
+---
+
+# Testing and proof
+
+This file is the only testing guide in the repo. Tests, models and journeys live in code. Their rules and commands live here.
+
+```sh
+bun run check   # the full gate, no Docker browser needed
+bun run proof   # proves this change and writes a report for the PR
+```
+
+## The shape
+
+The repo follows the Testing Trophy. Static checks run on everything. Integration tests on real Postgres carry most of the weight. End to end journeys stay few. Formal models sit at the base beside static checks, because they run on every change and need no database.
+
+| Layer | What it catches | Lives in | Runs in |
+| --- | --- | --- | --- |
+| Static | Type errors, Effect rule violations, lint and format, wrong imports between slices and packages | `tsc` 7, oxlint, oxfmt, `scripts/slices.test.ts`, `scripts/deps.test.ts` | `check`, CI `lint`, `types`, `test` |
+| Formal | A bad order of steps between transactions, or a deadline crossed | `packages/verify/models/` | `check`, CI `formal` |
+| Unit | A wrong result from pure logic | `packages/access/test/`, `packages/domain/test/`, `packages/contracts/test/`, `packages/llm/test/` | `check`, CI `test` |
+| Integration | Wrong behavior on real Postgres, over HTTP, or through app Layers | `packages/db/test/`, `apps/api/test/`, shared-app tests beside their slice | `check`, CI `test` |
+| Oracle, inside integration | Two implementations of one rule that disagree on generated inputs | `*.oracle.test.ts` | `check`, CI `test` |
+| End to end | A user flow broken across the web app, the API and the database | `packages/verify/journeys/` | `proof`, CI `journeys` |
+
+CI builds the Android and iOS apps and never launches them. Desktop hosts have no driver. A proof says nothing about native or desktop behavior.
+
+## Pick the test for a change
+
+Ask these in order and stop at the first yes.
+
+1. Can a type or a lint rule make the bug impossible? Change the type. Write no test.
+2. Does the bug depend on the order of two transactions, or on a time crossing a deadline? Write or update a formal model, plus one Postgres test that forces the bad order.
+3. Are the inputs too many to list, and is there a second, simpler way to compute the answer? Write an oracle test.
+4. Does it touch Postgres, HTTP, auth or a Layer? Write an integration test.
+5. Is it a pure function? Write a unit test.
+6. Does a person see it in the browser, across UI, API and database? Write a journey, only for a main user path.
+
+Then open `packages/verify/src/coverage.ts`. If your change touches a file that an entry covers, `bun run proof` runs that entry's check for you.
+
+## Rules for every test
+
+Every test must survive two imagined edits.
+
+1. Break the behavior, for example a wrong value or a skipped write. The test must fail.
+2. Change only the internals and keep every observable result. The test must pass.
+
+- Assert what a caller observes. That means return values, rows, HTTP responses, Layer results, and the error tag a caller branches on. Never assert internal helpers, call order or error messages.
+- Derive the expected value from the requirement. Never compute it with the code under test.
+- See the test fail once. For a bug fix, write the failing test first, watch it fail, then fix the code.
+- Pair every "this never happens" test with a case where it does happen.
+- Delete a test that fails the second edit.
+
+## Unit and integration tests
+
+- Tests use Vitest through `@effect/vitest`. Use `it.effect` for Effect code. Provide services with `layer(...)` or `Effect.provide`. Lint rejects a manual Effect runtime in tests.
+- Put package tests in `packages/<pkg>/test/<feature>/`, API tests in `apps/api/test/<feature>/`, and shared-app tests beside the slice they test.
+- Postgres tests use `TestPostgres` from `@ns-effect-ui/db/testing`. It creates a fresh database from a migrated template, so each suite starts clean. It needs Docker.
+- Vitest runs with two workers. The host is shared. Never raise the cap for local runs.
+- A threshold gets a test on each side of it. Generated inputs rarely land on a boundary. A delegation is dead at `now >= expiresAt` and at `now >= revokedAt`. The exact-instant tests are in `packages/access/test/access.test.ts`.
+
+```sh
+bun run test packages/access/test/access.test.ts
+bun run test:db
+```
+
+## Oracle tests
+
+An oracle test answers the same question in two independent ways, on many generated inputs, and fails when the answers differ. Write one when the inputs are too many to list by hand and a second, simpler way to compute the answer exists. Without an independent second answer, write example tests. The method follows the [TanStack Oracle Testing Rubric](https://tanstack.com/db/latest/docs/contributing/oracle-rubric).
+
+The worked example is `packages/db/test/access/scope-equivalence.oracle.test.ts`. Its question is "which tasks may this user read, toggle or delete?"
+
+- The production answer comes from the SQL filter `scopeWhere` on real Postgres.
+- The independent answer comes from the TypeScript `decide`, called once per task.
+- A seed builds random org trees with seats, roles, overrides and tasks. The default is seed 0 over 25 trees.
+- A calibration test plugs in an allow-all filter. The comparison must reject it.
+
+To write one:
+
+1. Write the rule in one sentence and name the file that promises it. Access rules live in `packages/access/src/grants.ts`. Reorg rules live in `packages/db/src/reorgs/schema.ts`.
+2. Pick the second answer. It may share types with production, but not the machinery it checks. If it needs the production helper to compute its answer, it is not independent.
+3. Drive the real entry point and compare what a caller observes. No internal helper may produce the observed value.
+4. Generate inputs from a seed. Read the seed and the run index from the environment, and print both on failure. Keep the default campaign fixed, so `bun run check` stays deterministic.
+5. Add a calibration test that plugs in a wrong implementation, such as an allow-all filter, a dropped guard or an off-by-one boundary. Assert that the oracle reports mismatches.
+6. Add example tests on both sides of each threshold.
+7. Name the file `*.oracle.test.ts` and add an entry to the coverage list.
+
+```sh
+SCOPE_ORACLE_SEED=7 SCOPE_ORACLE_RUN=3 bun run test packages/db/test/access/scope-equivalence.oracle.test.ts
+SCOPE_ORACLE_RANDOM=1 bun run test packages/db/test/access/scope-equivalence.oracle.test.ts
+```
+
+To review one, check each item and keep the evidence.
+
+- The rule and its source file are named.
+- The second answer does not call the code it checks.
+- Observed values come from the public entry point.
+- A wrong implementation exists and fails.
+- A failing seed and run reproduce alone.
+- Each threshold has tests on both sides.
+
+An oracle checks one history at a time. Orders between transactions belong to formal models.
+
+## Formal models
+
+A formal model checks one thing. It checks the order of steps when two things happen at the same time, or when time crosses a deadline. It does not check business rules, UI, or anything inside a single request. The model is a small hand-written TLA+ description of the steps, not our code. `everystate`, a TLC-compatible checker written in Rust, tries every possible order at a small size. It needs no Java, which is banned on this host.
+
+| Model | Steps it shuffles | What must always hold | Size |
+| --- | --- | --- | --- |
+| `AgentWrite` | Two agent writes and one revoke. Each write reads grants, passes the approval gate, consumes the approval and commits | `ApprovalAtMostOnce`: one approval lets at most one write commit. `NoWriteAfterRevoke`: once `revokeDelegation` returns, no write that was already running commits | 2 writers, 1 revoke, 36 states |
+| `Delegation` | Clock ticks, revoke, use | `NoUseAfterExpiry`, `NoUseAfterRevocation` | time 0 to 3, expiry at 2 |
+| `Reorg` | Clock ticks, apply | `AppliedImpliesDue`, `AppliedAtMostOnce`, `NewParentImpliesApplied` | time 0 to 3, effective at 2 |
+
+How `AgentWrite` maps to `apps/api/src/access/access-live.ts`:
+
+| Model step | Code |
+| --- | --- |
+| `ReadGrants` | `compileForSubject` inside `write` or `writeMany`. `repo.loadDelegations` reads `FOR SHARE OF agent_delegations`, and `repo.loadSeats` reads seats `FOR SHARE`, both in `packages/db/src/access/access-repo.ts` |
+| `Gate` | `agentApprovalGate` checks that the delegation is active and the approval is pending, unexpired and approved |
+| `Consume` | `repo.consumeApproval` runs `UPDATE approvals SET status = 'consumed' WHERE id = ? AND status = 'pending'` |
+| `Commit` | The `db.withTenant` transaction commits after the write body |
+| `RevokeUpdate`, `RevokeCommit` | `revokeDelegation` updates `revoked_at`. The update waits while any writer holds the share lock |
+
+The model constants are the guards. `LockDelegation` is the `FOR SHARE` on `loadDelegations`. `ConsumeChecksPending` is the `status = 'pending'` condition. `Delegation` models `intersectWithDelegation` in `packages/access/src/grants.ts`. `Reorg` models the due check in `list_due_reorg_tenants()` in `packages/db/migrations/20261208162946_unit_b_tenant/migration.sql`. No code applies change events yet, so its `Apply` step describes the intended applier.
+
+`packages/verify/src/formal.ts` asserts three things for each model.
+
+1. The real configuration, with every guard on, passes every invariant.
+2. Each guard turned off breaks the invariant named for it. A variant that still passes means the model cannot see that guard.
+3. `models/traces/<Model>.good.jsonl` conforms and `<Model>.bad.jsonl` does not. The traces are written by hand from the witness test scenarios. They are not recordings of real runs.
+
+A model is not the code, so each model needs a witness, which is a Postgres test that drives the real code through the bad order. Without the witness, a passing model says nothing about the code.
+
+- `AgentWrite`: "revoking a delegation waits for an approved agent write in flight" and "approval is single-use and the write audits the actor chain" in `apps/api/test/access/access-live.test.ts`. The race test uses two fibers, a `Deferred` inside the write body, and lock waits read from `pg_stat_activity`.
+- `Delegation`: "is dead at the exact expiry and revocation instants" in `packages/access/test/access.test.ts`.
+- `Reorg`: the due listing tests in `packages/db/test/reorgs/reorg.test.ts`.
+
+```sh
+bun run check:formal
+bun packages/verify/src/formal.ts AgentWrite
+packages/verify/node_modules/.bin/everystate packages/verify/models/AgentWrite.tla -config packages/verify/models/AgentWrite.cfg -workers 2
+```
+
+The last command prints a counterexample as numbered states. Retell it as steps in the code's words, for example "w1 reads grants and passes the gate, the owner revokes and the revoke returns, w1 commits". Then decide which side is wrong.
+
+- **Real bug.** Each step maps to code in the table above, and Postgres allows that order under read committed. Write the witness test first and watch it fail on Postgres, then fix the code. The revoke race was found this way.
+- **Model error.** A step has no code behind it, or the model allows an order the code forbids. Fix the model, then confirm the guard-off variant still breaks its invariant.
+
+Keep the invariant as it is until you know which one it is. A model weakened until it passes proves nothing.
+
+When a change touches code a model covers, `bun run proof` runs that model and its witness. Update the model and the mapping table in the same commit as the code. A new guard gets a constant and a variant in `formal.ts`. Model a new lifecycle only when it has several actors and an order that tests rarely reach. Candidates are an approval decided while a write runs, invite acceptance, and credential rotation. Local runs stay at `-workers 2`.
+
+## End to end journeys
+
+A journey drives the real web app in Chromium against its own API and its own Postgres container, on free ports. It never touches a dev stack or another run. `bun run proof` starts the stack, runs the journeys, and stops the stack. Use the commands below to drive one journey or to debug one.
+
+```sh
+bun packages/verify/src/stack.ts up <run>
+bun packages/verify/src/stack.ts doctor <run>
+VERIFY_BROWSER=/usr/bin/chromium bun packages/verify/src/drive.ts packages/verify/journeys/create-task.json <run>
+bun packages/verify/src/stack.ts down <run>
+```
+
+- `up` starts `postgres:17-alpine` on tmpfs, migrates, starts the API as the `ns_app` role and Vite pointed at that API. It prints `READY` only after `/api/health` answers through the Vite proxy. The database starts empty.
+- `doctor` is read-only. Every line must say `OK`. Run it first when a step looks wrong.
+- `down` stops only this run's processes and container. Evidence stays. Run it after a failed attempt, because `up` refuses a stale run.
+- Without `VERIFY_BROWSER`, the driver uses Playwright's Chromium from `bunx playwright-core install chromium`.
+
+A journey file is a JSON array of steps, run in a fresh browser with no stored session.
+
+| Step | Fields | Meaning |
+| --- | --- | --- |
+| `goto` | `path` | Open a path on the run's web origin |
+| `reload` | | Reload the page |
+| `click` | `id`, `label` or `text` | Click by element id, accessible label, or exact text |
+| `fill` | target, `value` | Type into an input |
+| `expect` | target, optional `has`, optional `gone` | Wait until visible, until it holds text, or until it disappears |
+| `sql` | `query`, `equals` | Read Postgres as the owner and compare the single value |
+| `shot` | `name` | Save a full-page screenshot |
+
+The driver writes `artifacts/verify/<run>/<journey>/` with `steps.log`, one PNG per `shot`, `failed-NN.png` on failure, and the browser console errors. A journey proves a write only with a `reload` and a `sql` read of the stored row, never with the counter alone. Set state through journey steps, never through API or database writes. Report every console error.
+
+| Journey | What it shows | Needs |
+| --- | --- | --- |
+| `create-task` | Sign-up of `verify@example.com`, an empty list, a created task that survives a reload and exists in Postgres | nothing |
+| `tenant-isolation` | A second user sees an empty list while the first user's task exists in the database | `create-task`, task not yet deleted |
+| `toggle-delete-task` | Sign-in, toggling done, the `Done` filter, deleting the task | `create-task` |
+
+- Use the ids the app sets, such as `auth-mode-sign-up`, `email-input`, `submit-auth-btn`, `new-task-btn`, `draft-title-input`, `submit-task-btn`, `stat-total`, `stat-done`, `filter-done`, `auth-error`. A button with only an `aria-label` takes `label`, such as `Delete Verify the web journey`.
+- Clicking a task title toggles it. There is no checkbox to target.
+- `stat-total` counts the current user's tasks only. Use `sql` to see every tenant's rows.
+- Sign-up with an existing email stays on the auth screen. A reused run fails `create-task` for that reason. Start a new run.
+
+To add a journey, write the steps from the user's side and run it. Change one `has` or `equals` to a wrong value and see `FAILED`, then change it back. Add the journey to the coverage list with its `needs`.
+
+## The coverage list
+
+`packages/verify/src/coverage.ts` lists the rules worth naming. Each entry says which code can break the rule and which check guards it. Most plain tests have no entry, and they still run in `bun run check`.
+
+```ts
+{
+  id: "revoke-waits-for-writes",
+  rule: "A revoke never returns while an approved agent write is still open.",
+  covers: ["apps/api/src/access/access-live.ts", "packages/db/src/access/access-repo.ts"],
+  check: { kind: "model", model: "AgentWrite", witness: ["apps/api/test/access/access-live.test.ts"] },
+  sawFail: "LockDelegation off breaks NoWriteAfterRevoke. The race test failed with revoke-returned before the fix.",
+}
+```
+
+- `covers` holds globs of the code that can break the rule.
+- `check.kind` is `test`, `oracle`, `model` or `journey`. A journey's steps live in `packages/verify/journeys/<id>.json`, and its `needs` names journeys that must run first.
+- `sawFail` records how someone saw the check fail. Models and oracles also fail on purpose on every run, through guard-off variants and calibration tests.
+
+Add an entry when you add an oracle, a model or a journey, or a test that guards a rule a later change could break without anyone noticing. `packages/verify/test/coverage.test.ts` fails when an entry names a missing file, model or journey, when a glob matches no file, or when a journey runs before one it needs.
+
+## Proof
+
+| Command | Runs |
+| --- | --- |
+| `bun run proof` | Lint, format and `tsc` 7, plus every entry whose `covers` matches a file changed since `main`, including uncommitted files |
+| `bun run proof <id>...` | The named entries only, plus the journeys they need |
+| `bun run proof --journeys` | Every journey |
+| `bun run proof --all` | `bun run check`, then every journey |
+| `bun run proof --list` | Prints the coverage list |
+
+`--run <name>` names the evidence folder. The default is `local`. Journeys need Docker and a Chromium. On this shared host, wrap long runs with `systemd-run --user --scope -q -p MemoryMax=8G -p CPUQuota=200%`.
+
+Every run writes `artifacts/verify/<run>/report.md`. It holds one row per check, with its rule, result and evidence. Under the table it lists changed source files that no entry covers. An uncovered file is not a failure. It tells the reviewer that nothing named guards that change. Paste the report into the PR's Proof section.
+
+The scoped run is never the only safety net. CI runs every check on every PR, so a stale `covers` glob causes a late failure, not a missed one. CI uploads `artifacts/verify/` from the `journeys` job, so each PR links its own screenshots and step logs.
+
+## Limits
+
+- Native apps are only built, and desktop hosts have no driver.
+- Formal models hold only at their small sizes, and they can drift from the code. The coverage list makes a covered change run its model, but someone still has to update the model.
+- The formal traces are hand-written.
+- `bun test` cannot run the `@effect/vitest` suites today. Tooling decisions and their revisit triggers live in `docs/ci.md`.
