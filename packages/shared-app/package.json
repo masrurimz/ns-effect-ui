@@ -16,6 +16,7 @@
     "@ns-effect-ui/access": "workspace:*",
     "@ns-effect-ui/contracts": "workspace:*",
     "@ns-effect-ui/domain": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "tailwind-merge": "^3.7.3"
   }
 }
