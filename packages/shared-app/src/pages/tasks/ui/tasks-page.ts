@@ -48,6 +48,7 @@ export const TasksPageEventsSchema = UiSchema.TaggedEnum({
   CreatedTask: {},
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
+  PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
   RequestedClosePriority: {},
   RequestedCloseTag: {},
@@ -72,6 +73,7 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
+  PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
   RequestedClosePriority: {},
   RequestedCloseTag: {},
@@ -170,6 +172,8 @@ export const TasksPageNoDeps = Html.component({
     RequestedOpenPriority: ($) =>
       $.emit(TasksPageEventsSchema.RequestedOpenPriority()),
     RequestedOpenTag: ($) => $.emit(TasksPageEventsSchema.RequestedOpenTag()),
+    PickedDraftTag: ($, { value }) =>
+      $.emit(TasksPageEventsSchema.PickedDraftTag({ value })),
     SelectedDraftPriority: ($, { priority }) =>
       $.emit(TasksPageEventsSchema.SelectedDraftPriority({ priority })),
     SelectedFilter: ($, { filter }) =>
@@ -246,11 +250,20 @@ export const TasksPageNoDeps = Html.component({
       ? h.queries.snapshot.value
       : undefined;
 
+    const host = snapshot?.isNative === true ? "device" : "web";
+    const width =
+      typeof globalThis.innerWidth === "number" ? globalThis.innerWidth : 0;
+    const pointer: "coarse" | "fine" =
+      typeof globalThis.matchMedia === "function" &&
+      globalThis.matchMedia("(pointer: coarse)").matches
+        ? "coarse"
+        : "fine";
+    const phoneComposer = host === "device" || width < 768;
     const surface = pickerSurface({
-      host: snapshot?.isNative === true ? "device" : "web",
-      insideDialog: true,
-      pointer: "coarse",
-      width: 0,
+      host,
+      overlayOpen: !phoneComposer,
+      pointer,
+      width,
     });
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
@@ -294,6 +307,117 @@ export const TasksPageNoDeps = Html.component({
       label: tag,
       value: tag,
     }));
+    const composerForm = h.form
+      .class("flex flex-col gap-4 p-5")
+      .on("submit", TasksPageMessageSchema.SubmittedComposer())
+      .children(
+        h.div
+          .class("flex flex-row items-center justify-between")
+          .children(
+            h.h2
+              .class("text-lg font-bold text-foreground")
+              .children("New Milestone"),
+            h.button
+              .id("close-composer-btn")
+              .attr("type", "button")
+              .class(
+                "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
+              )
+              .on("click", TasksPageMessageSchema.RequestedCloseComposer())
+              .children("Close")
+          ),
+        h.div.class("flex flex-col gap-1.5").children(
+          h.label
+            .class("text-xs font-semibold text-muted-foreground")
+            .children("Milestone Title"),
+          h.input
+            .id("draft-title-input")
+            .attr("name", "title")
+            .attr("placeholder", "e.g. Ship Effect UI on iOS")
+            .class(
+              "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
+            )
+            .value(h.props.draftTitle)
+            .on("input", ({ value }) =>
+              TasksPageMessageSchema.UpdatedDraftTitle({ value })
+            )
+        ),
+        PickerCombobox(h, {
+          id: "draft-tag-combobox",
+          items: tagItems,
+          label: "Category Tag",
+          onInputValue: (value) =>
+            TasksPageMessageSchema.UpdatedDraftTag({ value }),
+          onOpenChange: (open) =>
+            open
+              ? TasksPageMessageSchema.RequestedOpenTag()
+              : TasksPageMessageSchema.RequestedCloseTag(),
+          onPicked: (value) => TasksPageMessageSchema.PickedDraftTag({ value }),
+          open: h.props.tagOpen,
+          placeholder: "Core, Layout, Platform...",
+          surface,
+          text: h.props.draftTag,
+          value: h.props.draftTag,
+        }),
+        PickerSelect(h, {
+          id: "draft-priority-select",
+          items: priorities.map((priority) => ({
+            label: priorityLabel[priority],
+            value: priority,
+          })),
+          label: "Priority",
+          onOpenChange: (open) =>
+            open
+              ? TasksPageMessageSchema.RequestedOpenPriority()
+              : TasksPageMessageSchema.RequestedClosePriority(),
+          onPicked: (value) =>
+            TasksPageMessageSchema.SelectedDraftPriority({
+              priority: Schema.decodeUnknownSync(PrioritySchema)(value),
+            }),
+          open: h.props.priorityOpen,
+          placeholder: "Select priority",
+          surface,
+          value: h.props.draftPriority,
+        }),
+        h.div
+          .class("flex flex-row items-center justify-end gap-2 mt-1")
+          .children(
+            h.button
+              .attr("type", "button")
+              .class(
+                "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
+              )
+              .on("click", TasksPageMessageSchema.RequestedCloseComposer())
+              .children("Cancel"),
+            h.button
+              .id("submit-task-btn")
+              .attr("type", "submit")
+              .class(
+                "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
+              )
+              .children("Create Task")
+          )
+      );
+    const composerNode = phoneComposer
+      ? h.props.composerOpen
+        ? h.section.id("task-composer").class("w-full").children(composerForm)
+        : undefined
+      : h.dialog
+          .id("task-composer-dialog")
+          .modal(h.props.composerOpen)
+          .class(
+            "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
+          )
+          .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
+          .children(composerForm);
+
+    if (phoneComposer && h.props.composerOpen) {
+      return h.main
+        .class(
+          "flex flex-col gap-4 w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
+        )
+        .children(composerNode);
+    }
 
     return h.main
       .class(
@@ -688,115 +812,7 @@ export const TasksPageNoDeps = Html.component({
               )
           ),
 
-        h.dialog
-          .id("task-composer-dialog")
-          .modal(h.props.composerOpen)
-          .class(
-            "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
-          )
-          .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
-          .children(
-            h.form
-              .class("flex flex-col gap-4 p-5")
-              .on("submit", TasksPageMessageSchema.SubmittedComposer())
-              .children(
-                h.div
-                  .class("flex flex-row items-center justify-between")
-                  .children(
-                    h.h2
-                      .class("text-lg font-bold text-foreground")
-                      .children("New Milestone"),
-                    h.button
-                      .id("close-composer-btn")
-                      .attr("type", "button")
-                      .class(
-                        "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
-                      )
-                      .on(
-                        "click",
-                        TasksPageMessageSchema.RequestedCloseComposer()
-                      )
-                      .children("Close")
-                  ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "draft-title-input")
-                    .class("text-xs font-semibold text-muted-foreground")
-                    .children("Milestone Title"),
-                  h.input
-                    .id("draft-title-input")
-                    .attr("aria-label", "Milestone Title")
-                    .attr("name", "title")
-                    .attr("placeholder", "e.g. Ship Effect UI on iOS")
-                    .class(
-                      "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-                    )
-                    .value(h.props.draftTitle)
-                    .on("input", ({ value }) =>
-                      TasksPageMessageSchema.UpdatedDraftTitle({ value })
-                    )
-                ),
-                PickerCombobox(h, {
-                  id: "draft-tag-combobox",
-                  items: tagItems,
-                  label: "Category Tag",
-                  onInputValue: (value) =>
-                    TasksPageMessageSchema.UpdatedDraftTag({ value }),
-                  onOpenChange: (open) =>
-                    open
-                      ? TasksPageMessageSchema.RequestedOpenTag()
-                      : TasksPageMessageSchema.RequestedCloseTag(),
-                  onPicked: (value) =>
-                    TasksPageMessageSchema.UpdatedDraftTag({ value }),
-                  open: h.props.tagOpen,
-                  placeholder: "Core, Layout, Platform...",
-                  surface,
-                  text: h.props.draftTag,
-                  value: h.props.draftTag,
-                }),
-                PickerSelect(h, {
-                  id: "draft-priority-select",
-                  items: priorities.map((priority) => ({
-                    label: priorityLabel[priority],
-                    value: priority,
-                  })),
-                  label: "Priority",
-                  onOpenChange: (open) =>
-                    open
-                      ? TasksPageMessageSchema.RequestedOpenPriority()
-                      : TasksPageMessageSchema.RequestedClosePriority(),
-                  onPicked: (value) =>
-                    TasksPageMessageSchema.SelectedDraftPriority({
-                      priority: Schema.decodeUnknownSync(PrioritySchema)(value),
-                    }),
-                  open: h.props.priorityOpen,
-                  placeholder: "Select priority",
-                  surface,
-                  value: h.props.draftPriority,
-                }),
-                h.div
-                  .class("flex flex-row items-center justify-end gap-2 mt-1")
-                  .children(
-                    h.button
-                      .attr("type", "button")
-                      .class(
-                        "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
-                      )
-                      .on(
-                        "click",
-                        TasksPageMessageSchema.RequestedCloseComposer()
-                      )
-                      .children("Cancel"),
-                    h.button
-                      .id("submit-task-btn")
-                      .attr("type", "submit")
-                      .class(
-                        "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
-                      )
-                      .children("Create Task")
-                  )
-              )
-          )
+        composerNode
       );
   },
 });
