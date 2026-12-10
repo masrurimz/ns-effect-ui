@@ -152,17 +152,7 @@ export const createAndroidDriver = async ({
 
   adb("-s", serial, "shell", "wm", "density", displayDensity);
 
-  adb("-s", serial, "shell", "setprop", "persist.sys.timezone", "Asia/Jakarta");
-  adb(
-    "-s",
-    serial,
-    "shell",
-    "settings",
-    "put",
-    "system",
-    "time_zone",
-    "Asia/Jakarta"
-  );
+  adb("-s", serial, "shell", "cmd", "alarm", "set-timezone", "Asia/Jakarta");
   const installer = createAgentDeviceClient();
 
   await installer.apps.reinstall({
