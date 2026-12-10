@@ -8,6 +8,7 @@ import {
   keyboardLayerWeb,
   decodeStoredToken,
   App,
+  AppRoute,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -17,7 +18,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { BrowserHost } from "effect/ui/html";
+import { Router } from "effect/ui";
+import { BrowserHost, BrowserRouter } from "effect/ui/html";
 
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
   TokenStore.of({
@@ -60,7 +62,8 @@ const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(authClientLayer),
   Layer.provideMerge(layerWeb),
   Layer.provideMerge(keyboardLayerWeb),
-  Layer.provideMerge(Insets.layerWeb)
+  Layer.provideMerge(Insets.layerWeb),
+  Layer.provideMerge(BrowserRouter.layer({ routes: AppRoute }))
 );
 
 const darkScheme = globalThis.matchMedia("(prefers-color-scheme: dark)");
@@ -78,7 +81,7 @@ const appElement = document.querySelector("#app");
 const Main =
   appElement === null
     ? Effect.die(new Error("Missing #app element"))
-    : BrowserHost.mount(App, {}, appElement).pipe(
+    : BrowserHost.mount(App, Router.props(AppRoute), appElement).pipe(
         Layer.provide(AppLayer),
         Layer.launch
       );

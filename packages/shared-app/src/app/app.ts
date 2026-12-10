@@ -1,9 +1,10 @@
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
 import * as Match from "effect/Match";
+import * as Predicate from "effect/Predicate";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { Head, UiSchema } from "effect/ui";
+import { Command, Head, Router, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
 import { ChartsPage } from "../pages/charts/index.ts";
@@ -12,12 +13,14 @@ import { TasksPageNoDeps } from "../pages/tasks/index.ts";
 import { AuthFailureReasonSchema, SessionQuery } from "../shared/auth/index.ts";
 import { TriggerHaptic, watchInsets } from "../shared/device/index.ts";
 import { APP_TITLE } from "../shared/ui/index.ts";
+import { AppRoute } from "./routes.ts";
+
+const AppNavigation = Router.navigable(AppRoute);
 
 export const AppModelSchema = Schema.Struct({
   authError: Schema.String,
   authMode: AuthModeSchema,
   compactMode: Schema.Boolean,
-  composerOpen: Schema.Boolean,
   draftPriority: PrioritySchema,
   draftTag: Schema.String,
   draftTitle: Schema.String,
@@ -28,7 +31,7 @@ export const AppModelSchema = Schema.Struct({
   insetTop: Schema.Finite,
   password: Schema.Redacted(Schema.String),
   priorityOpen: Schema.Boolean,
-  screen: Schema.Literals(["tasks", "charts"]),
+  route: AppRoute,
   syncCycle: Schema.Finite,
   tagOpen: Schema.Boolean,
   taskError: Schema.String,
@@ -38,6 +41,7 @@ export type AppModel = typeof AppModelSchema.Type;
 
 export const AppMessageSchema = UiSchema.TaggedEnum({
   Authenticated: {},
+  ChangedRoute: { route: AppRoute },
   ClickedAuthenticate: {},
   ClickedOpenCharts: {},
   ClickedOpenComposer: {},
@@ -75,6 +79,7 @@ export const App = Html.component({
   message: AppMessageSchema,
   model: AppModelSchema,
   name: "App",
+  props: Schema.Struct({ route: AppRoute }),
   queries: {
     session: {
       args: () => ({ cycle: 0 }),
@@ -83,11 +88,10 @@ export const App = Html.component({
   },
 }).make({
   head: () => [Head.title(APP_TITLE)],
-  init: () => ({
+  init: ($) => ({
     authError: "",
     authMode: "sign-in" as const,
     compactMode: false,
-    composerOpen: false,
     draftPriority: "normal" as const,
     draftTag: "Feature",
     draftTitle: "",
@@ -98,12 +102,15 @@ export const App = Html.component({
     insetTop: 0,
     password: Redacted.make(""),
     priorityOpen: false,
-    screen: "tasks" as const,
+    route: $.props.route,
     syncCycle: 1,
     tagOpen: false,
     taskError: "",
   }),
-  subscriptions: () => [
+  subscriptions: ({ model }) => [
+    Router.subscription(AppRoute, model.route, (route) =>
+      AppMessageSchema.ChangedRoute({ route })
+    ),
     watchInsets((state) =>
       AppMessageSchema.InsetsChanged({ bottom: state.bottom, top: state.top })
     ),
@@ -118,18 +125,21 @@ export const App = Html.component({
         })
       ),
 
+    ChangedRoute: ($, { route }) => $.evolve({ route }),
+
     ClickedAuthenticate: ($) => $.model,
-    ClickedOpenCharts: ($) => $.evolve({ screen: "charts" as const }),
+    ClickedOpenCharts: ($) =>
+      $.run(AppNavigation.Charts.push().pipe(Command.asNoop)),
 
     ClickedOpenComposer: ($) =>
       $.evolve({
-        composerOpen: true,
         draftPriority: "normal" as const,
         draftTag: "Feature",
         draftTitle: "",
         priorityOpen: false,
         tagOpen: false,
       }).run(
+        AppNavigation.NewTask.push().pipe(Command.asNoop),
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tap" })
       ),
 
@@ -140,12 +150,12 @@ export const App = Html.component({
 
     CreatedTask: ($) =>
       $.evolve({
-        composerOpen: false,
         draftTitle: "",
         priorityOpen: false,
         tagOpen: false,
         taskError: "",
       }).run(
+        AppNavigation.Tasks.replace().pipe(Command.asNoop),
         TriggerHaptic.make({
           enabled: $.model.hapticsEnabled,
           style: "success",
@@ -199,9 +209,11 @@ export const App = Html.component({
     PickedDraftTag: ($, { value }) =>
       $.evolve({ draftTag: value, tagOpen: false }),
 
-    RequestedCloseCharts: ($) => $.evolve({ screen: "tasks" as const }),
+    RequestedCloseCharts: ($) =>
+      $.run(AppNavigation.Tasks.replace().pipe(Command.asNoop)),
     RequestedCloseComposer: ($) =>
-      $.evolve({ composerOpen: false }).run(
+      $.run(
+        AppNavigation.Tasks.replace().pipe(Command.asNoop),
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
       ),
 
@@ -283,7 +295,7 @@ export const App = Html.component({
           password: model.password,
         },
       });
-    } else if (model.screen === "charts") {
+    } else if (Predicate.isTagged("Charts")(model.route)) {
       body = ChartsPage(h, {
         key: "charts",
         onEmit: {
@@ -325,7 +337,7 @@ export const App = Html.component({
         },
         props: {
           compactMode: model.compactMode,
-          composerOpen: model.composerOpen,
+          composerOpen: Predicate.isTagged("NewTask")(model.route),
           draftPriority: model.draftPriority,
           draftTag: model.draftTag,
           draftTitle: model.draftTitle,

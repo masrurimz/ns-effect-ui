@@ -4,6 +4,7 @@ import { assert, layer } from "@effect/vitest";
 import { initialTasks } from "@ns-effect-ui/domain";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import { Router, RouterStack } from "effect/ui";
 import { Locator, Play, TestHost } from "effect/ui/testing";
 
 import { Authenticate } from "../pages/sign-in/index.ts";
@@ -22,6 +23,7 @@ import {
 } from "../shared/device/index.ts";
 import { App } from "./app.ts";
 import type { AppMessage, AppModel } from "./app.ts";
+import { AppRoute } from "./routes.ts";
 
 const hapticsLog: HapticStyle[] = [];
 
@@ -99,7 +101,12 @@ const makeAppTestLayer = () => {
     Layer.provide(platform)
   );
 
-  return Layer.mergeAll(TestHost.layer(), platform, domain);
+  return Layer.mergeAll(
+    TestHost.layer(),
+    platform,
+    domain,
+    RouterStack.layer({ routes: AppRoute })
+  );
 };
 
 layer(makeAppTestLayer(), { buildPerTest: true })(
@@ -108,7 +115,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
     it.effect("shows sign-in when signed out", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
-        const play = yield* Play.make(App, {});
+        const play = yield* Play.make(App, Router.props(AppRoute));
 
         yield* play.expect(byId("email-input")).toExist();
         yield* play.expect(byId("password-input")).toExist();
@@ -117,7 +124,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
     );
     it.effect("opens the charts gallery and returns to tasks", () =>
       Effect.gen(function* test() {
-        const play = yield* Play.make(App, {});
+        const play = yield* Play.make(App, Router.props(AppRoute));
 
         yield* signIn(play);
         yield* play.click(byId("open-charts-btn"));
@@ -144,7 +151,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
     it.effect("signs in, lists server tasks, and creates a task", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
-        const play = yield* Play.make(App, {});
+        const play = yield* Play.make(App, Router.props(AppRoute));
 
         yield* signIn(play);
         yield* play
@@ -195,7 +202,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
     it.effect("shows priority select and tag combobox in the composer", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
-        const play = yield* Play.make(App, {});
+        const play = yield* Play.make(App, Router.props(AppRoute));
 
         yield* signIn(play);
         yield* play.click(byId("new-task-btn"));
@@ -211,7 +218,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
         Effect.gen(function* test() {
           hapticsLog.length = 0;
           keyboard.emit({ height: 0, visible: false });
-          const play = yield* Play.make(App, {});
+          const play = yield* Play.make(App, Router.props(AppRoute));
 
           yield* signIn(play);
           yield* play.click(byId("new-task-btn"));
@@ -239,7 +246,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
       () =>
         Effect.gen(function* test() {
           hapticsLog.length = 0;
-          const play = yield* Play.make(App, {});
+          const play = yield* Play.make(App, Router.props(AppRoute));
 
           yield* signIn(play);
           hapticsLog.length = 0;
@@ -258,7 +265,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
     it.effect("toggles and deletes tasks from the list", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
-        const play = yield* Play.make(App, {});
+        const play = yield* Play.make(App, Router.props(AppRoute));
 
         yield* signIn(play);
         yield* play.click(

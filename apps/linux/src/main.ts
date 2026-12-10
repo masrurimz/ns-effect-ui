@@ -5,6 +5,7 @@ import {
   ApiClient,
   AuthClient,
   App,
+  AppRoute,
   Keyboard,
   Insets,
   SharedDomainLayer,
@@ -12,6 +13,7 @@ import {
 } from "@ns-effect-ui/shared";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import { Router, RouterStack } from "effect/ui";
 
 const clientSupport = Layer.mergeAll(
   TokenStore.layerMemory,
@@ -30,7 +32,8 @@ const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(authClientLayer),
   Layer.provideMerge(LinuxPlatform.layer),
   Layer.provideMerge(Keyboard.layerTest()),
-  Layer.provideMerge(Insets.layerTest)
+  Layer.provideMerge(Insets.layerTest),
+  Layer.provideMerge(RouterStack.layer({ routes: AppRoute }))
 );
 
 const darkArg = process.argv.includes("--dark");
@@ -42,18 +45,14 @@ const autoCloseMs =
     ? undefined
     : Number(closeArg.slice("--auto-close=".length));
 
-await LinuxHost.run(
-  App,
-  {},
-  {
-    appearance: darkArg ? "dark" : "light",
-    autoCloseMs:
-      autoCloseMs !== undefined && !Number.isNaN(autoCloseMs)
-        ? autoCloseMs
-        : undefined,
-    height: 820,
-    layer: AppLayer,
-    title: APP_TITLE,
-    width: 460,
-  }
-);
+await LinuxHost.run(App, Router.props(AppRoute), {
+  appearance: darkArg ? "dark" : "light",
+  autoCloseMs:
+    autoCloseMs !== undefined && !Number.isNaN(autoCloseMs)
+      ? autoCloseMs
+      : undefined,
+  height: 820,
+  layer: AppLayer,
+  title: APP_TITLE,
+  width: 460,
+});

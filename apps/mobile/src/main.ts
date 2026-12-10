@@ -17,7 +17,12 @@ import {
   Utils,
   View,
 } from "@nativescript/core";
-import type { AndroidOverflowInsetData } from "@nativescript/core";
+import type {
+  AndroidActivityBackPressedEventData,
+  AndroidOverflowInsetData,
+  EventData,
+  ViewBase,
+} from "@nativescript/core";
 import {
   APP_TITLE,
   ApiBaseUrl,
@@ -27,6 +32,7 @@ import {
   Insets,
   decodeStoredToken,
   App,
+  AppRoute,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -49,10 +55,13 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SubscriptionRef from "effect/SubscriptionRef";
+import { Router, RouterStack } from "effect/ui";
 
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
@@ -173,6 +182,12 @@ interface InsetsRefHolder {
 
 const insetsRefHolder: InsetsRefHolder = { value: undefined };
 
+interface RouterRefHolder {
+  value: Router.Router | undefined;
+}
+
+const routerRefHolder: RouterRefHolder = { value: undefined };
+
 const publishInsets = (state: WindowInsetsState): void => {
   insetState.value = state;
 
@@ -196,6 +211,16 @@ const insetsLayer = Layer.effect(
       current: SubscriptionRef.get(ref),
     };
   })
+);
+
+const routerTapLayer = Layer.effectDiscard(
+  Effect.gen(function* captureRouter() {
+    routerRefHolder.value ??= yield* Router.Router;
+  })
+);
+
+const navLayer = routerTapLayer.pipe(
+  Layer.provideMerge(RouterStack.layer({ routes: AppRoute }))
 );
 
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
@@ -275,7 +300,8 @@ const AppLayer = Layer.mergeAll(
   KeyboardLayer,
   sharedKeyboardLayer,
   insetsLayer,
-  devTools
+  devTools,
+  navLayer
 );
 
 const runtime = ManagedRuntime.make(AppLayer);
@@ -318,6 +344,50 @@ const handleOverflowInset = (args: AndroidOverflowInsetData): void => {
   inset.imeBottomConsumed = true;
 };
 
+const backHandledRoots = new WeakSet<ViewBase>();
+
+const isBackPressedArgs = (
+  args: EventData
+): args is AndroidActivityBackPressedEventData =>
+  "cancel" in args &&
+  Option.isSome(Schema.decodeUnknownOption(Schema.Boolean)(args.cancel));
+
+const handleActivityBackPressed = (args: EventData): void => {
+  if (!isBackPressedArgs(args) || args.cancel) {
+    return;
+  }
+
+  const router = routerRefHolder.value;
+
+  if (router === undefined) {
+    return;
+  }
+
+  const location = router.location();
+
+  if (location.index === 0 || Predicate.isTagged("Tasks")(location.route)) {
+    return;
+  }
+
+  args.cancel = true;
+  Effect.runFork(router.back);
+};
+
+const armBackNavigation = (page: Page): void => {
+  let root: ViewBase = page;
+
+  while (root.parent !== undefined) {
+    root = root.parent;
+  }
+
+  if (backHandledRoots.has(root)) {
+    return;
+  }
+
+  backHandledRoots.add(root);
+  root.on("activityBackPressed", handleActivityBackPressed);
+};
+
 const armPage = (page: Page): void => {
   if (armedPages.has(page)) {
     return;
@@ -325,6 +395,9 @@ const armPage = (page: Page): void => {
 
   armedPages.add(page);
   page.on(View.androidOverflowInsetEvent, handleOverflowInset);
+  page.on("loaded", () => {
+    armBackNavigation(page);
+  });
   Object.assign(page, { androidOverflowEdge: "dont-apply" });
   publishInsets(readNativeInsets());
 };
@@ -373,26 +446,22 @@ const benchRoot = (mode: BenchMode): Frame => {
   return frame;
 };
 
-MasonHost.run(
-  App,
-  {},
-  {
-    actionBarHidden: true,
-    get createRoot() {
-      const mode = readBenchMode();
+MasonHost.run(App, Router.props(AppRoute), {
+  actionBarHidden: true,
+  get createRoot() {
+    const mode = readBenchMode();
 
-      return mode === null ? undefined : () => benchRoot(mode);
-    },
-    fallback: NativeScriptCrash.makeHtmlCrashFallback({
-      componentName: APP_TITLE,
-      onCopy: copyToNativeClipboard,
-    }),
-    host: {
-      elements: { canvas: ChartCanvasView },
-      runsMounts: withVirtualListMounts(runsChartMounts),
-    },
-    layer: AppLayer,
-    onPage: armPage,
-    title: APP_TITLE,
-  }
-);
+    return mode === null ? undefined : () => benchRoot(mode);
+  },
+  fallback: NativeScriptCrash.makeHtmlCrashFallback({
+    componentName: APP_TITLE,
+    onCopy: copyToNativeClipboard,
+  }),
+  host: {
+    elements: { canvas: ChartCanvasView },
+    runsMounts: withVirtualListMounts(runsChartMounts),
+  },
+  layer: AppLayer,
+  onPage: armPage,
+  title: APP_TITLE,
+});

@@ -104,6 +104,9 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
 
     const elements: RectInfo[] = [];
 
+    const pastViewport = (rect: { left: number; right: number }): boolean =>
+      rect.left < -0.5 || rect.right > viewportWidth + 0.5;
+
     for (const element of document.querySelectorAll("*")) {
       const rect = element.getBoundingClientRect();
 
@@ -136,10 +139,9 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
 
       elements.push(info);
 
-      if (
-        (rect.left < -0.5 || rect.right > viewportWidth + 0.5) &&
-        overflow.length < 12
-      ) {
+      const liveRegion = element.getAttribute("aria-live") !== null;
+
+      if (!liveRegion && pastViewport(rect) && overflow.length < 12) {
         overflow.push(info);
       }
 

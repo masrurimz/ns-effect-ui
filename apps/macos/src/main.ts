@@ -5,6 +5,7 @@ import {
   ApiClient,
   AuthClient,
   App,
+  AppRoute,
   Keyboard,
   Insets,
   SharedDomainLayer,
@@ -13,6 +14,7 @@ import {
 import * as Effect from "effect/Effect";
 import { FetchHttpClient } from "effect/http";
 import * as Layer from "effect/Layer";
+import { Router, RouterStack } from "effect/ui";
 
 const clientSupport = Layer.mergeAll(
   TokenStore.layerMemory,
@@ -31,7 +33,8 @@ const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(authClientLayer),
   Layer.provideMerge(MacosPlatform.layer),
   Layer.provideMerge(Keyboard.layerTest()),
-  Layer.provideMerge(Insets.layerTest)
+  Layer.provideMerge(Insets.layerTest),
+  Layer.provideMerge(RouterStack.layer({ routes: AppRoute }))
 );
 
 const captureArg = process.argv.find((a) => a.startsWith("--capture="));
@@ -41,29 +44,25 @@ const capturePath =
 
 const darkArg = process.argv.includes("--dark");
 
-await MacosHost.run(
-  App,
-  {},
-  {
-    appearance: darkArg ? "dark" : "light",
-    height: 820,
-    layer: AppLayer,
-    onReady:
-      capturePath === undefined
-        ? undefined
-        : (context) => {
-            void Effect.runPromise(
-              Effect.sleep("900 millis").pipe(
-                Effect.andThen(
-                  Effect.sync(() => {
-                    context.capture(capturePath);
-                    context.exit();
-                  })
-                )
+await MacosHost.run(App, Router.props(AppRoute), {
+  appearance: darkArg ? "dark" : "light",
+  height: 820,
+  layer: AppLayer,
+  onReady:
+    capturePath === undefined
+      ? undefined
+      : (context) => {
+          void Effect.runPromise(
+            Effect.sleep("900 millis").pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  context.capture(capturePath);
+                  context.exit();
+                })
               )
-            );
-          },
-    title: APP_TITLE,
-    width: 460,
-  }
-);
+            )
+          );
+        },
+  title: APP_TITLE,
+  width: 460,
+});

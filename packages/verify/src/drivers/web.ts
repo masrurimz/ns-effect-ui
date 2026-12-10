@@ -65,11 +65,21 @@ export const createWebDriver = async ({
       : page.getByLabel(target.label, { exact: true });
 
   return {
+    back: async () => {
+      await page.goBack();
+
+      return `url ${new URL(page.url()).pathname}`;
+    },
     click: async (target) => {
       await locate(target).click({ timeout: 10_000 });
     },
     close: async () => {
       await browser.close();
+    },
+    dismiss: async () => {
+      await page.keyboard.press("Escape");
+
+      return "dismissed";
     },
     errors: () => Promise.resolve([...consoleErrors]),
     expect: async (target, has) => {
@@ -172,6 +182,24 @@ export const createWebDriver = async ({
 
       return `centred offset ${offset.toFixed(1)}px`;
     },
+    expectComposerDialog: async () => {
+      const state = await page.evaluate(() => {
+        const dialog = document.querySelector("dialog#task-composer-dialog");
+
+        return {
+          behind: (document.body.textContent ?? "").includes("+ New Task"),
+          open: dialog?.hasAttribute("open") ?? false,
+        };
+      });
+
+      if (!state.open || !state.behind) {
+        throw new Error(
+          `Composer is not a dialog over the task list: ${JSON.stringify(state)}`
+        );
+      }
+
+      return "dialog open over tasks";
+    },
     expectFullWidth: async (target) => {
       await locate(target)
         .first()
@@ -202,10 +230,19 @@ export const createWebDriver = async ({
       return `sheet width ${want}`;
     },
     expectGone: async (target) => {
-      await locate(target).waitFor({ state: "detached", timeout: 10_000 });
+      await locate(target).waitFor({ state: "hidden", timeout: 10_000 });
     },
     fill: async (target, value) => {
       await locate(target).fill(value, { timeout: 10_000 });
+    },
+    foreground: () => {
+      const current = page.url();
+
+      if (!current.startsWith(base)) {
+        throw new Error(`Page not on app origin: ${current}`);
+      }
+
+      return Promise.resolve(`url ${new URL(current).pathname}`);
     },
     goto: async (path) => {
       await page.goto(`${base}${path}`);
@@ -215,6 +252,15 @@ export const createWebDriver = async ({
     },
     shot: async (file) => {
       await page.screenshot({ fullPage: true, path: file });
+    },
+    url: async (path) => {
+      await page.waitForFunction(
+        (want) => globalThis.location.pathname === want,
+        path,
+        { timeout: 10_000 }
+      );
+
+      return `url ${new URL(page.url()).pathname}`;
     },
   };
 };
