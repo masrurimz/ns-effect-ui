@@ -33,6 +33,7 @@ interface RectInfo {
   readonly bottom: number;
   readonly height: number;
   readonly inDialog: boolean;
+  readonly inGrid: boolean;
   readonly label: string;
   readonly leaf: boolean;
   readonly left: number;
@@ -118,6 +119,7 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
         bottom: rect.bottom,
         height: rect.height,
         inDialog: element.closest("dialog") !== null,
+        inGrid: element.closest('[role="grid"]') !== null,
         label:
           element.getAttribute("aria-label") ??
           element.getAttribute("id") ??
@@ -223,6 +225,7 @@ const assertState = (
       if (
         rect.tag === "button" &&
         rect.role !== "switch" &&
+        !rect.inGrid &&
         rect.textLength <= 1 &&
         Math.abs(rect.width - rect.height) > tolerance
       ) {
@@ -579,6 +582,50 @@ const runWidth = async (
 
     await useRow.click();
 
+    await page.getByLabel("Due date", { exact: true }).click();
+
+    await page.getByLabel("Due date Done", { exact: true }).waitFor();
+
+    if (width < 768) {
+      check(
+        sink,
+        (await sheetLocator(page).count()) === 1,
+        `${width}: due date sheet not open`
+      );
+
+      await assertSheetBounds(page, sink, width, "due date");
+    } else {
+      check(
+        sink,
+        (await sheetLocator(page).count()) === 0,
+        `${width}: due date unexpectedly uses a sheet`
+      );
+
+      await assertInsideDialog(
+        page,
+        sink,
+        width,
+        "#task-composer-dialog [aria-label='Due date Done']",
+        page.getByLabel("Due date Done", { exact: true })
+      );
+
+      await assertInsideDialog(
+        page,
+        sink,
+        width,
+        "#task-composer-dialog #submit-task-btn",
+        page.locator("#task-composer-dialog #submit-task-btn")
+      );
+    }
+
+    await captureState(page, sink, states, width, "due-date", screenshot);
+
+    await page.getByLabel("Due date Done", { exact: true }).click();
+
+    await page
+      .getByLabel("Due date Done", { exact: true })
+      .waitFor({ state: "hidden" });
+
     await cancelComposer(page);
   } catch (error) {
     sink.push(`${width}: ${String(error)}`);
@@ -709,6 +756,33 @@ const runCoarseCell = async (
     await useRow.scrollIntoViewIfNeeded();
 
     await useRow.click();
+
+    await page.getByLabel("Due date", { exact: true }).click();
+
+    await page.getByLabel("Due date Done", { exact: true }).waitFor();
+
+    check(
+      sink,
+      (await sheetLocator(page).count()) === 1,
+      "1024 coarse: due date sheet not open"
+    );
+
+    await assertSheetBounds(page, sink, 1024, "coarse due date");
+
+    await captureState(page, sink, states, 1024, "coarse-date", false);
+
+    await page.waitForTimeout(200);
+
+    await page.screenshot({
+      fullPage: false,
+      path: path.join(outputDir, "1024-coarse-date.png"),
+    });
+
+    await page.getByLabel("Due date Done", { exact: true }).click();
+
+    await page
+      .getByLabel("Due date Done", { exact: true })
+      .waitFor({ state: "hidden" });
 
     await cancelComposer(page);
 

@@ -28,6 +28,7 @@ export const createWebDriver = async ({
   );
 
   const page = await browser.newPage({
+    timezoneId: "Asia/Jakarta",
     viewport: {
       height: Number(process.env.VERIFY_HEIGHT ?? 900),
       width: Number(process.env.VERIFY_WIDTH ?? 1280),
