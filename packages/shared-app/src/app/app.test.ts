@@ -178,6 +178,20 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
       })
     );
 
+    it.effect("shows priority and due-date pickers in the composer", () =>
+      Effect.gen(function* test() {
+        hapticsLog.length = 0;
+        const play = yield* Play.make(App, {});
+
+        yield* signIn(play);
+        yield* play.click(byId("new-task-btn"));
+
+        yield* play.expect(byId("draft-priority-select")).toHaveText(/Normal/u);
+        yield* play.expect(Locator.attr("aria-label", "Due date")).toExist();
+        yield* play.expect(byId("draft-due-date")).toHaveText("No due date");
+      })
+    );
+
     it.effect(
       "silences Haptics when the effect/ui/kit Haptics Switch is turned off",
       () =>
