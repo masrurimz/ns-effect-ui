@@ -159,7 +159,7 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
       snapshot?.pointerCoarse === true
         ? ("coarse" as const)
         : ("fine" as const),
-    width: snapshot?.width ?? 0,
+    width: (snapshot?.width ?? globalThis.innerWidth) || 0,
   };
 
   const phoneComposer = isCompact(compactInput);
