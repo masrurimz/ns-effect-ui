@@ -1,11 +1,11 @@
-import type { Filter, Priority } from "@ns-effect-ui/domain";
+import type { Filter, Priority, Task } from "@ns-effect-ui/domain";
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
 import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Switch } from "effect/ui/kit";
+import { Switch, VirtualList } from "effect/ui/kit";
 import { ChevronLeft, Plus } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
@@ -143,6 +143,7 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
       ? "flex flex-col gap-4"
       : "flex min-h-0 flex-1 flex-col gap-4 p-5",
     phoneComposer,
+    renderAllRows: snapshot?.tracksScroll === false,
     sheetEdgeToEdge: isNative,
     surface: pickerSurface({
       ...compactInput,
@@ -152,6 +153,89 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
 };
 
 const priorities: readonly Priority[] = ["high", "normal", "low"];
+
+interface TaskListOptions {
+  readonly renderAll: boolean;
+  readonly rowPad: string;
+  readonly tasks: readonly Task[];
+}
+
+const TaskRowContent = (h: Html.H<TasksPageMessage>, task: Task) => [
+  h.button
+    .attr("type", "button")
+    .class("flex flex-row items-center gap-3 flex-1 min-w-0 text-left")
+    .on("click", TasksPageMessageSchema.ToggledTask({ id: task.id }))
+    .children(
+      h.span
+        .attr("data-done", String(task.done))
+        .class(
+          "ep-check-circle flex items-center justify-center w-6 h-6 rounded-full border-2 text-xs font-bold"
+        )
+        .children(task.done ? "✓" : ""),
+      h.div
+        .class("flex flex-col gap-1 flex-1 min-w-0 text-left")
+        .children(
+          h.p
+            .attr("data-done", String(task.done))
+            .class(
+              "ep-task-title text-sm font-semibold text-foreground text-left"
+            )
+            .children(task.title),
+          h.div
+            .class("flex flex-row items-center gap-2")
+            .children(
+              h.span
+                .class(
+                  `${priorityBadgeClass[task.priority]} px-2 py-0.5 rounded-full text-xs font-semibold`
+                )
+                .children(priorityLabel[task.priority]),
+              h.span.class("text-xs text-muted-foreground").children(task.tag)
+            )
+        )
+    ),
+  h.button
+    .attr("type", "button")
+    .attr("aria-label", `Delete ${task.title}`)
+    .class(
+      "flex shrink-0 items-center justify-center px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold max-md:size-11 max-md:rounded-full"
+    )
+    .on("click", TasksPageMessageSchema.DeletedTask({ id: task.id }))
+    .children("✕"),
+];
+
+const TaskList = (
+  h: Html.H<TasksPageMessage>,
+  { renderAll, rowPad, tasks }: TaskListOptions
+) =>
+  VirtualList(h, {
+    props: {
+      initialCount: renderAll ? tasks.length : undefined,
+      itemSize: 72,
+      keys: tasks.map((task) => task.id),
+      scrollContainer: "nearest",
+    },
+    view: (virtualList) =>
+      virtualList.list(h.div.class("flex min-w-0 flex-col gap-2")).children(
+        virtualList.items.flatMap((index) => {
+          const task = tasks[index];
+
+          return task === undefined
+            ? []
+            : [
+                virtualList
+                  .item({
+                    element: h.div
+                      .key(task.id)
+                      .class(
+                        `flex min-w-0 flex-row items-center justify-between gap-3 ${rowPad} rounded-xl bg-background border border-border`
+                      ),
+                    index,
+                  })
+                  .children(...TaskRowContent(h, task)),
+              ];
+        })
+      ),
+  });
 
 export const TasksPageNoDeps = Html.component({
   events: TasksPageEventsSchema,
@@ -309,8 +393,13 @@ export const TasksPageNoDeps = Html.component({
       ? h.queries.snapshot.value
       : undefined;
 
-    const { composerFormClass, phoneComposer, sheetEdgeToEdge, surface } =
-      presentationForSnapshot(snapshot);
+    const {
+      composerFormClass,
+      phoneComposer,
+      renderAllRows,
+      sheetEdgeToEdge,
+      surface,
+    } = presentationForSnapshot(snapshot);
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -689,77 +778,11 @@ export const TasksPageNoDeps = Html.component({
                           .children(
                             'No tasks in this view. Tap "+ New Task" to add one.'
                           )
-                      : visibleTasks.map((task) =>
-                          h.div
-                            .key(task.id)
-                            .class(
-                              `flex min-w-0 flex-row items-center justify-between gap-3 ${rowPad} rounded-xl bg-background border border-border`
-                            )
-                            .children(
-                              h.button
-                                .attr("type", "button")
-                                .class(
-                                  "flex flex-row items-center gap-3 flex-1 min-w-0 text-left"
-                                )
-                                .on(
-                                  "click",
-                                  TasksPageMessageSchema.ToggledTask({
-                                    id: task.id,
-                                  })
-                                )
-                                .children(
-                                  h.span
-                                    .attr("data-done", String(task.done))
-                                    .class(
-                                      "ep-check-circle flex items-center justify-center w-6 h-6 rounded-full border-2 text-xs font-bold"
-                                    )
-                                    .children(task.done ? "✓" : ""),
-                                  h.div
-                                    .class(
-                                      "flex flex-col gap-1 flex-1 min-w-0 text-left"
-                                    )
-                                    .children(
-                                      h.p
-                                        .attr("data-done", String(task.done))
-                                        .class(
-                                          "ep-task-title text-sm font-semibold text-foreground text-left"
-                                        )
-                                        .children(task.title),
-                                      h.div
-                                        .class(
-                                          "flex flex-row items-center gap-2"
-                                        )
-                                        .children(
-                                          h.span
-                                            .class(
-                                              `${priorityBadgeClass[task.priority]} px-2 py-0.5 rounded-full text-xs font-semibold`
-                                            )
-                                            .children(
-                                              priorityLabel[task.priority]
-                                            ),
-                                          h.span
-                                            .class(
-                                              "text-xs text-muted-foreground"
-                                            )
-                                            .children(task.tag)
-                                        )
-                                    )
-                                ),
-                              h.button
-                                .attr("type", "button")
-                                .attr("aria-label", `Delete ${task.title}`)
-                                .class(
-                                  "flex shrink-0 items-center justify-center px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold max-md:size-11 max-md:rounded-full"
-                                )
-                                .on(
-                                  "click",
-                                  TasksPageMessageSchema.DeletedTask({
-                                    id: task.id,
-                                  })
-                                )
-                                .children("✕")
-                            )
-                        ))
+                      : TaskList(h, {
+                          renderAll: renderAllRows,
+                          rowPad,
+                          tasks: visibleTasks,
+                        }))
                 )
             ),
             h.aside
