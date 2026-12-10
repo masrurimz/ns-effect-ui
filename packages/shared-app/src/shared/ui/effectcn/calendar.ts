@@ -24,7 +24,7 @@ const navClass =
   "text-foreground transition-colors duration-150 hover:bg-accent data-[disabled]:cursor-not-allowed " +
   "data-[disabled]:opacity-40 data-[disabled]:hover:bg-background [&_svg]:size-3.5 rtl:[&_svg]:rotate-180";
 
-const cellClass = "p-0 text-center";
+const cellClass = "flex items-center justify-center p-0";
 
 const dayClass =
   "inline-grid size-8 place-items-center rounded-sm p-0 text-[13px] text-foreground tabular-nums " +

@@ -461,6 +461,7 @@ const applyLocalFixes = (name: string, content: string): string => {
         "border-separate border-spacing-x-0 border-spacing-y-0.5",
         "block w-full"
       )
+      .replaceAll('"p-0 text-center"', '"flex items-center justify-center p-0"')
       .replaceAll(
         "h-6 w-8 p-0 text-xs font-normal text-muted-foreground",
         "h-6 p-0 text-center text-xs font-normal text-muted-foreground"
