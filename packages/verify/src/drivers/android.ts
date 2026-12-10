@@ -275,27 +275,11 @@ export const createAndroidDriver = async ({
       await client.command.wait({ absent: selector(target), timeoutMs });
     },
     fill: async (target, text) => {
-      const { fill } = client.interactions;
+      const { ref } = await resolve(target, "fill");
 
-      const attemptFill = async (attemptsLeft: number): Promise<void> => {
-        try {
-          const { ref } = await resolve(target, "fill");
+      await client.interactions.press({ ref, settle: true });
 
-          await client.interactions.press({ ref, settle: true });
-
-          const resolved = await resolve(target, "fill");
-
-          await fill({ ref: resolved.ref, settle: true, text });
-        } catch (error) {
-          if (attemptsLeft <= 1) {
-            throw error;
-          }
-
-          await attemptFill(attemptsLeft - 1);
-        }
-      };
-
-      await attemptFill(4);
+      await client.interactions.type({ text });
     },
     goto: async (path) => {
       if (path !== "/") {

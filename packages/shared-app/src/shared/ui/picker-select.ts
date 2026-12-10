@@ -116,7 +116,10 @@ export const PickerSelect = <Msg>(
                   "flex h-12 w-full flex-row items-center justify-between rounded-lg bg-accent px-3 text-left text-sm font-semibold hover:bg-accent";
               }
 
-              const row = h.button.attr("type", "button").class(rowClass);
+              const row = h.button
+                .attr("type", "button")
+                .attr("aria-label", `${options.label} ${item.label}`)
+                .class(rowClass);
 
               const picked =
                 item.disabled === true
@@ -169,10 +172,12 @@ export const PickerSelect = <Msg>(
       const popup = SelectPopup(h, select).children(
         SelectList(h, select).children(
           options.items.map((item) =>
-            SelectItem(h, select, { value: item.value }).children(
-              SelectItemText(h, select).children(item.label),
-              SelectItemIndicator(h, select, { value: item.value })
-            )
+            SelectItem(h, select, { value: item.value })
+              .attr("aria-label", `${options.label} ${item.label}`)
+              .children(
+                SelectItemText(h, select).children(item.label),
+                SelectItemIndicator(h, select, { value: item.value })
+              )
           )
         )
       );

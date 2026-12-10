@@ -14,10 +14,7 @@ import {
   watchInsets,
   watchKeyboard,
 } from "../../../shared/device/index.ts";
-import type {
-  Snapshot,
-  WindowInsetsState,
-} from "../../../shared/device/index.ts";
+import type { Snapshot } from "../../../shared/device/index.ts";
 import {
   APP_TITLE,
   Chart,
@@ -126,10 +123,7 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
   ["done", "Done"],
 ];
 
-const presentationForSnapshot = (
-  snapshot: Snapshot | undefined,
-  insets: WindowInsetsState
-) => {
+const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
   const isNative = snapshot?.isNative === true;
 
   const width = snapshot?.width ?? 0;
@@ -140,18 +134,8 @@ const presentationForSnapshot = (
     composerFormClass: phoneComposer
       ? "flex flex-col gap-4"
       : "flex min-h-0 flex-1 flex-col gap-4 p-5",
-    composerInsetsStyle:
-      insets.top > 0 ? { paddingTop: `${16 + insets.top}px` } : {},
-    dashboardInsetsStyle:
-      insets.bottom > 0 || insets.top > 0
-        ? {
-            paddingBottom: `${96 + insets.bottom}px`,
-            paddingTop: "16px",
-          }
-        : {},
     phoneComposer,
     sheetEdgeToEdge: isNative,
-    statusBarHeight: insets.top,
     surface: pickerSurface({
       host: isNative ? "device" : "web",
       overlayOpen: !phoneComposer,
@@ -319,18 +303,8 @@ export const TasksPageNoDeps = Html.component({
       ? h.queries.snapshot.value
       : undefined;
 
-    const {
-      composerFormClass,
-      composerInsetsStyle,
-      dashboardInsetsStyle,
-      phoneComposer,
-      sheetEdgeToEdge,
-      statusBarHeight,
-      surface,
-    } = presentationForSnapshot(snapshot, {
-      bottom: model.insetBottom,
-      top: model.insetTop,
-    });
+    const { composerFormClass, phoneComposer, sheetEdgeToEdge, surface } =
+      presentationForSnapshot(snapshot);
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -534,15 +508,13 @@ export const TasksPageNoDeps = Html.component({
     if (phoneComposer && h.props.composerOpen) {
       return h.main
         .class("mx-auto w-full max-w-7xl bg-background px-4 text-foreground")
-        .style(composerInsetsStyle)
         .children(composerNode);
     }
 
     const dashboard = h.main
       .class(
-        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
+        "flex flex-col gap-4 w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
       )
-      .style(dashboardInsetsStyle)
       .children(
         h.section
           .class(
@@ -957,19 +929,7 @@ export const TasksPageNoDeps = Html.component({
         composerNode
       );
 
-    const wrapDashboard = () =>
-      statusBarHeight > 0
-        ? h.div
-            .class("flex h-full w-full flex-col")
-            .children(
-              h.div
-                .class("w-full shrink-0 bg-background")
-                .style({ height: `${statusBarHeight}px` }),
-              dashboard
-            )
-        : dashboard;
-
-    return wrapDashboard();
+    return dashboard;
   },
 });
 

@@ -10,7 +10,7 @@ import { ChartsPage } from "../pages/charts/index.ts";
 import { AuthModeSchema, SignInPageNoDeps } from "../pages/sign-in/index.ts";
 import { TasksPageNoDeps } from "../pages/tasks/index.ts";
 import { AuthFailureReasonSchema, SessionQuery } from "../shared/auth/index.ts";
-import { TriggerHaptic } from "../shared/device/index.ts";
+import { TriggerHaptic, watchInsets } from "../shared/device/index.ts";
 import { APP_TITLE } from "../shared/ui/index.ts";
 
 export const AppModelSchema = Schema.Struct({
@@ -24,6 +24,8 @@ export const AppModelSchema = Schema.Struct({
   email: Schema.String,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
+  insetBottom: Schema.Finite,
+  insetTop: Schema.Finite,
   password: Schema.Redacted(Schema.String),
   priorityOpen: Schema.Boolean,
   screen: Schema.Literals(["tasks", "charts"]),
@@ -45,6 +47,7 @@ export const AppMessageSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
+  InsetsChanged: { bottom: Schema.Finite, top: Schema.Finite },
   PickedDraftTag: { value: Schema.String },
   RequestedCloseCharts: {},
   RequestedCloseComposer: {},
@@ -91,6 +94,8 @@ export const App = Html.component({
     email: "",
     filter: "all" as const,
     hapticsEnabled: true,
+    insetBottom: 0,
+    insetTop: 0,
     password: Redacted.make(""),
     priorityOpen: false,
     screen: "tasks" as const,
@@ -98,6 +103,11 @@ export const App = Html.component({
     tagOpen: false,
     taskError: "",
   }),
+  subscriptions: () => [
+    watchInsets((state) =>
+      AppMessageSchema.InsetsChanged({ bottom: state.bottom, top: state.top })
+    ),
+  ],
 
   update: {
     Authenticated: ($) =>
@@ -184,6 +194,8 @@ export const App = Html.component({
         })
       ),
 
+    InsetsChanged: ($, { bottom, top }) =>
+      $.evolve({ insetBottom: bottom, insetTop: top }),
     PickedDraftTag: ($, { value }) =>
       $.evolve({ draftTag: value, tagOpen: false }),
 
@@ -249,8 +261,10 @@ export const App = Html.component({
       ? h.queries.session.value
       : false;
 
+    let body;
+
     if (!signedIn) {
-      return SignInPageNoDeps(h, {
+      body = SignInPageNoDeps(h, {
         key: "sign-in",
         onEmit: {
           Authenticated: () => AppMessageSchema.Authenticated(),
@@ -269,60 +283,93 @@ export const App = Html.component({
           password: model.password,
         },
       });
-    }
-
-    if (model.screen === "charts") {
-      return ChartsPage(h, {
+    } else if (model.screen === "charts") {
+      body = ChartsPage(h, {
         key: "charts",
         onEmit: {
           RequestedClose: () => AppMessageSchema.RequestedCloseCharts(),
         },
       });
+    } else {
+      body = TasksPageNoDeps(h, {
+        key: "tasks",
+        onEmit: {
+          ClickedOpenCharts: () => AppMessageSchema.ClickedOpenCharts(),
+          ClickedOpenComposer: () => AppMessageSchema.ClickedOpenComposer(),
+          ClickedSyncFeed: () => AppMessageSchema.ClickedSyncFeed(),
+          CreatedTask: () => AppMessageSchema.CreatedTask(),
+          DeletedTaskSucceeded: () => AppMessageSchema.DeletedTaskSucceeded(),
+          FailedTask: ({ reason }) => AppMessageSchema.FailedTask({ reason }),
+          PickedDraftTag: ({ value }) =>
+            AppMessageSchema.PickedDraftTag({ value }),
+          RequestedCloseComposer: () =>
+            AppMessageSchema.RequestedCloseComposer(),
+          RequestedClosePriority: () =>
+            AppMessageSchema.RequestedClosePriority(),
+          RequestedCloseTag: () => AppMessageSchema.RequestedCloseTag(),
+          RequestedOpenPriority: () => AppMessageSchema.RequestedOpenPriority(),
+          RequestedOpenTag: () => AppMessageSchema.RequestedOpenTag(),
+          SelectedDraftPriority: ({ priority }) =>
+            AppMessageSchema.SelectedDraftPriority({ priority }),
+          SelectedFilter: ({ filter }) =>
+            AppMessageSchema.SelectedFilter({ filter }),
+          ToggledCompactMode: ({ checked }) =>
+            AppMessageSchema.ToggledCompactMode({ checked }),
+          ToggledHaptics: ({ checked }) =>
+            AppMessageSchema.ToggledHaptics({ checked }),
+          UpdatedDraftTag: ({ value }) =>
+            AppMessageSchema.UpdatedDraftTag({ value }),
+          UpdatedDraftTitle: ({ value }) =>
+            AppMessageSchema.UpdatedDraftTitle({ value }),
+          UpdatedTask: () => AppMessageSchema.UpdatedTask(),
+        },
+        props: {
+          compactMode: model.compactMode,
+          composerOpen: model.composerOpen,
+          draftPriority: model.draftPriority,
+          draftTag: model.draftTag,
+          draftTitle: model.draftTitle,
+          filter: model.filter,
+          hapticsEnabled: model.hapticsEnabled,
+          priorityOpen: model.priorityOpen,
+          syncCycle: model.syncCycle,
+          tagOpen: model.tagOpen,
+          taskError: model.taskError,
+        },
+      });
     }
 
-    return TasksPageNoDeps(h, {
-      key: "tasks",
-      onEmit: {
-        ClickedOpenCharts: () => AppMessageSchema.ClickedOpenCharts(),
-        ClickedOpenComposer: () => AppMessageSchema.ClickedOpenComposer(),
-        ClickedSyncFeed: () => AppMessageSchema.ClickedSyncFeed(),
-        CreatedTask: () => AppMessageSchema.CreatedTask(),
-        DeletedTaskSucceeded: () => AppMessageSchema.DeletedTaskSucceeded(),
-        FailedTask: ({ reason }) => AppMessageSchema.FailedTask({ reason }),
-        PickedDraftTag: ({ value }) =>
-          AppMessageSchema.PickedDraftTag({ value }),
-        RequestedCloseComposer: () => AppMessageSchema.RequestedCloseComposer(),
-        RequestedClosePriority: () => AppMessageSchema.RequestedClosePriority(),
-        RequestedCloseTag: () => AppMessageSchema.RequestedCloseTag(),
-        RequestedOpenPriority: () => AppMessageSchema.RequestedOpenPriority(),
-        RequestedOpenTag: () => AppMessageSchema.RequestedOpenTag(),
-        SelectedDraftPriority: ({ priority }) =>
-          AppMessageSchema.SelectedDraftPriority({ priority }),
-        SelectedFilter: ({ filter }) =>
-          AppMessageSchema.SelectedFilter({ filter }),
-        ToggledCompactMode: ({ checked }) =>
-          AppMessageSchema.ToggledCompactMode({ checked }),
-        ToggledHaptics: ({ checked }) =>
-          AppMessageSchema.ToggledHaptics({ checked }),
-        UpdatedDraftTag: ({ value }) =>
-          AppMessageSchema.UpdatedDraftTag({ value }),
-        UpdatedDraftTitle: ({ value }) =>
-          AppMessageSchema.UpdatedDraftTitle({ value }),
-        UpdatedTask: () => AppMessageSchema.UpdatedTask(),
-      },
-      props: {
-        compactMode: model.compactMode,
-        composerOpen: model.composerOpen,
-        draftPriority: model.draftPriority,
-        draftTag: model.draftTag,
-        draftTitle: model.draftTitle,
-        filter: model.filter,
-        hapticsEnabled: model.hapticsEnabled,
-        priorityOpen: model.priorityOpen,
-        syncCycle: model.syncCycle,
-        tagOpen: model.tagOpen,
-        taskError: model.taskError,
-      },
-    });
+    const protectionHeight = model.insetTop * 1.2;
+
+    return h.div
+      .class("relative h-[100dvh] w-full overflow-hidden bg-background")
+      .children(
+        h.div
+          .class("h-full w-full overflow-y-auto bg-background")
+          .style({
+            paddingBottom: `${model.insetBottom}px`,
+            paddingTop: `${model.insetTop}px`,
+          })
+          .children(body),
+        model.insetTop > 0
+          ? h.div
+              .class("pointer-events-none absolute inset-x-0 top-0 w-full")
+              .style({ height: `${protectionHeight}px` })
+              .children(
+                h.div.class("w-full bg-background").style({
+                  height: `${protectionHeight * 0.45}px`,
+                  opacity: "1",
+                }),
+                h.div.class("w-full bg-background").style({
+                  height: `${protectionHeight * 0.35}px`,
+                  opacity: "0.8",
+                }),
+                h.div.class("w-full bg-background").style({
+                  height: `${protectionHeight * 0.2}px`,
+                  opacity: "0.35",
+                })
+              )
+          : h.div.class("hidden")
+      );
   },
 });

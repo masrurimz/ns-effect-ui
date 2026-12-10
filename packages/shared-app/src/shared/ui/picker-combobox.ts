@@ -60,7 +60,7 @@ export const PickerCombobox = <Msg>(
 
     const trigger = h.button
       .attr("type", "button")
-      .attr("aria-label", options.label)
+      .attr("aria-label", `${options.label} search`)
       .class(
         "border-input bg-background inline-flex h-11 w-full items-center justify-between gap-2 rounded-md border px-3 text-start text-sm text-foreground shadow-sm"
       )
@@ -81,15 +81,18 @@ export const PickerCombobox = <Msg>(
       .value(options.text)
       .on("input", ({ value }) => options.onInputValue(value));
 
+    const searchField =
+      options.id === undefined
+        ? searchInput
+        : searchInput.id(`${options.id}-search`);
+
     const search = h.div
       .class(
         "mb-1 flex w-full flex-row items-center rounded-xl border border-border bg-background px-3"
       )
       .children(
         LucideIcon(h, Search, "text-muted-foreground size-4 shrink-0"),
-        options.id === undefined
-          ? searchInput
-          : searchInput.id(`${options.id}-search`)
+        options.open ? searchField : h.span.class("min-w-0 flex-1")
       );
 
     const done = h.button
@@ -157,6 +160,7 @@ export const PickerCombobox = <Msg>(
                   : visible.map((item) => {
                       const row = h.button
                         .attr("type", "button")
+                        .attr("aria-label", `${options.label} ${item.label}`)
                         .class(
                           item.disabled === true
                             ? "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm opacity-50"
@@ -211,6 +215,16 @@ export const PickerCombobox = <Msg>(
       );
   }
 
+  const trimmedText = options.text.trim();
+
+  const query = trimmedText.toLowerCase();
+
+  const itemsWithUse =
+    query !== "" &&
+    !options.items.some((item) => item.label.toLowerCase() === query)
+      ? [...options.items, { label: trimmedText, value: trimmedText }]
+      : options.items;
+
   return Combobox(h, {
     onEmit: {
       Highlighted: ignoreHighlight,
@@ -224,7 +238,7 @@ export const PickerCombobox = <Msg>(
       id: options.id,
       inputInPopup: false,
       inputValue: options.text,
-      items: options.items,
+      items: itemsWithUse,
       open: options.open,
       placeholder: options.placeholder,
       topLayer: options.surface === "popover",
@@ -232,12 +246,24 @@ export const PickerCombobox = <Msg>(
     },
     view: (combobox) => {
       const list = ComboboxList(h, combobox).children(
-        combobox.items.map((item) =>
-          ComboboxItem(h, combobox, { value: item.value }).children(
+        combobox.items.map((item) => {
+          const isUseItem =
+            item.value === trimmedText &&
+            !options.items.some((original) => original.value === item.value);
+
+          const comboboxItem = ComboboxItem(h, combobox, {
+            value: item.value,
+          });
+
+          const labelledItem = isUseItem
+            ? comboboxItem.attr("aria-label", `+ Use “${trimmedText}”`)
+            : comboboxItem.attr("aria-label", `${options.label} ${item.label}`);
+
+          return labelledItem.children(
             item.label,
             ComboboxItemIndicator(h, combobox, { value: item.value })
-          )
-        )
+          );
+        })
       );
 
       const popup = ComboboxPopup(h, combobox).children(
@@ -250,7 +276,9 @@ export const PickerCombobox = <Msg>(
       const control = ComboboxInputGroup(h, combobox, {
         class: "w-full min-h-11 rounded-xl",
       }).children(
-        ComboboxInput(h, combobox, { class: "h-10 px-3 text-sm" }),
+        ComboboxInput(h, combobox, { class: "h-10 px-3 text-sm" })
+          .attr("aria-label", `${options.label} search`)
+          .on("focus", options.onOpenChange(true)),
         ComboboxClear(h, combobox),
         ComboboxTrigger(h, combobox)
       );
