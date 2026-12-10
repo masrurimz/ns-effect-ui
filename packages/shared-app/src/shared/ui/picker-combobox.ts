@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Combobox } from "effect/ui/kit";
+import { Check, ChevronDown, Search } from "lucide";
 
 import {
   ComboboxClear,
@@ -14,6 +15,7 @@ import {
   ComboboxPositioner,
   ComboboxTrigger,
 } from "./effectcn/index.ts";
+import { LucideIcon } from "./lucide-icon.ts";
 import type { PickerSurfaceKind } from "./picker-surface.ts";
 
 export interface PickerComboboxItem {
@@ -60,63 +62,117 @@ export const PickerCombobox = <Msg>(
       )
       .on("click", options.onOpenChange(true))
       .children(
-        options.text === "" ? (options.placeholder ?? "") : options.text
+        h.span.children(
+          options.text === "" ? (options.placeholder ?? "") : options.text
+        ),
+        LucideIcon(h, ChevronDown, "text-muted-foreground size-4 shrink-0")
       );
 
-    const search = h.input
+    const searchInput = h.input
       .attr("placeholder", options.placeholder ?? "")
       .class(
-        "mb-1 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+        "min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-foreground outline-none"
       )
       .value(options.text)
       .on("input", ({ value }) => options.onInputValue(value));
 
+    const search = h.div
+      .class(
+        "mb-1 flex w-full flex-row items-center rounded-xl border border-border bg-background px-3"
+      )
+      .children(
+        LucideIcon(h, Search, "text-muted-foreground size-4 shrink-0"),
+        options.id === undefined
+          ? searchInput
+          : searchInput.id(`${options.id}-search`)
+      );
+
     const done = h.button
       .attr("type", "button")
-      .class(
-        "mt-1 rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-accent"
-      )
+      .class("rounded-lg px-3 py-2 text-sm font-semibold text-foreground")
       .on("click", options.onOpenChange(false))
       .children("Done");
 
+    const useRow = h.button
+      .attr("type", "button")
+      .class(
+        "mt-1 flex h-12 items-center rounded-lg px-3 text-left text-sm text-muted-foreground"
+      )
+      .on("click", options.onOpenChange(false))
+      .children(`+ Use “${options.text.trim()}”`);
+
     const sheet = h.dialog
       .attr("data-presentation", "sheet")
+      .attr("data-dismissable", "false")
+      .attr("data-detents", "large")
+      .attr("data-corner-radius", "28")
       .modal(options.open)
       .class(
-        "ep-sheet w-full max-w-md rounded-t-2xl bg-popover p-2 text-popover-foreground"
+        "ep-sheet w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
       )
       .on("cancel", options.onOpenChange(false))
       .children(
+        h.div
+          .class("flex justify-center")
+          .children(
+            h.span
+              .class("bg-border h-1 w-8 shrink-0 rounded-full")
+              .attr("aria-hidden", "true")
+          ),
+        h.div
+          .class("flex h-12 flex-row items-center justify-between")
+          .children(
+            h.h2.class("text-base font-semibold").children(options.label),
+            options.id === undefined ? done : done.id(`${options.id}-done`)
+          ),
         h.div.class("flex flex-col gap-1").children(
-          options.id === undefined ? search : search.id(`${options.id}-search`),
-          ...(visible.length === 0
-            ? [
-                h.p
-                  .class("px-3 py-2 text-sm text-muted-foreground")
-                  .children("No matching tag"),
-              ]
-            : visible.map((item) => {
-                const row = h.button
-                  .attr("type", "button")
-                  .class(
+          search,
+          h.div.class("flex max-h-64 flex-col gap-1 overflow-y-auto").children(
+            ...(visible.length === 0
+              ? [
+                  h.p
+                    .class("px-3 py-3 text-sm text-muted-foreground")
+                    .children("No matching tag"),
+                ]
+              : visible.map((item) => {
+                  const row = h.button
+                    .attr("type", "button")
+                    .class(
+                      item.disabled === true
+                        ? "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm opacity-50"
+                        : "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-accent"
+                    );
+
+                  const picked =
                     item.disabled === true
-                      ? "rounded-lg px-3 py-3 text-left text-sm opacity-50"
-                      : "rounded-lg px-3 py-3 text-left text-sm hover:bg-accent"
+                      ? row
+                      : row.on("click", options.onPicked(item.value));
+
+                  const at = item.label.toLowerCase().indexOf(query);
+
+                  return (
+                    options.id === undefined
+                      ? picked
+                      : picked.id(`${options.id}-option-${item.value}`)
+                  ).children(
+                    h.span.children(
+                      item.label.slice(0, at),
+                      h.span
+                        .class("font-bold")
+                        .children(item.label.slice(at, at + query.length)),
+                      item.label.slice(at + query.length)
+                    ),
+                    item.value === options.value
+                      ? LucideIcon(h, Check, "text-foreground size-4 shrink-0")
+                      : h.span.class("size-4 shrink-0")
                   );
-
-                const picked =
-                  item.disabled === true
-                    ? row
-                    : row.on("click", options.onPicked(item.value));
-
-                return (
-                  options.id === undefined
-                    ? picked
-                    : picked.id(`${options.id}-option-${item.value}`)
-                ).children(item.label);
-              })),
-          options.id === undefined ? done : done.id(`${options.id}-done`)
-        )
+                }))
+          )
+        ),
+        ...(query !== "" &&
+        !options.items.some((item) => item.label.toLowerCase() === query)
+          ? [useRow]
+          : [])
       );
 
     return h.div

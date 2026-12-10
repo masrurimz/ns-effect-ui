@@ -1,5 +1,6 @@
 import type { Html } from "effect/ui/html";
 import { Select } from "effect/ui/kit";
+import { Check, ChevronDown, X } from "lucide";
 
 import {
   SelectIcon,
@@ -13,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "./effectcn/index.ts";
+import { LucideIcon } from "./lucide-icon.ts";
 import type { PickerSurfaceKind } from "./picker-surface.ts";
 
 export interface PickerSelectItem {
@@ -48,25 +50,52 @@ export const PickerSelect = <Msg>(
         "border-input bg-background inline-flex h-11 w-full items-center justify-between gap-2 rounded-md border px-3 text-start text-sm text-foreground shadow-sm"
       )
       .on("click", options.onOpenChange(true))
-      .children(current?.label ?? options.placeholder ?? "");
+      .children(
+        h.span.children(current?.label ?? options.placeholder ?? ""),
+        LucideIcon(h, ChevronDown, "text-muted-foreground size-4 shrink-0")
+      );
 
     const sheet = h.dialog
       .attr("data-presentation", "sheet")
+      .attr("data-corner-radius", "28")
       .modal(options.open)
       .class(
-        "ep-sheet w-full max-w-md rounded-t-2xl bg-popover p-2 text-popover-foreground"
+        "ep-sheet w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
       )
       .on("cancel", options.onOpenChange(false))
       .children(
+        h.div
+          .class("flex justify-center")
+          .children(
+            h.span
+              .class("bg-border h-1 w-8 shrink-0 rounded-full")
+              .attr("aria-hidden", "true")
+          ),
+        h.div.class("flex h-12 flex-row items-center justify-between").children(
+          h.h2.class("text-base font-semibold").children(options.label),
+          h.button
+            .attr("type", "button")
+            .attr("aria-label", "Close")
+            .class(
+              "flex size-11 items-center justify-center text-muted-foreground"
+            )
+            .on("click", options.onOpenChange(false))
+            .children(LucideIcon(h, X, "text-muted-foreground size-4 shrink-0"))
+        ),
         h.div.class("flex flex-col gap-1").children(
           options.items.map((item) => {
-            const row = h.button
-              .attr("type", "button")
-              .class(
-                item.disabled === true
-                  ? "rounded-lg px-3 py-3 text-left text-sm opacity-50"
-                  : "rounded-lg px-3 py-3 text-left text-sm hover:bg-accent"
-              );
+            let rowClass =
+              "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-accent";
+
+            if (item.disabled === true) {
+              rowClass =
+                "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm opacity-50";
+            } else if (item.value === options.value) {
+              rowClass =
+                "flex h-12 w-full flex-row items-center justify-between rounded-lg bg-accent px-3 text-left text-sm font-semibold hover:bg-accent";
+            }
+
+            const row = h.button.attr("type", "button").class(rowClass);
 
             const picked =
               item.disabled === true
@@ -78,7 +107,10 @@ export const PickerSelect = <Msg>(
                 ? picked
                 : picked.id(`${options.id}-option-${item.value}`)
             ).children(
-              item.value === options.value ? `${item.label} ✓` : item.label
+              h.span.children(item.label),
+              item.value === options.value
+                ? LucideIcon(h, Check, "text-foreground size-4 shrink-0")
+                : h.span.class("size-4 shrink-0")
             );
           })
         )
