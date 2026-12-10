@@ -146,11 +146,12 @@ const presentationForSnapshot = (
       insets.bottom > 0 || insets.top > 0
         ? {
             paddingBottom: `${96 + insets.bottom}px`,
-            paddingTop: `${16 + insets.top}px`,
+            paddingTop: "16px",
           }
         : {},
     phoneComposer,
     sheetEdgeToEdge: isNative,
+    statusBarHeight: insets.top,
     surface: pickerSurface({
       host: isNative ? "device" : "web",
       overlayOpen: !phoneComposer,
@@ -324,6 +325,7 @@ export const TasksPageNoDeps = Html.component({
       dashboardInsetsStyle,
       phoneComposer,
       sheetEdgeToEdge,
+      statusBarHeight,
       surface,
     } = presentationForSnapshot(snapshot, {
       bottom: model.insetBottom,
@@ -389,13 +391,13 @@ export const TasksPageNoDeps = Html.component({
                   .attr("aria-label", "Back")
                   .children(LucideIcon(h, ChevronLeft, "size-5 shrink-0")),
                 h.h2
-                  .class("min-w-0 flex-1 text-lg font-bold text-foreground")
+                  .class("flex h-11 min-w-0 flex-1 items-center text-lg font-bold text-foreground")
                   .children("New Milestone"),
                 h.button
                   .id("submit-task-btn")
                   .attr("type", "submit")
                   .class(
-                    "h-11 shrink-0 px-2 text-sm font-semibold text-primary"
+                    "flex h-11 shrink-0 items-center justify-center px-2 text-sm font-semibold text-primary"
                   )
                   .disabled(h.props.draftTitle.trim().length === 0)
                   .children("Create")
@@ -534,9 +536,9 @@ export const TasksPageNoDeps = Html.component({
         .children(composerNode);
     }
 
-    return h.main
+    const dashboard = h.main
       .class(
-        "flex flex-col gap-4 w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
+        "flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
       )
       .style(dashboardInsetsStyle)
       .children(
@@ -952,6 +954,17 @@ export const TasksPageNoDeps = Html.component({
 
         composerNode
       );
+
+    if (statusBarHeight > 0) {
+      return h.div.class("flex h-full w-full flex-col").children(
+        h.div
+          .class("w-full shrink-0 bg-background")
+          .style({ height: `${statusBarHeight}px` }),
+        dashboard
+      );
+    }
+
+    return dashboard;
   },
 });
 
