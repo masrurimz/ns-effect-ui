@@ -176,7 +176,7 @@ A journey file is a JSON array of steps, run in a fresh browser with no stored s
 | `reload` | | Reload the page |
 | `click` | `id`, `label`, `text`, or `role` with `name` | Click by element id, accessible label, exact text, or ARIA role and accessible name |
 | `fill` | target, `value` | Type into an input |
-| `expect` | target, optional `has`, optional `gone` | Wait until visible, until it holds text, or until it disappears |
+| `expect` | target, optional `has`, optional `value`, optional `gone` | Wait until visible, until it holds text, until an input holds the value, or until it disappears |
 | `sql` | `query`, `equals` | Read Postgres as the owner and compare the single value |
 | `shot` | `name` | Save a full-page screenshot |
 
@@ -187,6 +187,7 @@ The driver writes `artifacts/verify/<run>/<journey>/` with `steps.log`, one PNG 
 | `create-task` | Sign-up of `verify@example.com`, an empty list, a created task that survives a reload and exists in Postgres | nothing |
 | `tenant-isolation` | A second user sees an empty list while the first user's task exists in the database | `create-task`, task not yet deleted |
 | `toggle-delete-task` | Sign-in, toggling done, the `Done` filter, deleting the task | `create-task` |
+| `pickers` | Sign-in, a free-entry tag stored on a seed task, then picking priority High and that tag from the combobox list on a second task, both stored tags read from Postgres after reload | `create-task` |
 
 - Use the ids the app sets, such as `auth-mode-sign-up`, `email-input`, `submit-auth-btn`, `new-task-btn`, `draft-title-input`, `submit-task-btn`, `stat-total`, `stat-done`, `filter-done`, `auth-error`. A button with only an `aria-label` takes `label`, such as `Delete Verify the web journey`.
 - Clicking a task title toggles it. There is no checkbox to target.

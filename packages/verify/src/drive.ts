@@ -37,6 +37,7 @@ const Step = Schema.Union([
     do: Schema.Literal("expect"),
     gone: Schema.optional(Schema.Boolean),
     has: Schema.optional(Schema.String),
+    value: Schema.optional(Schema.String),
   }),
   Schema.Struct({
     do: Schema.Literal("sql"),
@@ -211,6 +212,34 @@ const perform = async (step: StepValue): Promise<string> => {
       }
 
       await target.first().waitFor({ state: "visible", timeout: 10_000 });
+
+      if (step.value !== undefined) {
+        const expected = step.value;
+        const deadline = Date.now() + 10_000;
+
+        const waitForValue = async (): Promise<string> => {
+          const actual = await target
+            .first()
+            .evaluate((element) =>
+              element instanceof HTMLInputElement ? element.value : ""
+            )
+            .catch(() => "");
+
+          if (actual === expected) {
+            return `value "${actual}"`;
+          }
+
+          if (Date.now() >= deadline) {
+            throw new Error(`value "${actual}" after 10s, want "${expected}"`);
+          }
+
+          await page.waitForTimeout(100);
+
+          return await waitForValue();
+        };
+
+        return await waitForValue();
+      }
 
       if (step.has !== undefined) {
         const matched = target.filter({ hasText: step.has }).first();
