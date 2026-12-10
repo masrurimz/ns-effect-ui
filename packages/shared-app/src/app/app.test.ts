@@ -66,9 +66,11 @@ const makeAppTestLayer = () => {
         hostLabel: "iPhone Duo",
         isNative: true,
         latencyMs: 12,
+        pointerCoarse: false,
         revision: cycle + 10,
         runtimeLabel: "IOS • iOS 27",
         status: "Native UI Thread Healthy",
+        width: 0,
       })
     ),
     TriggerHaptic.layer,

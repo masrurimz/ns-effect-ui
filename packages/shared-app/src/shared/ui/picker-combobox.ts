@@ -12,7 +12,6 @@ import {
   ComboboxList,
   ComboboxPopup,
   ComboboxPositioner,
-  ComboboxSearchInput,
   ComboboxTrigger,
 } from "./effectcn/index.ts";
 import type { PickerSurfaceKind } from "./picker-surface.ts";
@@ -46,6 +45,7 @@ export const PickerCombobox = <Msg>(
 ) => {
   if (options.surface === "sheet") {
     const query = options.text.trim().toLowerCase();
+
     const visible =
       query === ""
         ? options.items
@@ -60,8 +60,9 @@ export const PickerCombobox = <Msg>(
       )
       .on("click", options.onOpenChange(true))
       .children(
-        options.text !== "" ? options.text : (options.placeholder ?? "")
+        options.text === "" ? (options.placeholder ?? "") : options.text
       );
+
     const search = h.input
       .attr("placeholder", options.placeholder ?? "")
       .class(
@@ -69,6 +70,7 @@ export const PickerCombobox = <Msg>(
       )
       .value(options.text)
       .on("input", ({ value }) => options.onInputValue(value));
+
     const done = h.button
       .attr("type", "button")
       .class(
@@ -76,6 +78,7 @@ export const PickerCombobox = <Msg>(
       )
       .on("click", options.onOpenChange(false))
       .children("Done");
+
     const sheet = h.dialog
       .attr("data-presentation", "sheet")
       .modal(options.open)
@@ -100,6 +103,7 @@ export const PickerCombobox = <Msg>(
                       ? "rounded-lg px-3 py-3 text-left text-sm opacity-50"
                       : "rounded-lg px-3 py-3 text-left text-sm hover:bg-accent"
                   );
+
                 const picked =
                   item.disabled === true
                     ? row

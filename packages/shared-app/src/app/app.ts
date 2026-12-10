@@ -42,11 +42,11 @@ export const AppMessageSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
+  PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
   RequestedClosePriority: {},
   RequestedCloseTag: {},
   RequestedOpenPriority: {},
-  PickedDraftTag: { value: Schema.String },
   RequestedOpenTag: {},
   SelectedAuthMode: { mode: AuthModeSchema },
   SelectedDraftPriority: { priority: PrioritySchema },
@@ -178,14 +178,14 @@ export const App = Html.component({
         })
       ),
 
+    PickedDraftTag: ($, { value }) =>
+      $.evolve({ draftTag: value, tagOpen: false }),
     RequestedCloseComposer: ($) =>
       $.evolve({ composerOpen: false }).run(
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
       ),
 
     RequestedClosePriority: ($) => $.evolve({ priorityOpen: false }),
-    PickedDraftTag: ($, { value }) =>
-      $.evolve({ draftTag: value, tagOpen: false }),
     RequestedCloseTag: ($) => $.evolve({ tagOpen: false }),
     RequestedOpenPriority: ($) => $.evolve({ priorityOpen: true }),
     RequestedOpenTag: ($) => $.evolve({ tagOpen: true }),
@@ -271,11 +271,11 @@ export const App = Html.component({
         CreatedTask: () => AppMessageSchema.CreatedTask(),
         DeletedTaskSucceeded: () => AppMessageSchema.DeletedTaskSucceeded(),
         FailedTask: ({ reason }) => AppMessageSchema.FailedTask({ reason }),
+        PickedDraftTag: ({ value }) =>
+          AppMessageSchema.PickedDraftTag({ value }),
         RequestedCloseComposer: () => AppMessageSchema.RequestedCloseComposer(),
         RequestedClosePriority: () => AppMessageSchema.RequestedClosePriority(),
         RequestedCloseTag: () => AppMessageSchema.RequestedCloseTag(),
-        PickedDraftTag: ({ value }) =>
-          AppMessageSchema.PickedDraftTag({ value }),
         RequestedOpenPriority: () => AppMessageSchema.RequestedOpenPriority(),
         RequestedOpenTag: () => AppMessageSchema.RequestedOpenTag(),
         SelectedDraftPriority: ({ priority }) =>

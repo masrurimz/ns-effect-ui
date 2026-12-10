@@ -67,15 +67,29 @@ describe("apps/mobile Mason PostCSS pipeline", () => {
 
   it("compiles the app stylesheet without native parser errors", async () => {
     const file = path.resolve(appDir, "src/app.css");
+
     const result = await postcss(nativeCssPlugins(appDir)).process(
-      readFileSync(file, "utf8"),
+      readFileSync(file, "utf-8"),
       { from: file }
     );
+
     const cssAst = path.join(
       path.dirname(req.resolve("@nativescript/vite")),
       "helpers/css-ast.js"
     );
-    const parseCss = createRequire(cssAst)("css").parse;
+
+    // SAFETY: the css parser @nativescript/vite bundles ships no usable type here.
+    // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- CJS parser has no pin in the types
+    const cssModule = createRequire(cssAst)("css") as {
+      readonly parse: (
+        code: string,
+        options: { readonly silent: boolean }
+      ) => {
+        readonly stylesheet: { readonly parsingErrors: readonly unknown[] };
+      };
+    };
+
+    const parseCss = cssModule.parse;
 
     expect(
       parseCss(result.css, { silent: true }).stylesheet.parsingErrors
