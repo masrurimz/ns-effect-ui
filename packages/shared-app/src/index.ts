@@ -18,6 +18,14 @@ export { FetchSnapshot } from "./shared/device/snapshot.ts";
 
 export { TriggerHaptic } from "./shared/device/haptic.ts";
 
+export {
+  Keyboard,
+  keyboardLayerWeb,
+  makeTestKeyboard,
+} from "./shared/device/keyboard.ts";
+
+export type { KeyboardState } from "./shared/device/keyboard.ts";
+
 export { ApiBaseUrl, normalizeApiBaseUrl } from "./shared/api/api-base-url.ts";
 
 export { ApiClient } from "./shared/api/api-client.ts";

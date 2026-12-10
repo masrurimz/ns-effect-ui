@@ -14,11 +14,17 @@ import {
 } from "../pages/tasks/index.ts";
 import { ApiClient, TasksQuery } from "../shared/api/index.ts";
 import { AuthClient, SessionQuery, TokenStore } from "../shared/auth/index.ts";
-import { FetchSnapshot, TriggerHaptic } from "../shared/device/index.ts";
+import {
+  FetchSnapshot,
+  makeTestKeyboard,
+  TriggerHaptic,
+} from "../shared/device/index.ts";
 import { App } from "./app.ts";
 import type { AppMessage, AppModel } from "./app.ts";
 
 const hapticsLog: HapticStyle[] = [];
+
+const keyboard = makeTestKeyboard();
 
 const byId = (id: string) => Locator.attr("id", id);
 
@@ -74,6 +80,7 @@ const makeAppTestLayer = () => {
       })
     ),
     TriggerHaptic.layer,
+    keyboard.layer,
     SessionQuery.layer,
     TasksQuery.layer,
     Authenticate.layer,
@@ -190,6 +197,30 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
 
         yield* play.expect(byId("draft-priority-select")).toHaveText(/Normal/u);
         yield* play.expect(byId("draft-tag-combobox")).toExist();
+      })
+    );
+
+    it.effect("pads the composer footer by the keyboard height", () =>
+      Effect.gen(function* test() {
+        hapticsLog.length = 0;
+        keyboard.emit({ height: 0, visible: false });
+        const play = yield* Play.make(App, {});
+
+        yield* signIn(play);
+        yield* play.click(byId("new-task-btn"));
+        yield* play
+          .expect(byId("composer-footer"))
+          .toHaveAttribute("style", /padding-bottom:16px/u);
+
+        keyboard.emit({ height: 300, visible: true });
+        yield* play
+          .expect(byId("composer-footer"))
+          .toHaveAttribute("style", /316px/u);
+
+        keyboard.emit({ height: 0, visible: false });
+        yield* play
+          .expect(byId("composer-footer"))
+          .toHaveAttribute("style", /padding-bottom:16px/u);
       })
     );
 

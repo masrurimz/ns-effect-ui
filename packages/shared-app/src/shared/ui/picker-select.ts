@@ -26,6 +26,7 @@ export interface PickerSelectItem {
 export interface PickerSelectOptions<Msg> {
   readonly id?: string | undefined;
   readonly items: readonly PickerSelectItem[];
+  readonly keyboardHeight?: number | undefined;
   readonly label: string;
   readonly name?: string | undefined;
   readonly onOpenChange: (open: boolean) => Msg;
@@ -62,6 +63,9 @@ export const PickerSelect = <Msg>(
       .class(
         "ep-sheet w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
       )
+      .style({
+        paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,
+      })
       .on("cancel", options.onOpenChange(false))
       .children(
         h.div

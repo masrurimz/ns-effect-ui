@@ -9,7 +9,7 @@ import { Switch } from "effect/ui/kit";
 import { ChevronLeft } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
-import { FetchSnapshot } from "../../../shared/device/index.ts";
+import { FetchSnapshot, watchKeyboard } from "../../../shared/device/index.ts";
 import type { Snapshot } from "../../../shared/device/index.ts";
 import {
   APP_TITLE,
@@ -40,7 +40,9 @@ export const TasksPagePropsSchema = Schema.Struct({
 
 export type TasksPageProps = typeof TasksPagePropsSchema.Type;
 
-export const TasksPageModelSchema = Schema.Struct({});
+export const TasksPageModelSchema = Schema.Struct({
+  keyboardHeight: Schema.Finite,
+});
 
 export type TasksPageModel = typeof TasksPageModelSchema.Type;
 
@@ -76,6 +78,7 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
+  KeyboardChanged: { height: Schema.Finite, visible: Schema.Boolean },
   PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
   RequestedClosePriority: {},
@@ -113,7 +116,10 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
   ["done", "Done"],
 ];
 
-const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
+const presentationForSnapshot = (
+  snapshot: Snapshot | undefined,
+  keyboardHeight: number
+) => {
   const isNative = snapshot?.isNative === true;
 
   const width = snapshot?.width ?? 0;
@@ -122,8 +128,11 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
 
   return {
     composerFooterClass: phoneComposer
-      ? "flex shrink-0 flex-row items-center gap-2 pb-4 pt-2"
+      ? "flex shrink-0 flex-row items-center gap-2 pt-2"
       : "mt-1 flex shrink-0 flex-row items-center justify-end gap-2",
+    composerFooterStyle: phoneComposer
+      ? { paddingBottom: `${16 + keyboardHeight}px` }
+      : {},
     composerFormClass: phoneComposer
       ? "flex min-h-0 flex-1 flex-col gap-4"
       : "flex min-h-0 flex-1 flex-col gap-4 p-5",
@@ -167,7 +176,15 @@ export const TasksPageNoDeps = Html.component({
 
     return [Head.title(APP_TITLE)];
   },
-  init: () => ({}),
+  init: () => ({ keyboardHeight: 0 }),
+  subscriptions: () => [
+    watchKeyboard((state) =>
+      TasksPageMessageSchema.KeyboardChanged({
+        height: state.height,
+        visible: state.visible,
+      })
+    ),
+  ],
   update: {
     ClickedOpenCharts: ($) => $.emit(TasksPageEventsSchema.ClickedOpenCharts()),
     ClickedOpenComposer: ($) =>
@@ -190,6 +207,8 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.DeletedTaskSucceeded()),
     FailedTask: ($, { reason }) =>
       $.emit(TasksPageEventsSchema.FailedTask({ reason })),
+    KeyboardChanged: ($, { height, visible }) =>
+      $.evolve({ keyboardHeight: visible ? height : 0 }),
     PickedDraftTag: ($, { value }) =>
       $.emit(TasksPageEventsSchema.PickedDraftTag({ value })),
     RequestedCloseComposer: ($) =>
@@ -252,7 +271,7 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.UpdatedDraftTitle({ value })),
     UpdatedTask: ($) => $.emit(TasksPageEventsSchema.UpdatedTask()),
   },
-  view: (h) => {
+  view: (h, model) => {
     const tasks = AsyncResult.isSuccess(h.queries.tasks)
       ? h.queries.tasks.value
       : [];
@@ -277,8 +296,13 @@ export const TasksPageNoDeps = Html.component({
       ? h.queries.snapshot.value
       : undefined;
 
-    const { composerFooterClass, composerFormClass, phoneComposer, surface } =
-      presentationForSnapshot(snapshot);
+    const {
+      composerFooterClass,
+      composerFooterStyle,
+      composerFormClass,
+      phoneComposer,
+      surface,
+    } = presentationForSnapshot(snapshot, model.keyboardHeight);
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -386,6 +410,7 @@ export const TasksPageNoDeps = Html.component({
             PickerCombobox(h, {
               id: "draft-tag-combobox",
               items: tagItems,
+              keyboardHeight: model.keyboardHeight,
               label: "Category Tag",
               onInputValue: (value) =>
                 TasksPageMessageSchema.UpdatedDraftTag({ value }),
@@ -407,6 +432,7 @@ export const TasksPageNoDeps = Html.component({
                 label: priorityLabel[priority],
                 value: priority,
               })),
+              keyboardHeight: model.keyboardHeight,
               label: "Priority",
               onOpenChange: (open) =>
                 open
@@ -423,7 +449,9 @@ export const TasksPageNoDeps = Html.component({
             })
           ),
         h.div
+          .id("composer-footer")
           .class(composerFooterClass)
+          .style(composerFooterStyle)
           .children(
             ...(phoneComposer
               ? [

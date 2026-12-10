@@ -7,6 +7,7 @@ import {
   NativeScriptPlatform,
   Platform,
 } from "@effect/ui-nativescript";
+import { DeviceInfo } from "@effect/ui-nativescript/Platform";
 import {
   Application,
   ApplicationSettings,
@@ -21,11 +22,13 @@ import {
   ApiBaseUrl,
   ApiClient,
   AuthClient,
+  Keyboard,
   decodeStoredToken,
   App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
+import type { KeyboardState as SharedKeyboardState } from "@ns-effect-ui/shared";
 import { View as MasonView } from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
 import {
@@ -39,6 +42,7 @@ import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
 
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
@@ -59,6 +63,54 @@ const KeyboardLayer = Layer.mergeAll(
   NativeScriptKeyboard.layer,
   NativeScriptKeyboard.DismissKeyboard.layer.pipe(
     Layer.provide(NativeScriptKeyboard.layer)
+  )
+);
+
+const iosSafeBottom = (): number => {
+  try {
+    // oxlint-disable-next-line typescript/no-deprecated -- keyWindow is the only synchronous window accessor available here; iOS is unverified on this host
+    const window = UIApplication.sharedApplication.keyWindow;
+
+    return window === null || window === undefined
+      ? 0
+      : Math.max(0, window.safeAreaInsets.bottom);
+  } catch {
+    return 0;
+  }
+};
+
+const sharedKeyboardLayer = Layer.effect(
+  Keyboard,
+  Effect.gen(function* build() {
+    const keyboard = yield* NativeScriptKeyboard.Keyboard;
+
+    const { info } = yield* DeviceInfo;
+
+    const toShared = (
+      state: NativeScriptKeyboard.KeyboardState
+    ): SharedKeyboardState => {
+      if (!state.visible) {
+        return { height: 0, visible: false };
+      }
+
+      const rounded = Math.max(0, Math.round(state.height));
+
+      const height =
+        info.platform === "ios"
+          ? Math.max(0, rounded - iosSafeBottom())
+          : rounded;
+
+      return { height, visible: height > 0 };
+    };
+
+    return Keyboard.of({
+      changes: keyboard.changes.pipe(Stream.map(toShared)),
+      current: keyboard.current.pipe(Effect.map(toShared)),
+    });
+  })
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(NativeScriptKeyboard.layer, NativeScriptPlatform.layer)
   )
 );
 
@@ -137,6 +189,7 @@ const AppLayer = Layer.mergeAll(
   ),
   NativeScriptMotion.layer,
   KeyboardLayer,
+  sharedKeyboardLayer,
   devTools
 );
 
