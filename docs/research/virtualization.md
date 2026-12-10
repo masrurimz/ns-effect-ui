@@ -140,7 +140,7 @@ apps/mobile/src/
 │   ├── track-virtual-list.ts new: native TrackVirtualList body
 │   └── mason-geometry.ts     new: viewport, item rects, scroll for Mason views
 └── host-mounts.ts            extended: chart-canvas-mounts.ts becomes one runner for chart + list
-apps/linux|macos|windows      reused: unchanged, see Open decisions
+apps/linux|macos|windows      render every row, see Decisions
 node_modules/effect ui/kit    reused: VirtualList, VirtualGrid, Virtualizer
 packages/ui-nativescript      reused: MasonHost runsMounts seam, no edits
 ```
@@ -163,7 +163,7 @@ Leverage lines:
 -│   └── mason-geometry.ts     new: viewport, item rects, scroll for Mason views
 +│   └── track-virtual-list.ts new: native TrackVirtualList body, geometry helpers inline
  └── host-mounts.ts            extended: chart-canvas-mounts.ts becomes one runner for chart + list
- apps/linux|macos|windows      reused: unchanged, see Open decisions
+ apps/linux|macos|windows      render every row, see Decisions
  node_modules/effect ui/kit    reused: VirtualList, VirtualGrid, Virtualizer
  packages/ui-nativescript      reused: MasonHost runsMounts seam, no edits
 ```
@@ -269,8 +269,19 @@ Each step ends in a check on the Android bench (`apps/mobile/src/bench.ts`, `scr
 | P5 | `scrollTo` by key, restore after back | lands on the key, holds through measuring |
 | P6 | Contract test in `apps/mobile` | fails if the kit's `TrackVirtualList` arguments lose a field the stand-in reads, so an `effect` upgrade breaks in CI, not on a phone |
 
-## Open decisions
+## Decisions
 
-1. **Masonry.** The kit does not support it in one list (`VirtualList.ts:59-60`). Equal-lane grid rows make the row as tall as its tallest card. A masonry built from the kit: N column lists side by side, one `VirtualList` per column, all on one shared `scrollContainer` (`VirtualList.ts:15,158`). The page model assigns each key to a column once, when its page arrives, and never moves it. Column count comes from measured width (min 340 px). Known conflict: each list keeps its own anchor row and scrolls the shared scroller by its own correction when sizes above that anchor change (`VirtualList.ts:594-617`). Column A's correction moves column B's cards, and B may read that scroll as a user scroll. Scrolling down from the top measures cards as they enter, so it causes no corrections (`inferred`). A jump, a restore, scrolling up into unmeasured cards, or an image that loads above the viewport each cause one. Other limits: no full-width rows across columns (board agenda and org majlis use them), and a jump finds its column first. Phase 1 ships equal-lane grids. Column masonry waits for a web prototype that targets the anchor conflict.
-2. **Desktop.** Desktop hosts run no mounts and wire no scroll events. Options: render every row on desktop (no virtualization) for now, or add scroll events and the same stand-in to the desktop hosts. The second needs changes in vendored `ui-nativescript-desktop` or upstream.
-3. **Recycling.** Windowing first. Revisit core `ListView` or `ui-collectionview` only if P1 shows frame drops from creating rows during a fling.
+1. **Masonry. Decided: no column masonry on the kit lists.** The kit does not support masonry in one list (`VirtualList.ts:59-60`). A web prototype (2026-12-10, Chromium, `effect` 4.2.1) built it from the kit: N column lists side by side, one `VirtualList` per column, all on one shared `scrollContainer`. It placed 1,000 cards of different heights, each in the column with the smallest estimated height. A run with one column is the baseline. Measured:
+
+   | Check | 1 column | 3 columns on one scroller |
+   | --- | --- | --- |
+   | Wheel down 60 steps, and offset jumps of 4,000 px: blank px | 0 | 0 |
+   | Jump to a card by key: distance from the top | 0 px | 14 to 15 px |
+   | Wheel up 30 steps after the jump: steps where a visible card moved more than it should | 0 | 14 to 22 of 30 in each column, up to 1,077 px |
+   | An image 200 px above the viewport loads: visible cards moved | 0 | in every column |
+   | Restore at offset 30,000: blank px after 2 s | 0 | 700 (one whole column empty) |
+
+   Each list corrects the shared scroller for its own anchor (`VirtualList.ts:594-617`), so one column's correction moves the others. Scrolling down from the top is clean. A jump, a restore, scrolling up into unmeasured cards, or an image loading above the viewport makes the screen jump. Grids ship as equal-lane rows, where each row is as tall as its tallest card. A real masonry needs one tracker that owns every column and keeps one anchor for the whole scroller, like TanStack Virtual's `lanes`. That is a new component on `Virtualizer`, or a feature request to Effect, not N kit lists.
+
+2. **Desktop. Decided: render every row.** Desktop hosts run no mounts and wire no scroll events, so the tasks page draws all rows there (`tracksScroll` in the device snapshot). Windowing on desktop needs scroll events and the same stand-in in vendored `ui-nativescript-desktop` or upstream.
+3. **Recycling. Decided: windowing only.** The Android bench mounts at most 20 rows during 20 jumps across 1,000 rows, and a jump lands in 105 ms (median of 3 runs). No frame-drop data asks for core `ListView` or `ui-collectionview`.
