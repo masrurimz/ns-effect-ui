@@ -54,6 +54,44 @@ const wallTimeOfDay = (zoned: DateTime.Zoned): TimeOfDayType =>
     `${pad2(DateTime.getPart(zoned, "hour"))}:${pad2(DateTime.getPart(zoned, "minute"))}`
   );
 
+const draftTimeFromText = (text: string): TimeOfDayType | null => {
+  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u.exec(text.trim());
+
+  if (match === null) {
+    return null;
+  }
+
+  const hour = Number(match[1]);
+
+  const minute = Number(match[2]);
+
+  const second = Number(match[3] ?? 0);
+
+  return hour > 23 || minute > 59 || second > 59
+    ? null
+    : TimeOfDay.make(
+        `${pad2(hour)}:${pad2(minute)}${second === 0 ? "" : `:${pad2(second)}`}`
+      );
+};
+
+const draftDateFromText = (text: string): DateTime.Utc | null => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(text.trim());
+
+  if (match === null) {
+    return null;
+  }
+
+  const parsed = DateTime.makeUnsafe(
+    `${match[1]}-${match[2]}-${match[3]}T00:00:00Z`
+  );
+
+  return DateTime.getPartUtc(parsed, "year") === Number(match[1]) &&
+    DateTime.getPartUtc(parsed, "month") === Number(match[2]) &&
+    DateTime.getPartUtc(parsed, "day") === Number(match[3])
+    ? parsed
+    : null;
+};
+
 export const dueDraftForValue = (
   value: DateTime.Utc | null,
   timeZone: string,
@@ -236,7 +274,13 @@ export const PickerDateTime = <Msg>(
         .children("Due time"),
       TimeFieldInput(h, timeParts, {
         class: tall ? "h-11 w-full" : "w-full",
-      }).attr("aria-label", "Due time")
+      })
+        .attr("aria-label", "Due time")
+        .on("input", ({ value }) => {
+          const time = draftTimeFromText(value);
+
+          return time === null ? undefined : options.onDraftTime(time);
+        })
     );
 
   const dateRow = (dateParts: DateFieldParts | DatePickerParts) =>
@@ -246,7 +290,13 @@ export const PickerDateTime = <Msg>(
         .children(options.label),
       DateFieldInput(h, dateParts, {
         class: tall ? "h-11 w-full" : "w-full",
-      }).attr("aria-label", `${options.label} text`)
+      })
+        .attr("aria-label", `${options.label} text`)
+        .on("input", ({ value }) => {
+          const date = draftDateFromText(value);
+
+          return date === null ? undefined : options.onDraftDate(date);
+        })
     );
 
   const panel = (
@@ -323,7 +373,12 @@ export const PickerDateTime = <Msg>(
           DatePickerControl(h, { class: "w-full" }).children(
             DatePickerInput(h, datePicker, { class: "h-11 w-full" })
               .attr("aria-label", `${options.label} text`)
-              .id("due-date-input"),
+              .id("due-date-input")
+              .on("input", ({ value }) => {
+                const date = draftDateFromText(value);
+
+                return date === null ? undefined : options.onDraftDate(date);
+              }),
             DatePickerTrigger(h, datePicker, {
               class: "size-11 h-11 w-11",
             }),
