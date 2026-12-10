@@ -1,8 +1,19 @@
 import { DeviceInfo } from "@effect/ui-nativescript/Platform";
+import type { DeviceInfoData } from "@effect/ui-nativescript/Platform";
 import * as Effect from "effect/Effect";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { Query } from "effect/ui";
+
+const tracksScrollOn: Record<DeviceInfoData["platform"], boolean> = {
+  android: true,
+  ios: true,
+  linux: false,
+  macos: false,
+  test: true,
+  web: true,
+  windows: false,
+};
 
 const SnapshotSchema = Schema.Struct({
   hostLabel: Schema.String,
@@ -12,6 +23,7 @@ const SnapshotSchema = Schema.Struct({
   revision: Schema.Finite,
   runtimeLabel: Schema.String,
   status: Schema.String,
+  tracksScroll: Schema.Boolean,
   width: Schema.Finite,
 });
 
@@ -48,6 +60,7 @@ export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
             status: info.isNative
               ? "Native UI Thread Healthy"
               : "Browser DOM Healthy",
+            tracksScroll: tracksScrollOn[info.platform],
             width: info.isNative ? 0 : globalThis.innerWidth || 0,
           };
         });

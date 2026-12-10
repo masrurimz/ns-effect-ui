@@ -31,6 +31,17 @@ export const coverage: readonly Entry[] = [
   },
   {
     check: {
+      files: ["apps/mobile/src/virtual-list/track-virtual-list.test.ts"],
+      kind: "test",
+    },
+    covers: ["apps/mobile/src/virtual-list/**"],
+    id: "native-virtual-list",
+    rule: "The native list mount renders a window of rows, lands key jumps, and keeps the on-screen row in place when rows are added above it.",
+    sawFail:
+      "Jumps sent on animation frames alone never landed, and a key jump followed by a prepend lost its row, before their fixes.",
+  },
+  {
+    check: {
       files: ["packages/db/test/access/scope-equivalence.oracle.test.ts"],
       kind: "oracle",
     },

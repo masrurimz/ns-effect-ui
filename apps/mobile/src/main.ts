@@ -9,10 +9,9 @@ import {
 } from "@effect/ui-nativescript";
 import { DeviceInfo } from "@effect/ui-nativescript/Platform";
 import {
-  Application,
   ApplicationSettings,
-  ContentView,
   Frame,
+  View as NSView,
   Page,
   TouchManager,
   Utils,
@@ -35,7 +34,10 @@ import type {
   KeyboardState as SharedKeyboardState,
   WindowInsetsState,
 } from "@ns-effect-ui/shared";
-import { View as MasonView } from "@triniwiz/nativescript-masonkit";
+import {
+  Scroll as MasonScroll,
+  View as MasonView,
+} from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
 import {
   FetchHttpClient,
@@ -55,6 +57,7 @@ import * as SubscriptionRef from "effect/SubscriptionRef";
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
 import { ChartCanvasView, runsChartMounts } from "./chart-canvas/index.ts";
+import { withVirtualListMounts } from "./virtual-list/virtual-list-mounts.ts";
 
 declare const __API_BASE_URL__: string;
 
@@ -339,45 +342,57 @@ const readBenchMode = (): BenchMode | null => {
   }
 };
 
-const benchMode = readBenchMode();
+const isNativeView = (view: MasonScroll): view is MasonScroll & NSView =>
+  view instanceof NSView;
 
-if (benchMode === null) {
-  MasonHost.run(
-    App,
-    {},
-    {
-      actionBarHidden: true,
-      fallback: NativeScriptCrash.makeHtmlCrashFallback({
-        componentName: APP_TITLE,
-        onCopy: copyToNativeClipboard,
-      }),
-      host: {
-        elements: { canvas: ChartCanvasView },
-        runsMounts: runsChartMounts,
-      },
-      layer: AppLayer,
-      onPage: armPage,
-      title: APP_TITLE,
-    }
-  );
-} else {
-  Application.run({
+const benchRoot = (mode: BenchMode): Frame => {
+  const frame = new Frame();
+
+  frame.navigate({
+    animated: false,
     create: () => {
-      const frame = new Frame();
-      frame.navigate({
-        animated: false,
-        create: () => {
-          const page = new Page();
-          armPage(page);
-          const container = new ContentView();
-          page.content = container;
-          runBenchMount(benchMode, container);
+      const page = new Page();
+      armPage(page);
+      const scroll = new MasonScroll();
 
-          return page;
-        },
-      });
+      if (!isNativeView(scroll)) {
+        throw new TypeError("Mason Scroll is not a NativeScript view");
+      }
 
-      return frame;
+      const container: NSView = scroll;
+      container.className = "mason-root";
+      container.width = { unit: "%", value: 1 };
+      container.height = { unit: "%", value: 1 };
+      page.content = container;
+      runBenchMount(mode, container);
+
+      return page;
     },
   });
-}
+
+  return frame;
+};
+
+MasonHost.run(
+  App,
+  {},
+  {
+    actionBarHidden: true,
+    get createRoot() {
+      const mode = readBenchMode();
+
+      return mode === null ? undefined : () => benchRoot(mode);
+    },
+    fallback: NativeScriptCrash.makeHtmlCrashFallback({
+      componentName: APP_TITLE,
+      onCopy: copyToNativeClipboard,
+    }),
+    host: {
+      elements: { canvas: ChartCanvasView },
+      runsMounts: withVirtualListMounts(runsChartMounts),
+    },
+    layer: AppLayer,
+    onPage: armPage,
+    title: APP_TITLE,
+  }
+);

@@ -77,6 +77,7 @@ const makeAppTestLayer = () => {
         revision: cycle + 10,
         runtimeLabel: "IOS • iOS 27",
         status: "Native UI Thread Healthy",
+        tracksScroll: true,
         width: 0,
       })
     ),
