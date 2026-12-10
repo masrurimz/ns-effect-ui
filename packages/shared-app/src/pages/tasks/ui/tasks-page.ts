@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
+import { ChevronLeft } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
 import { FetchSnapshot } from "../../../shared/device/index.ts";
@@ -14,6 +15,7 @@ import {
   APP_TITLE,
   Chart,
   ChartSpec,
+  LucideIcon,
   PickerCombobox,
   PickerSelect,
   pickerSurface,
@@ -119,6 +121,12 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
   const phoneComposer = isNative || width < 768;
 
   return {
+    composerFooterClass: phoneComposer
+      ? "flex shrink-0 flex-row items-center gap-2 pb-4 pt-2"
+      : "mt-1 flex shrink-0 flex-row items-center justify-end gap-2",
+    composerFormClass: phoneComposer
+      ? "flex min-h-0 flex-1 flex-col gap-4"
+      : "flex min-h-0 flex-1 flex-col gap-4 p-5",
     phoneComposer,
     surface: pickerSurface({
       host: isNative ? "device" : "web",
@@ -269,7 +277,8 @@ export const TasksPageNoDeps = Html.component({
       ? h.queries.snapshot.value
       : undefined;
 
-    const { phoneComposer, surface } = presentationForSnapshot(snapshot);
+    const { composerFooterClass, composerFormClass, phoneComposer, surface } =
+      presentationForSnapshot(snapshot);
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -314,94 +323,137 @@ export const TasksPageNoDeps = Html.component({
     }));
 
     const composerForm = h.form
-      .class("flex flex-col gap-4 p-5")
+      .class(composerFormClass)
       .on("submit", TasksPageMessageSchema.SubmittedComposer())
       .children(
         h.div
-          .class("flex flex-row items-center justify-between")
+          .class("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto")
           .children(
-            h.h2
-              .class("text-lg font-bold text-foreground")
-              .children("New Milestone"),
-            h.button
-              .id("close-composer-btn")
-              .attr("type", "button")
-              .class(
-                "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
-              )
-              .on("click", TasksPageMessageSchema.RequestedCloseComposer())
-              .children("Close")
-          ),
-        h.div.class("flex flex-col gap-1.5").children(
-          h.label
-            .class("text-xs font-semibold text-muted-foreground")
-            .children("Milestone Title"),
-          h.input
-            .id("draft-title-input")
-            .attr("name", "title")
-            .attr("placeholder", "e.g. Ship Effect UI on iOS")
-            .class(
-              "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-            )
-            .value(h.props.draftTitle)
-            .on("input", ({ value }) =>
-              TasksPageMessageSchema.UpdatedDraftTitle({ value })
-            )
-        ),
-        PickerCombobox(h, {
-          id: "draft-tag-combobox",
-          items: tagItems,
-          label: "Category Tag",
-          onInputValue: (value) =>
-            TasksPageMessageSchema.UpdatedDraftTag({ value }),
-          onOpenChange: (open) =>
-            open
-              ? TasksPageMessageSchema.RequestedOpenTag()
-              : TasksPageMessageSchema.RequestedCloseTag(),
-          onPicked: (value) => TasksPageMessageSchema.PickedDraftTag({ value }),
-          open: h.props.tagOpen,
-          placeholder: "Core, Layout, Platform...",
-          surface,
-          text: h.props.draftTag,
-          value: h.props.draftTag,
-        }),
-        PickerSelect(h, {
-          id: "draft-priority-select",
-          items: priorities.map((priority) => ({
-            label: priorityLabel[priority],
-            value: priority,
-          })),
-          label: "Priority",
-          onOpenChange: (open) =>
-            open
-              ? TasksPageMessageSchema.RequestedOpenPriority()
-              : TasksPageMessageSchema.RequestedClosePriority(),
-          onPicked: (value) =>
-            TasksPageMessageSchema.SelectedDraftPriority({
-              priority: Schema.decodeUnknownSync(PrioritySchema)(value),
+            phoneComposer
+              ? h.div.class("flex h-14 flex-row items-center gap-2").children(
+                  h.button
+                    .id("back-composer-btn")
+                    .attr("type", "button")
+                    .class(
+                      "flex h-11 min-h-11 flex-row items-center gap-1 px-2 text-sm font-medium text-foreground"
+                    )
+                    .on(
+                      "click",
+                      TasksPageMessageSchema.RequestedCloseComposer()
+                    )
+                    .children(
+                      LucideIcon(h, ChevronLeft, "size-4 shrink-0"),
+                      "Back"
+                    ),
+                  h.h2
+                    .class("text-lg font-bold text-foreground")
+                    .children("New Milestone")
+                )
+              : h.div
+                  .class("flex flex-row items-center justify-between")
+                  .children(
+                    h.h2
+                      .class("text-lg font-bold text-foreground")
+                      .children("New Milestone"),
+                    h.button
+                      .id("close-composer-btn")
+                      .attr("type", "button")
+                      .class(
+                        "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
+                      )
+                      .on(
+                        "click",
+                        TasksPageMessageSchema.RequestedCloseComposer()
+                      )
+                      .children("Close")
+                  ),
+            h.div.class("flex flex-col gap-1.5").children(
+              h.label
+                .class("text-[13px] font-semibold text-muted-foreground")
+                .children("Milestone Title"),
+              h.input
+                .id("draft-title-input")
+                .attr("name", "title")
+                .attr("placeholder", "e.g. Ship Effect UI on iOS")
+                .class(
+                  "h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+                )
+                .value(h.props.draftTitle)
+                .on("input", ({ value }) =>
+                  TasksPageMessageSchema.UpdatedDraftTitle({ value })
+                )
+            ),
+            PickerCombobox(h, {
+              id: "draft-tag-combobox",
+              items: tagItems,
+              label: "Category Tag",
+              onInputValue: (value) =>
+                TasksPageMessageSchema.UpdatedDraftTag({ value }),
+              onOpenChange: (open) =>
+                open
+                  ? TasksPageMessageSchema.RequestedOpenTag()
+                  : TasksPageMessageSchema.RequestedCloseTag(),
+              onPicked: (value) =>
+                TasksPageMessageSchema.PickedDraftTag({ value }),
+              open: h.props.tagOpen,
+              placeholder: "Core, Layout, Platform...",
+              surface,
+              text: h.props.draftTag,
+              value: h.props.draftTag,
             }),
-          open: h.props.priorityOpen,
-          placeholder: "Select priority",
-          surface,
-          value: h.props.draftPriority,
-        }),
+            PickerSelect(h, {
+              id: "draft-priority-select",
+              items: priorities.map((priority) => ({
+                label: priorityLabel[priority],
+                value: priority,
+              })),
+              label: "Priority",
+              onOpenChange: (open) =>
+                open
+                  ? TasksPageMessageSchema.RequestedOpenPriority()
+                  : TasksPageMessageSchema.RequestedClosePriority(),
+              onPicked: (value) =>
+                TasksPageMessageSchema.SelectedDraftPriority({
+                  priority: Schema.decodeUnknownSync(PrioritySchema)(value),
+                }),
+              open: h.props.priorityOpen,
+              placeholder: "Select priority",
+              surface,
+              value: h.props.draftPriority,
+            })
+          ),
         h.div
-          .class("flex flex-row items-center justify-end gap-2 mt-1")
+          .class(composerFooterClass)
           .children(
-            h.button
-              .attr("type", "button")
-              .class(
-                "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
-              )
-              .on("click", TasksPageMessageSchema.RequestedCloseComposer())
-              .children("Cancel"),
-            h.button
-              .id("submit-task-btn")
-              .attr("type", "submit")
-              .class(
-                "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
-              )
-              .children("Create Task")
+            ...(phoneComposer
+              ? [
+                  h.button
+                    .id("submit-task-btn")
+                    .attr("type", "submit")
+                    .class(
+                      "flex h-12 w-full flex-1 items-center justify-center rounded-xl bg-primary px-4 text-center text-sm font-semibold text-primary-foreground"
+                    )
+                    .children("Create Task"),
+                ]
+              : [
+                  h.button
+                    .attr("type", "button")
+                    .class(
+                      "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
+                    )
+                    .on(
+                      "click",
+                      TasksPageMessageSchema.RequestedCloseComposer()
+                    )
+                    .children("Cancel"),
+                  h.button
+                    .id("submit-task-btn")
+                    .attr("type", "submit")
+                    .class(
+                      "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
+                    )
+                    .children("Create Task"),
+                ])
           )
       );
 
@@ -409,7 +461,10 @@ export const TasksPageNoDeps = Html.component({
 
     if (phoneComposer) {
       composerNode = h.props.composerOpen
-        ? h.section.id("task-composer").class("w-full").children(composerForm)
+        ? h.section
+            .id("task-composer")
+            .class("flex min-h-0 w-full flex-1 flex-col")
+            .children(composerForm)
         : undefined;
     } else {
       composerNode = h.dialog
@@ -425,7 +480,7 @@ export const TasksPageNoDeps = Html.component({
     if (phoneComposer && h.props.composerOpen) {
       return h.main
         .class(
-          "flex flex-col gap-4 w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
+          "mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col bg-background px-4 text-foreground"
         )
         .children(composerNode);
     }
