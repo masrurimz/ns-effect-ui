@@ -421,6 +421,7 @@ export const TasksPageNoDeps = Html.component({
           h.div.class("flex flex-col gap-1.5").children(
             h.label
               .class("text-[13px] font-semibold text-muted-foreground")
+              .attr("for", "draft-title-input")
               .children("Milestone Title"),
             h.input
               .id("draft-title-input")
@@ -625,7 +626,7 @@ export const TasksPageNoDeps = Html.component({
           ),
 
         h.div
-          .class("grid grid-cols-1 gap-4 lg:grid-cols-3 items-start")
+          .class("grid grid-cols-1 gap-4 lg:grid-cols-3 items-start min-w-0")
           .children(
             h.div.class("flex flex-col gap-4 min-w-0 lg:col-span-2").children(
               h.section
@@ -708,7 +709,7 @@ export const TasksPageNoDeps = Html.component({
                           h.div
                             .key(task.id)
                             .class(
-                              `flex flex-row items-center justify-between gap-3 ${rowPad} rounded-xl bg-background border border-border`
+                              `flex min-w-0 flex-row items-center justify-between gap-3 ${rowPad} rounded-xl bg-background border border-border`
                             )
                             .children(
                               h.button
@@ -778,11 +779,13 @@ export const TasksPageNoDeps = Html.component({
                 )
             ),
             h.aside
-              .class("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1")
+              .class(
+                "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1 min-w-0"
+              )
               .children(
                 h.section
                   .class(
-                    "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border md:col-span-2 lg:col-span-1"
+                    "flex min-w-0 flex-col gap-3 p-4 rounded-2xl bg-card border border-border md:col-span-2 lg:col-span-1"
                   )
                   .children(
                     Chart(h, {
@@ -807,7 +810,7 @@ export const TasksPageNoDeps = Html.component({
 
                 h.section
                   .class(
-                    "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
+                    "flex min-w-0 flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
                   )
                   .children(
                     h.h2
@@ -901,7 +904,7 @@ export const TasksPageNoDeps = Html.component({
 
                 h.section
                   .class(
-                    "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
+                    "flex min-w-0 flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
                   )
                   .children(
                     h.div

@@ -60,6 +60,7 @@ export const PickerCombobox = <Msg>(
 
     const trigger = h.button
       .attr("type", "button")
+      .attr("aria-label", options.label)
       .class(
         "border-input bg-background inline-flex h-11 w-full items-center justify-between gap-2 rounded-md border px-3 text-start text-sm text-foreground shadow-sm"
       )
@@ -73,6 +74,7 @@ export const PickerCombobox = <Msg>(
 
     const searchInput = h.input
       .attr("placeholder", options.placeholder ?? "")
+      .attr("aria-label", `${options.label} search`)
       .class(
         "min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-foreground outline-none"
       )

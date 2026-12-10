@@ -49,6 +49,7 @@ export const PickerSelect = <Msg>(
 
     const trigger = h.button
       .attr("type", "button")
+      .attr("aria-label", options.label)
       .class(
         "border-input bg-background inline-flex h-11 w-full items-center justify-between gap-2 rounded-md border px-3 text-start text-sm text-foreground shadow-sm"
       )
