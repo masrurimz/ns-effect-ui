@@ -106,9 +106,23 @@ export const createWebDriver = async ({
         );
       }
 
-      const offsets = headerCentres.map((centre, index) =>
-        Math.abs(centre - (dayCentres[index] ?? centre))
-      );
+      const gridBox = await page.locator('table[role="grid"]').boundingBox();
+
+      if (gridBox === null) {
+        throw new Error("Calendar grid has no box");
+      }
+
+      const trackWidth = gridBox.width / 7;
+
+      const offsets = headerCentres.map((centre, index) => {
+        const trackCentre = gridBox.x + trackWidth * (index + 0.5);
+        const dayCentre = dayCentres[index] ?? centre;
+
+        return Math.max(
+          Math.abs(centre - trackCentre),
+          Math.abs(dayCentre - trackCentre)
+        );
+      });
 
       const maxOffset = Math.max(...offsets);
 
