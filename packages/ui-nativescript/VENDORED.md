@@ -5,3 +5,8 @@
 - Commit: 8902a9e1510c7c0afff18dba93cd4d8e5775c13e
 - Vendored: 2026-12-07
 - Delete this folder when @effect/ui-nativescript is published.
+
+## Local patches
+
+- `src/MasonHost.ts`, `src/NativeScriptHost.ts`: Add `RunOptions.onPage` before native view creation. Upstream issue: each host `run` owns its `Page` but does not expose it before native view creation, so apps cannot configure Android inset handling before the `Page` applies system bar padding.
+- `src/internal/sheet.ts`: Enable edge-to-edge on Android sheet dialog windows. Upstream issue: NativeScript enables edge-to-edge for fullscreen modals only. Sheets use non-fullscreen dialog windows, so their backgrounds stop above the gesture navigation area.

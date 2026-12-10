@@ -71,6 +71,73 @@ export const createWebDriver = async ({
 
       return "visible";
     },
+    expectCentered: async (target) => {
+      const locator = locate(target).first();
+
+      await locator.waitFor({ state: "visible", timeout: 10_000 });
+
+      const centres = await locator.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+
+        const range = document.createRange();
+
+        range.selectNodeContents(el);
+
+        const [text] = range.getClientRects();
+
+        if (text === undefined) {
+          return null;
+        }
+
+        return {
+          boxCentre: box.top + box.height / 2,
+          textCentre: text.top + text.height / 2,
+        };
+      });
+
+      if (centres === null) {
+        throw new Error(`No text in ${JSON.stringify(target)}`);
+      }
+
+      const offset = Math.abs(centres.textCentre - centres.boxCentre);
+
+      if (offset > 3) {
+        throw new Error(
+          `Text centre offset ${offset.toFixed(1)}px in ${JSON.stringify(target)}, want at most 3px`
+        );
+      }
+
+      return `centred offset ${offset.toFixed(1)}px`;
+    },
+    expectFullWidth: async (target) => {
+      await locate(target)
+        .first()
+        .waitFor({ state: "visible", timeout: 10_000 });
+
+      const sheet = page.locator('dialog[data-presentation="sheet"][open]');
+
+      if ((await sheet.count()) === 0) {
+        return "no sheet";
+      }
+
+      const box = await sheet.boundingBox();
+
+      const viewportWidth = page.viewportSize()?.width ?? 0;
+
+      const want = Math.min(viewportWidth, 640);
+
+      if (
+        box === null ||
+        Math.abs(box.width - want) > 1 ||
+        Math.abs(box.x - (viewportWidth - want) / 2) > 1
+      ) {
+        throw new Error(
+          `Sheet bounds ${box === null ? "none" : `[${box.x},${box.x + box.width}]`}, want width ${want} centred in ${viewportWidth}`
+        );
+      }
+
+      return `sheet width ${want}`;
+    },
     expectGone: async (target) => {
       await locate(target).waitFor({ state: "detached", timeout: 10_000 });
     },

@@ -7,6 +7,7 @@ import {
   NativeScriptPlatform,
   Platform,
 } from "@effect/ui-nativescript";
+import { DeviceInfo } from "@effect/ui-nativescript/Platform";
 import {
   Application,
   ApplicationSettings,
@@ -15,24 +16,41 @@ import {
   Page,
   TouchManager,
   Utils,
+  View,
 } from "@nativescript/core";
+import type { AndroidOverflowInsetData } from "@nativescript/core";
 import {
   APP_TITLE,
   ApiBaseUrl,
   ApiClient,
   AuthClient,
+  Keyboard,
+  Insets,
   decodeStoredToken,
   App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
+import type {
+  KeyboardState as SharedKeyboardState,
+  WindowInsetsState,
+} from "@ns-effect-ui/shared";
 import { View as MasonView } from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
+import {
+  FetchHttpClient,
+  HttpBody,
+  HttpClient,
+  HttpClientRequest,
+} from "effect/http";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
+import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
@@ -54,6 +72,127 @@ const KeyboardLayer = Layer.mergeAll(
   NativeScriptKeyboard.DismissKeyboard.layer.pipe(
     Layer.provide(NativeScriptKeyboard.layer)
   )
+);
+
+const iosSafeBottom = (): number => {
+  try {
+    // oxlint-disable-next-line typescript/no-deprecated -- keyWindow is the only synchronous window accessor available here; iOS is unverified on this host
+    const window = UIApplication.sharedApplication.keyWindow;
+
+    return window === null || window === undefined
+      ? 0
+      : Math.max(0, window.safeAreaInsets.bottom);
+  } catch {
+    return 0;
+  }
+};
+
+const sharedKeyboardLayer = Layer.effect(
+  Keyboard,
+  Effect.gen(function* build() {
+    const keyboard = yield* NativeScriptKeyboard.Keyboard;
+
+    const { info } = yield* DeviceInfo;
+
+    const toShared = (
+      state: NativeScriptKeyboard.KeyboardState
+    ): SharedKeyboardState => {
+      if (!state.visible) {
+        return { height: 0, visible: false };
+      }
+
+      const rounded = Math.max(0, Math.round(state.height));
+
+      const height =
+        info.platform === "ios"
+          ? Math.max(0, rounded - iosSafeBottom())
+          : rounded;
+
+      return { height, visible: height > 0 };
+    };
+
+    return Keyboard.of({
+      changes: keyboard.changes.pipe(Stream.map(toShared)),
+      current: keyboard.current.pipe(Effect.map(toShared)),
+    });
+  })
+).pipe(
+  Layer.provide(
+    Layer.mergeAll(NativeScriptKeyboard.layer, NativeScriptPlatform.layer)
+  )
+);
+
+const readNativeInsets = (): WindowInsetsState => {
+  try {
+    if (typeof UIApplication !== "undefined") {
+      // oxlint-disable-next-line typescript/no-deprecated -- keyWindow is the only synchronous window accessor available here; iOS is unverified on this host
+      const window = UIApplication.sharedApplication.keyWindow;
+
+      return window === null || window === undefined
+        ? { bottom: 0, top: 0 }
+        : {
+            bottom: Math.max(0, window.safeAreaInsets.bottom),
+            top: Math.max(0, window.safeAreaInsets.top),
+          };
+    }
+
+    const activity = Utils.android.getCurrentActivity();
+
+    if (activity !== null && activity !== undefined) {
+      const raw = activity
+        .getWindowManager()
+        .getCurrentWindowMetrics()
+        .getWindowInsets();
+
+      const bars = raw.getInsets(android.view.WindowInsets.Type.statusBars());
+
+      const nav = raw.getInsets(
+        android.view.WindowInsets.Type.navigationBars()
+      );
+
+      return {
+        bottom: Utils.layout.toDeviceIndependentPixels(nav.bottom),
+        top: Utils.layout.toDeviceIndependentPixels(bars.top),
+      };
+    }
+  } catch {
+    return { bottom: 0, top: 0 };
+  }
+
+  return { bottom: 0, top: 0 };
+};
+
+const insetState = { value: readNativeInsets() };
+
+interface InsetsRefHolder {
+  value: SubscriptionRef.SubscriptionRef<WindowInsetsState> | undefined;
+}
+
+const insetsRefHolder: InsetsRefHolder = { value: undefined };
+
+const publishInsets = (state: WindowInsetsState): void => {
+  insetState.value = state;
+
+  const ref = insetsRefHolder.value;
+
+  if (ref !== undefined) {
+    ref.value = state;
+    PubSub.publishUnsafe(ref.pubsub, state);
+  }
+};
+
+const insetsLayer = Layer.effect(
+  Insets,
+  Effect.gen(function* build() {
+    const ref = yield* SubscriptionRef.make(insetState.value);
+
+    insetsRefHolder.value = ref;
+
+    return {
+      changes: SubscriptionRef.changes(ref),
+      current: SubscriptionRef.get(ref),
+    };
+  })
 );
 
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
@@ -79,9 +218,41 @@ const tokenStoreLayer = Layer.sync(TokenStore, () =>
   })
 );
 
+const toNativeBody = (request: HttpClientRequest.HttpClientRequest) =>
+  Match.value(request.body).pipe(
+    Match.tag("Uint8Array", (body) => {
+      const bytes = body.body;
+
+      const value =
+        body.text ??
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        );
+
+      return HttpClientRequest.setBody(
+        request,
+        HttpBody.raw(value, {
+          contentLength: body.contentLength,
+          contentType: body.contentType,
+        })
+      );
+    }),
+    Match.orElse(() => request)
+  );
+
+const httpClientLayer = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* build() {
+    const client = yield* HttpClient.HttpClient;
+
+    return HttpClient.mapRequest(client, toNativeBody);
+  })
+).pipe(Layer.provide(FetchHttpClient.layer));
+
 const clientSupport = Layer.mergeAll(
   tokenStoreLayer,
-  FetchHttpClient.layer,
+  httpClientLayer,
   Layer.succeed(ApiBaseUrl, __API_BASE_URL__)
 );
 
@@ -99,6 +270,8 @@ const AppLayer = Layer.mergeAll(
   ),
   NativeScriptMotion.layer,
   KeyboardLayer,
+  sharedKeyboardLayer,
+  insetsLayer,
   devTools
 );
 
@@ -111,6 +284,46 @@ const copyToNativeClipboard = (text: string) => {
       yield* cb.copy(text);
     })
   );
+};
+
+const armedPages = new Set<Page>();
+
+const handleOverflowInset = (args: AndroidOverflowInsetData): void => {
+  const { inset } = args;
+
+  if (inset === undefined) {
+    return;
+  }
+
+  const dip = Utils.layout.toDeviceIndependentPixels;
+
+  const state: WindowInsetsState = {
+    bottom: dip(inset.bottom),
+    top: dip(inset.top),
+  };
+
+  publishInsets(state);
+  inset.top = 0;
+  inset.right = 0;
+  inset.bottom = 0;
+  inset.left = 0;
+  inset.imeBottom = 0;
+  inset.topConsumed = true;
+  inset.rightConsumed = true;
+  inset.bottomConsumed = true;
+  inset.leftConsumed = true;
+  inset.imeBottomConsumed = true;
+};
+
+const armPage = (page: Page): void => {
+  if (armedPages.has(page)) {
+    return;
+  }
+
+  armedPages.add(page);
+  page.on(View.androidOverflowInsetEvent, handleOverflowInset);
+  Object.assign(page, { androidOverflowEdge: "dont-apply" });
+  publishInsets(readNativeInsets());
 };
 
 const readBenchMode = (): BenchMode | null => {
@@ -133,6 +346,7 @@ if (benchMode === null) {
     App,
     {},
     {
+      actionBarHidden: true,
       fallback: NativeScriptCrash.makeHtmlCrashFallback({
         componentName: APP_TITLE,
         onCopy: copyToNativeClipboard,
@@ -142,6 +356,7 @@ if (benchMode === null) {
         runsMounts: runsChartMounts,
       },
       layer: AppLayer,
+      onPage: armPage,
       title: APP_TITLE,
     }
   );
@@ -153,6 +368,7 @@ if (benchMode === null) {
         animated: false,
         create: () => {
           const page = new Page();
+          armPage(page);
           const container = new ContentView();
           page.content = container;
           runBenchMount(benchMode, container);

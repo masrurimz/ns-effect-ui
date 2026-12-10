@@ -135,6 +135,8 @@ export interface RunOptions<V extends View.Elements, RF = never, Events = unknow
 {
   /** The `ActionBar` title until the tree sets `Head.title`. */
   readonly title?: string | undefined
+  /** Configures the default page before its native view is created. */
+  readonly onPage?: ((page: Page) => void) | undefined
   /** Provides the services the app requires. */
   readonly layer?: Layer.Layer<R, never, never> | undefined
 }
@@ -727,6 +729,7 @@ export const run = <
       frame.navigate({
         create: () => {
           const page = new Page()
+          options?.onPage?.(page)
           if (options?.title && page.actionBar) page.actionBar.title = options.title
           const root = new ContentView()
           page.content = root

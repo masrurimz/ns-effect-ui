@@ -116,8 +116,6 @@ export const MeasureChartWidth = Mount.makeStream(
     )
 );
 
-const fallbackWidth = 320;
-
 export const Chart = Html.component({
   message: ChartMessageSchema,
   model: ChartModelSchema,
@@ -140,7 +138,7 @@ export const Chart = Html.component({
       }),
   },
   view: (h, model) => {
-    const width = model.width > 0 ? model.width : fallbackWidth;
+    const { width } = model;
 
     const palette = chartPalette(model.dark ? "dark" : "light");
 
@@ -186,7 +184,7 @@ export const Chart = Html.component({
 
     return h.figure
       .id(h.props.id)
-      .class("flex flex-col gap-3 w-full")
+      .class("flex flex-col gap-3 w-full min-w-0")
       .children(
         h.figcaption
           .class("text-base font-bold text-foreground")
@@ -197,9 +195,9 @@ export const Chart = Html.component({
               .class("text-sm text-muted-foreground")
               .children(h.props.description),
         layout.hasData
-          ? h.div.class("flex flex-col gap-3 w-full").children(
+          ? h.div.class("flex flex-col gap-3 w-full min-w-0").children(
               h.div
-                .class("w-full")
+                .class("w-full min-w-0")
                 .onMount(
                   MeasureChartWidth({}).pipe(
                     Mount.map((measuredWidth) =>

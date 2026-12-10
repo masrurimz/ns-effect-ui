@@ -3,6 +3,8 @@
  * `UISheetPresentationController` on iOS and a bottom-docked dialog window on
  * Android, configured on the NativeScript modal that shows the dialog.
  */
+import { Utils } from "@nativescript/core"
+
 import {
   type AndroidDialogLike,
   androidRuntime,
@@ -104,6 +106,12 @@ export function configureAndroidSheetWindow(modalRoot: unknown, options?: SheetO
     const dialog = root._dialogFragment?.getDialog?.()
     const win = dialog?.getWindow()
     if (!dialog || !win) return false
+    const activity = Utils.android.getCurrentActivity()
+    if (!activity) return false
+    Utils.android.enableEdgeToEdge(
+      activity as Parameters<typeof Utils.android.enableEdgeToEdge>[0],
+      win as unknown as Parameters<typeof Utils.android.enableEdgeToEdge>[1]
+    )
 
     root.horizontalAlignment = "stretch"
     root.verticalAlignment = "bottom"

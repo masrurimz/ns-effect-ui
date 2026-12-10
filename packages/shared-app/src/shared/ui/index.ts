@@ -9,3 +9,30 @@ export type {
   ChartSeriesConfig,
   ChartTone,
 } from "./chart/index.ts";
+
+export * from "./effectcn/index.ts"; // oxlint-disable-line oxc/no-barrel-file -- the shared/ui slice public API re-exports the imported kit
+
+export {
+  isCompact,
+  pickerSurface,
+  sheetDialogClass,
+} from "./picker-surface.ts";
+
+export type {
+  PickerCompactInput,
+  PickerSurfaceInput,
+  PickerSurfaceKind,
+} from "./picker-surface.ts";
+
+export { PickerCombobox } from "./picker-combobox.ts";
+
+export type {
+  PickerComboboxItem,
+  PickerComboboxOptions,
+} from "./picker-combobox.ts";
+
+export { PickerSelect } from "./picker-select.ts";
+
+export type { PickerSelectItem, PickerSelectOptions } from "./picker-select.ts";
+
+export { LucideIcon } from "./lucide-icon.ts";

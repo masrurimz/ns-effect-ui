@@ -7,6 +7,8 @@
   { "do": "click", "text": "Continue" },
   { "do": "expect", "text": "+ New Task" },
   { "do": "expect", "label": "Total tasks", "has": "0" },
+  { "do": "expectCentered", "text": "All" },
+  { "do": "expectCentered", "text": "Charts" },
   { "do": "shot", "name": "02-empty-tasks" },
   { "do": "click", "text": "+ New Task" },
   { "do": "expect", "text": "New Milestone" },

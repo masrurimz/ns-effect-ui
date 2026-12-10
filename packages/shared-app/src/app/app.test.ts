@@ -14,11 +14,18 @@ import {
 } from "../pages/tasks/index.ts";
 import { ApiClient, TasksQuery } from "../shared/api/index.ts";
 import { AuthClient, SessionQuery, TokenStore } from "../shared/auth/index.ts";
-import { FetchSnapshot, TriggerHaptic } from "../shared/device/index.ts";
+import {
+  FetchSnapshot,
+  Insets,
+  makeTestKeyboard,
+  TriggerHaptic,
+} from "../shared/device/index.ts";
 import { App } from "./app.ts";
 import type { AppMessage, AppModel } from "./app.ts";
 
 const hapticsLog: HapticStyle[] = [];
+
+const keyboard = makeTestKeyboard();
 
 const byId = (id: string) => Locator.attr("id", id);
 
@@ -64,13 +71,18 @@ const makeAppTestLayer = () => {
     FetchSnapshot.toLayer(({ cycle }) =>
       Effect.succeed({
         hostLabel: "iPhone Duo",
+        isNative: true,
         latencyMs: 12,
+        pointerCoarse: false,
         revision: cycle + 10,
         runtimeLabel: "IOS • iOS 27",
         status: "Native UI Thread Healthy",
+        width: 0,
       })
     ),
     TriggerHaptic.layer,
+    keyboard.layer,
+    Insets.layerTest,
     SessionQuery.layer,
     TasksQuery.layer,
     Authenticate.layer,
@@ -175,6 +187,48 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
           "success",
         ]);
       })
+    );
+
+    it.effect("shows priority select and tag combobox in the composer", () =>
+      Effect.gen(function* test() {
+        hapticsLog.length = 0;
+        const play = yield* Play.make(App, {});
+
+        yield* signIn(play);
+        yield* play.click(byId("new-task-btn"));
+
+        yield* play.expect(byId("draft-priority-select")).toHaveText(/Normal/u);
+        yield* play.expect(byId("draft-tag-combobox")).toExist();
+      })
+    );
+
+    it.effect(
+      "keeps Create in the header and pads sheets by the keyboard height",
+      () =>
+        Effect.gen(function* test() {
+          hapticsLog.length = 0;
+          keyboard.emit({ height: 0, visible: false });
+          const play = yield* Play.make(App, {});
+
+          yield* signIn(play);
+          yield* play.click(byId("new-task-btn"));
+          yield* play.expect(byId("submit-task-btn")).toHaveText("Create Task");
+          yield* play.expect(byId("composer-footer")).toBeAbsent();
+          yield* play.click(byId("draft-tag-combobox"));
+          yield* play
+            .expect(Locator.attr("data-detents", "large"))
+            .toHaveAttribute("style", /padding-bottom:32px/u);
+
+          keyboard.emit({ height: 300, visible: true });
+          yield* play
+            .expect(Locator.attr("data-detents", "large"))
+            .toHaveAttribute("style", /padding-bottom:332px/u);
+
+          keyboard.emit({ height: 0, visible: false });
+          yield* play
+            .expect(Locator.attr("data-detents", "large"))
+            .toHaveAttribute("style", /padding-bottom:32px/u);
+        })
     );
 
     it.effect(

@@ -20,6 +20,8 @@ export const Step = Schema.Union([
     gone: Schema.optional(Schema.Boolean),
     has: Schema.optional(Schema.String),
   }),
+  Schema.Struct({ ...Target.fields, do: Schema.Literal("expectFullWidth") }),
+  Schema.Struct({ ...Target.fields, do: Schema.Literal("expectCentered") }),
   Schema.Struct({
     do: Schema.Literal("sql"),
     equals: Schema.String,
@@ -47,6 +49,8 @@ export interface Driver {
     has: string | undefined
   ) => Promise<string>;
   readonly expectGone: (target: TargetValue) => Promise<void>;
+  readonly expectFullWidth: (target: TargetValue) => Promise<string>;
+  readonly expectCentered: (target: TargetValue) => Promise<string>;
   readonly shot: (file: string) => Promise<void>;
   readonly errors: () => Promise<readonly string[]>;
   readonly close: () => Promise<void>;

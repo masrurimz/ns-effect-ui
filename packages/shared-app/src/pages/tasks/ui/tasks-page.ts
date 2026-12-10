@@ -6,10 +6,25 @@ import * as Schema from "effect/Schema";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
+import { ChevronLeft, Plus } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
-import { FetchSnapshot } from "../../../shared/device/index.ts";
-import { APP_TITLE, Chart, ChartSpec } from "../../../shared/ui/index.ts";
+import {
+  FetchSnapshot,
+  watchInsets,
+  watchKeyboard,
+} from "../../../shared/device/index.ts";
+import type { Snapshot } from "../../../shared/device/index.ts";
+import {
+  APP_TITLE,
+  Chart,
+  ChartSpec,
+  LucideIcon,
+  PickerCombobox,
+  PickerSelect,
+  isCompact,
+  pickerSurface,
+} from "../../../shared/ui/index.ts";
 import { CreateTaskCommand } from "./create-task.ts";
 import { DeleteTaskCommand } from "./delete-task.ts";
 import { ToggleTaskCommand } from "./toggle-task.ts";
@@ -22,13 +37,19 @@ export const TasksPagePropsSchema = Schema.Struct({
   draftTitle: Schema.String,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
+  priorityOpen: Schema.Boolean,
   syncCycle: Schema.Finite,
+  tagOpen: Schema.Boolean,
   taskError: Schema.String,
 });
 
 export type TasksPageProps = typeof TasksPagePropsSchema.Type;
 
-export const TasksPageModelSchema = Schema.Struct({});
+export const TasksPageModelSchema = Schema.Struct({
+  insetBottom: Schema.Finite,
+  insetTop: Schema.Finite,
+  keyboardHeight: Schema.Finite,
+});
 
 export type TasksPageModel = typeof TasksPageModelSchema.Type;
 
@@ -39,7 +60,12 @@ export const TasksPageEventsSchema = UiSchema.TaggedEnum({
   CreatedTask: {},
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
+  PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
+  RequestedClosePriority: {},
+  RequestedCloseTag: {},
+  RequestedOpenPriority: {},
+  RequestedOpenTag: {},
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   ToggledCompactMode: { checked: Schema.Boolean },
@@ -59,7 +85,14 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
+  InsetsChanged: { bottom: Schema.Finite, top: Schema.Finite },
+  KeyboardChanged: { height: Schema.Finite, visible: Schema.Boolean },
+  PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
+  RequestedClosePriority: {},
+  RequestedCloseTag: {},
+  RequestedOpenPriority: {},
+  RequestedOpenTag: {},
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   SubmittedComposer: {},
@@ -91,6 +124,33 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
   ["done", "Done"],
 ];
 
+const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
+  const isNative = snapshot?.isNative === true;
+
+  const compactInput = {
+    host: isNative ? ("device" as const) : ("web" as const),
+    pointer:
+      snapshot?.pointerCoarse === true
+        ? ("coarse" as const)
+        : ("fine" as const),
+    width: snapshot?.width ?? 0,
+  };
+
+  const phoneComposer = isCompact(compactInput);
+
+  return {
+    composerFormClass: phoneComposer
+      ? "flex flex-col gap-4"
+      : "flex min-h-0 flex-1 flex-col gap-4 p-5",
+    phoneComposer,
+    sheetEdgeToEdge: isNative,
+    surface: pickerSurface({
+      ...compactInput,
+      overlayOpen: !phoneComposer,
+    }),
+  };
+};
+
 const priorities: readonly Priority[] = ["high", "normal", "low"];
 
 export const TasksPageNoDeps = Html.component({
@@ -121,7 +181,21 @@ export const TasksPageNoDeps = Html.component({
 
     return [Head.title(APP_TITLE)];
   },
-  init: () => ({}),
+  init: () => ({ insetBottom: 0, insetTop: 0, keyboardHeight: 0 }),
+  subscriptions: () => [
+    watchKeyboard((state) =>
+      TasksPageMessageSchema.KeyboardChanged({
+        height: state.height,
+        visible: state.visible,
+      })
+    ),
+    watchInsets((state) =>
+      TasksPageMessageSchema.InsetsChanged({
+        bottom: state.bottom,
+        top: state.top,
+      })
+    ),
+  ],
   update: {
     ClickedOpenCharts: ($) => $.emit(TasksPageEventsSchema.ClickedOpenCharts()),
     ClickedOpenComposer: ($) =>
@@ -144,8 +218,21 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.DeletedTaskSucceeded()),
     FailedTask: ($, { reason }) =>
       $.emit(TasksPageEventsSchema.FailedTask({ reason })),
+    InsetsChanged: ($, { bottom, top }) =>
+      $.evolve({ insetBottom: bottom, insetTop: top }),
+    KeyboardChanged: ($, { height, visible }) =>
+      $.evolve({ keyboardHeight: visible ? height : 0 }),
+    PickedDraftTag: ($, { value }) =>
+      $.emit(TasksPageEventsSchema.PickedDraftTag({ value })),
     RequestedCloseComposer: ($) =>
       $.emit(TasksPageEventsSchema.RequestedCloseComposer()),
+
+    RequestedClosePriority: ($) =>
+      $.emit(TasksPageEventsSchema.RequestedClosePriority()),
+    RequestedCloseTag: ($) => $.emit(TasksPageEventsSchema.RequestedCloseTag()),
+    RequestedOpenPriority: ($) =>
+      $.emit(TasksPageEventsSchema.RequestedOpenPriority()),
+    RequestedOpenTag: ($) => $.emit(TasksPageEventsSchema.RequestedOpenTag()),
     SelectedDraftPriority: ($, { priority }) =>
       $.emit(TasksPageEventsSchema.SelectedDraftPriority({ priority })),
     SelectedFilter: ($, { filter }) =>
@@ -197,7 +284,7 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.UpdatedDraftTitle({ value })),
     UpdatedTask: ($) => $.emit(TasksPageEventsSchema.UpdatedTask()),
   },
-  view: (h) => {
+  view: (h, model) => {
     const tasks = AsyncResult.isSuccess(h.queries.tasks)
       ? h.queries.tasks.value
       : [];
@@ -221,6 +308,9 @@ export const TasksPageNoDeps = Html.component({
     const snapshot = AsyncResult.isSuccess(h.queries.snapshot)
       ? h.queries.snapshot.value
       : undefined;
+
+    const { composerFormClass, phoneComposer, sheetEdgeToEdge, surface } =
+      presentationForSnapshot(snapshot);
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -259,7 +349,177 @@ export const TasksPageNoDeps = Html.component({
       };
     });
 
-    return h.main
+    const tagItems = [...new Set(tasks.map((task) => task.tag))].map((tag) => ({
+      label: tag,
+      value: tag,
+    }));
+
+    const composerForm = h.form
+      .class(composerFormClass)
+      .on("submit", TasksPageMessageSchema.SubmittedComposer())
+      .children(
+        h.div.class("flex flex-col gap-4").children(
+          phoneComposer
+            ? h.div.class("flex h-14 flex-row items-center gap-2").children(
+                h.button
+                  .id("back-composer-btn")
+                  .attr("type", "button")
+                  .class(
+                    "flex h-11 min-h-11 w-11 shrink-0 items-center justify-center text-foreground"
+                  )
+                  .on("click", TasksPageMessageSchema.RequestedCloseComposer())
+                  .attr("aria-label", "Back")
+                  .children(LucideIcon(h, ChevronLeft, "size-5 shrink-0")),
+                h.h2
+                  .class(
+                    "flex h-11 min-w-0 flex-1 items-center text-lg font-bold text-foreground"
+                  )
+                  .children("New Milestone"),
+                h.button
+                  .id("submit-task-btn")
+                  .attr("type", "submit")
+                  .class(
+                    "flex h-11 shrink-0 items-center justify-center px-2 text-sm font-semibold text-primary"
+                  )
+                  .disabled(h.props.draftTitle.trim().length === 0)
+                  .children("Create Task")
+              )
+            : h.div
+                .class("flex flex-row items-center justify-between")
+                .children(
+                  h.h2
+                    .class("text-lg font-bold text-foreground")
+                    .children("New Milestone"),
+                  h.button
+                    .id("close-composer-btn")
+                    .attr("type", "button")
+                    .class(
+                      "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
+                    )
+                    .on(
+                      "click",
+                      TasksPageMessageSchema.RequestedCloseComposer()
+                    )
+                    .children("Close")
+                ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .class("text-[13px] font-semibold text-muted-foreground")
+              .attr("for", "draft-title-input")
+              .children("Milestone Title"),
+            h.input
+              .id("draft-title-input")
+              .attr("name", "title")
+              .attr("placeholder", "e.g. Ship Effect UI on iOS")
+              .class(
+                "h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+              )
+              .value(h.props.draftTitle)
+              .on("input", ({ value }) =>
+                TasksPageMessageSchema.UpdatedDraftTitle({ value })
+              )
+          ),
+          PickerCombobox(h, {
+            edgeToEdge: sheetEdgeToEdge,
+            id: "draft-tag-combobox",
+            insetBottom: model.insetBottom,
+            items: tagItems,
+            keyboardHeight: model.keyboardHeight,
+            label: "Category Tag",
+            onInputValue: (value) =>
+              TasksPageMessageSchema.UpdatedDraftTag({ value }),
+            onOpenChange: (open) =>
+              open
+                ? TasksPageMessageSchema.RequestedOpenTag()
+                : TasksPageMessageSchema.RequestedCloseTag(),
+            onPicked: (value) =>
+              TasksPageMessageSchema.PickedDraftTag({ value }),
+            open: h.props.tagOpen,
+            placeholder: "Core, Layout, Platform...",
+            surface,
+            text: h.props.draftTag,
+            value: h.props.draftTag,
+          }),
+          PickerSelect(h, {
+            edgeToEdge: sheetEdgeToEdge,
+            id: "draft-priority-select",
+            insetBottom: model.insetBottom,
+            items: priorities.map((priority) => ({
+              label: priorityLabel[priority],
+              value: priority,
+            })),
+            keyboardHeight: model.keyboardHeight,
+            label: "Priority",
+            onOpenChange: (open) =>
+              open
+                ? TasksPageMessageSchema.RequestedOpenPriority()
+                : TasksPageMessageSchema.RequestedClosePriority(),
+            onPicked: (value) =>
+              TasksPageMessageSchema.SelectedDraftPriority({
+                priority: Schema.decodeUnknownSync(PrioritySchema)(value),
+              }),
+            open: h.props.priorityOpen,
+            placeholder: "Select priority",
+            surface,
+            value: h.props.draftPriority,
+          })
+        ),
+        ...(phoneComposer
+          ? []
+          : [
+              h.div
+                .id("composer-footer")
+                .class(
+                  "mt-1 flex shrink-0 flex-row items-center justify-end gap-2"
+                )
+                .children(
+                  h.button
+                    .attr("type", "button")
+                    .class(
+                      "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
+                    )
+                    .on(
+                      "click",
+                      TasksPageMessageSchema.RequestedCloseComposer()
+                    )
+                    .children("Cancel"),
+                  h.button
+                    .id("submit-task-btn")
+                    .attr("type", "submit")
+                    .class(
+                      "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
+                    )
+                    .children("Create Task")
+                ),
+            ])
+      );
+
+    let composerNode;
+
+    if (phoneComposer) {
+      composerNode = h.props.composerOpen
+        ? h.section.id("task-composer").class("w-full").children(composerForm)
+        : undefined;
+    } else {
+      composerNode = h.dialog
+        .id("task-composer-dialog")
+        .modal(h.props.composerOpen)
+        .class(
+          "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
+        )
+        .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
+        .children(composerForm);
+    }
+
+    if (phoneComposer && h.props.composerOpen) {
+      return h.main
+        .class("w-full bg-background text-foreground")
+        .children(
+          h.div.class("mx-auto w-full max-w-2xl px-4").children(composerNode)
+        );
+    }
+
+    const dashboard = h.main
       .class(
         "flex flex-col gap-4 w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
       )
@@ -291,7 +551,7 @@ export const TasksPageNoDeps = Html.component({
                   .id("open-charts-btn")
                   .attr("type", "button")
                   .class(
-                    "ep-hero-pill px-3 py-2 rounded-lg text-sm font-semibold"
+                    "ep-hero-pill px-3 py-2 max-md:py-3 rounded-lg text-sm font-semibold"
                   )
                   .on("click", TasksPageMessageSchema.ClickedOpenCharts())
                   .children("Charts")
@@ -350,7 +610,7 @@ export const TasksPageNoDeps = Html.component({
           ),
 
         h.div
-          .class("grid grid-cols-1 gap-4 lg:grid-cols-3 items-start")
+          .class("grid grid-cols-1 gap-4 lg:grid-cols-3 items-start min-w-0")
           .children(
             h.div.class("flex flex-col gap-4 min-w-0 lg:col-span-2").children(
               h.section
@@ -358,47 +618,67 @@ export const TasksPageNoDeps = Html.component({
                   "flex flex-row flex-wrap items-center justify-between gap-2"
                 )
                 .children(
-                  h.div.class("flex flex-row items-center gap-2").children(
-                    ...filterLabels.map(([key, label]) =>
+                  h.div
+                    .class("flex min-w-0 flex-row flex-wrap items-center gap-2")
+                    .children(
+                      ...filterLabels.map(([key, label]) =>
+                        h.button
+                          .key(key)
+                          .id(`filter-${key}`)
+                          .attr("type", "button")
+                          .attr("data-active", String(h.props.filter === key))
+                          .class(
+                            "ep-filter-btn shrink-0 whitespace-nowrap px-3 py-2 max-md:py-3.5 rounded-lg text-xs font-semibold"
+                          )
+                          .on(
+                            "click",
+                            TasksPageMessageSchema.SelectedFilter({
+                              filter: key,
+                            })
+                          )
+                          .children(label)
+                      )
+                    ),
+                  h.div
+                    .class(
+                      "basis-full min-[360px]:basis-auto shrink-0 overflow-hidden rounded-lg"
+                    )
+                    .children(
                       h.button
-                        .key(key)
-                        .id(`filter-${key}`)
+                        .id("new-task-btn")
                         .attr("type", "button")
-                        .attr("data-active", String(h.props.filter === key))
+                        .attr("aria-label", "New task")
                         .class(
-                          "ep-filter-btn px-3 py-2 rounded-lg text-xs font-semibold"
+                          "flex size-11 items-center justify-center min-[360px]:size-auto min-[360px]:px-4 min-[360px]:py-2 max-md:min-h-11 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
                         )
                         .on(
                           "click",
-                          TasksPageMessageSchema.SelectedFilter({ filter: key })
+                          TasksPageMessageSchema.ClickedOpenComposer()
                         )
-                        .children(label)
+                        .children(
+                          LucideIcon(h, Plus, "size-5 min-[360px]:hidden"),
+                          h.span
+                            .class("hidden min-[360px]:inline")
+                            .children("+ New Task")
+                        )
                     )
-                  ),
-                  h.button
-                    .id("new-task-btn")
-                    .attr("type", "button")
-                    .class(
-                      "px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
-                    )
-                    .on("click", TasksPageMessageSchema.ClickedOpenComposer())
-                    .children("+ New Task")
                 ),
 
               h.section
                 .class(
-                  "flex flex-col gap-2 p-4 rounded-2xl bg-card border border-border"
+                  "flex min-w-0 flex-col gap-2 p-4 rounded-2xl bg-card border border-border"
                 )
                 .children(
                   h.div
-                    .class("flex flex-row items-center justify-between mb-1")
+                    .class(
+                      "flex min-w-0 flex-row flex-wrap items-center justify-between gap-2 mb-1"
+                    )
                     .children(
                       h.h2
                         .class("text-base font-bold text-foreground")
-                        .children("Active Milestones"),
-                      h.span
-                        .class("text-xs font-medium text-muted-foreground")
-                        .children(`${visibleTasks.length} shown`)
+                        .children(
+                          `Active Milestones · ${visibleTasks.length} shown`
+                        )
                     ),
                   taskStatus ??
                     (visibleTasks.length === 0
@@ -413,7 +693,7 @@ export const TasksPageNoDeps = Html.component({
                           h.div
                             .key(task.id)
                             .class(
-                              `flex flex-row items-center justify-between gap-3 ${rowPad} rounded-xl bg-background border border-border`
+                              `flex min-w-0 flex-row items-center justify-between gap-3 ${rowPad} rounded-xl bg-background border border-border`
                             )
                             .children(
                               h.button
@@ -469,7 +749,7 @@ export const TasksPageNoDeps = Html.component({
                                 .attr("type", "button")
                                 .attr("aria-label", `Delete ${task.title}`)
                                 .class(
-                                  "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
+                                  "flex shrink-0 items-center justify-center px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold max-md:size-11 max-md:rounded-full"
                                 )
                                 .on(
                                   "click",
@@ -483,11 +763,13 @@ export const TasksPageNoDeps = Html.component({
                 )
             ),
             h.aside
-              .class("grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1")
+              .class(
+                "grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-1 min-w-0"
+              )
               .children(
                 h.section
                   .class(
-                    "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border md:col-span-2 lg:col-span-1"
+                    "flex min-w-0 flex-col gap-3 p-4 rounded-2xl bg-card border border-border md:col-span-2 lg:col-span-1"
                   )
                   .children(
                     Chart(h, {
@@ -512,7 +794,7 @@ export const TasksPageNoDeps = Html.component({
 
                 h.section
                   .class(
-                    "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
+                    "flex min-w-0 flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
                   )
                   .children(
                     h.h2
@@ -547,7 +829,7 @@ export const TasksPageNoDeps = Html.component({
                                   .id("switch-haptics")
                                   .attr("aria-label", "Native Haptics Layer")
                                   .class(
-                                    "ep-switch-track w-12 h-7 p-1 rounded-full"
+                                    "ep-switch-track w-12 h-7 p-1 rounded-full max-md:min-h-11"
                                   )
                               )
                               .children(
@@ -590,7 +872,7 @@ export const TasksPageNoDeps = Html.component({
                                   .id("switch-compact")
                                   .attr("aria-label", "Compact Density")
                                   .class(
-                                    "ep-switch-track w-12 h-7 p-1 rounded-full"
+                                    "ep-switch-track w-12 h-7 p-1 rounded-full max-md:min-h-11"
                                   )
                               )
                               .children(
@@ -606,7 +888,7 @@ export const TasksPageNoDeps = Html.component({
 
                 h.section
                   .class(
-                    "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
+                    "flex min-w-0 flex-col gap-3 p-4 rounded-2xl bg-card border border-border"
                   )
                   .children(
                     h.div
@@ -626,7 +908,7 @@ export const TasksPageNoDeps = Html.component({
                           .id("sync-feed-btn")
                           .attr("type", "button")
                           .class(
-                            "px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold"
+                            "px-3 py-1.5 max-md:py-3.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold"
                           )
                           .on("click", TasksPageMessageSchema.ClickedSyncFeed())
                           .children(syncing ? "Syncing..." : "Refresh")
@@ -652,122 +934,10 @@ export const TasksPageNoDeps = Html.component({
               )
           ),
 
-        h.dialog
-          .id("task-composer-dialog")
-          .modal(h.props.composerOpen)
-          .class(
-            "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
-          )
-          .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
-          .children(
-            h.form
-              .class("flex flex-col gap-4 p-5")
-              .on("submit", TasksPageMessageSchema.SubmittedComposer())
-              .children(
-                h.div
-                  .class("flex flex-row items-center justify-between")
-                  .children(
-                    h.h2
-                      .class("text-lg font-bold text-foreground")
-                      .children("New Milestone"),
-                    h.button
-                      .id("close-composer-btn")
-                      .attr("type", "button")
-                      .class(
-                        "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
-                      )
-                      .on(
-                        "click",
-                        TasksPageMessageSchema.RequestedCloseComposer()
-                      )
-                      .children("Close")
-                  ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "draft-title-input")
-                    .class("text-xs font-semibold text-muted-foreground")
-                    .children("Milestone Title"),
-                  h.input
-                    .id("draft-title-input")
-                    .attr("aria-label", "Milestone Title")
-                    .attr("name", "title")
-                    .attr("placeholder", "e.g. Ship Effect UI on iOS")
-                    .class(
-                      "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-                    )
-                    .value(h.props.draftTitle)
-                    .on("input", ({ value }) =>
-                      TasksPageMessageSchema.UpdatedDraftTitle({ value })
-                    )
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .attr("for", "draft-tag-input")
-                    .class("text-xs font-semibold text-muted-foreground")
-                    .children("Category Tag"),
-                  h.input
-                    .id("draft-tag-input")
-                    .attr("aria-label", "Category Tag")
-                    .attr("name", "tag")
-                    .attr("placeholder", "Core, Layout, Platform...")
-                    .class(
-                      "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-                    )
-                    .value(h.props.draftTag)
-                    .on("input", ({ value }) =>
-                      TasksPageMessageSchema.UpdatedDraftTag({ value })
-                    )
-                ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .class("text-xs font-semibold text-muted-foreground")
-                    .children("Priority"),
-                  h.div.class("grid grid-cols-3 gap-2").children(
-                    ...priorities.map((p) =>
-                      h.button
-                        .key(p)
-                        .attr("type", "button")
-                        .attr(
-                          "data-selected",
-                          String(h.props.draftPriority === p)
-                        )
-                        .class(
-                          "ep-priority-pick py-2 rounded-lg border text-xs font-semibold"
-                        )
-                        .on(
-                          "click",
-                          TasksPageMessageSchema.SelectedDraftPriority({
-                            priority: p,
-                          })
-                        )
-                        .children(priorityLabel[p])
-                    )
-                  )
-                ),
-                h.div
-                  .class("flex flex-row items-center justify-end gap-2 mt-1")
-                  .children(
-                    h.button
-                      .attr("type", "button")
-                      .class(
-                        "px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground text-xs font-semibold"
-                      )
-                      .on(
-                        "click",
-                        TasksPageMessageSchema.RequestedCloseComposer()
-                      )
-                      .children("Cancel"),
-                    h.button
-                      .id("submit-task-btn")
-                      .attr("type", "submit")
-                      .class(
-                        "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
-                      )
-                      .children("Create Task")
-                  )
-              )
-          )
+        composerNode
       );
+
+    return dashboard;
   },
 });
 

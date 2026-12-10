@@ -5,6 +5,8 @@ import {
   ApiClient,
   AuthClient,
   App,
+  Keyboard,
+  Insets,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -27,7 +29,9 @@ const authClientLayer = AuthClient.layer.pipe(
 const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(apiClientLayer),
   Layer.provideMerge(authClientLayer),
-  Layer.provideMerge(MacosPlatform.layer)
+  Layer.provideMerge(MacosPlatform.layer),
+  Layer.provideMerge(Keyboard.layerTest()),
+  Layer.provideMerge(Insets.layerTest)
 );
 
 const captureArg = process.argv.find((a) => a.startsWith("--capture="));
