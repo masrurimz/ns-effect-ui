@@ -98,9 +98,7 @@ export const PickerCombobox = <Msg>(
 
     const done = h.button
       .attr("type", "button")
-      .class(
-        "rounded-lg px-3 py-2 text-sm font-semibold text-foreground min-h-11"
-      )
+      .class("rounded-lg px-3 py-3 text-sm font-semibold text-foreground")
       .on("click", options.onOpenChange(false))
       .children("Done");
 

@@ -551,7 +551,7 @@ export const TasksPageNoDeps = Html.component({
                   .id("open-charts-btn")
                   .attr("type", "button")
                   .class(
-                    "ep-hero-pill px-3 py-2 rounded-lg text-sm font-semibold max-md:min-h-11"
+                    "ep-hero-pill px-3 py-2 max-md:py-3 rounded-lg text-sm font-semibold"
                   )
                   .on("click", TasksPageMessageSchema.ClickedOpenCharts())
                   .children("Charts")
@@ -628,7 +628,7 @@ export const TasksPageNoDeps = Html.component({
                           .attr("type", "button")
                           .attr("data-active", String(h.props.filter === key))
                           .class(
-                            "ep-filter-btn shrink-0 whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold max-md:min-h-11"
+                            "ep-filter-btn shrink-0 whitespace-nowrap px-3 py-2 max-md:py-3.5 rounded-lg text-xs font-semibold"
                           )
                           .on(
                             "click",
@@ -908,7 +908,7 @@ export const TasksPageNoDeps = Html.component({
                           .id("sync-feed-btn")
                           .attr("type", "button")
                           .class(
-                            "px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold max-md:min-h-11"
+                            "px-3 py-1.5 max-md:py-3.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold"
                           )
                           .on("click", TasksPageMessageSchema.ClickedSyncFeed())
                           .children(syncing ? "Syncing..." : "Refresh")

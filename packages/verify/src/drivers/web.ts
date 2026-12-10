@@ -71,6 +71,44 @@ export const createWebDriver = async ({
 
       return "visible";
     },
+    expectCentered: async (target) => {
+      const locator = locate(target).first();
+
+      await locator.waitFor({ state: "visible", timeout: 10_000 });
+
+      const centres = await locator.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+
+        const range = document.createRange();
+
+        range.selectNodeContents(el);
+
+        const [text] = range.getClientRects();
+
+        if (text === undefined) {
+          return null;
+        }
+
+        return {
+          boxCentre: box.top + box.height / 2,
+          textCentre: text.top + text.height / 2,
+        };
+      });
+
+      if (centres === null) {
+        throw new Error(`No text in ${JSON.stringify(target)}`);
+      }
+
+      const offset = Math.abs(centres.textCentre - centres.boxCentre);
+
+      if (offset > 3) {
+        throw new Error(
+          `Text centre offset ${offset.toFixed(1)}px in ${JSON.stringify(target)}, want at most 3px`
+        );
+      }
+
+      return `centred offset ${offset.toFixed(1)}px`;
+    },
     expectFullWidth: async (target) => {
       await locate(target)
         .first()

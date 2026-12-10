@@ -197,7 +197,7 @@ export const ChartsPageNoDeps = Html.component({
               .id("back-to-tasks-btn")
               .attr("type", "button")
               .class(
-                "ep-hero-pill px-3 py-2 rounded-lg text-sm font-semibold self-start max-md:min-h-11"
+                "ep-hero-pill px-3 py-2 max-md:py-3 rounded-lg text-sm font-semibold self-start"
               )
               .on("click", ChartsPageMessageSchema.ClickedBack())
               .children("Back to Tasks"),

@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import nodePath from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -30,6 +32,98 @@ const adb = (...args: string[]): string =>
 
 const selector = (target: TargetValue): string =>
   `${target.label === undefined ? "text" : "label"}=${JSON.stringify(target.label ?? target.text ?? "")}`;
+
+interface InkPixel {
+  readonly row: number;
+  readonly value: number;
+  readonly x: number;
+}
+
+type Rect = NonNullable<SnapshotNode["rect"]>;
+
+const inkRange = (pixels: readonly InkPixel[], box: Rect, textRect: Rect) => {
+  const sorted = pixels
+    .toSorted((a, b) => a.value - b.value)
+    .map((pixel) => pixel.value);
+
+  const bg = sorted[Math.floor(sorted.length / 2)] ?? 0;
+
+  const left = textRect.x - box.x;
+
+  const right = left + textRect.width;
+
+  let top = Number.POSITIVE_INFINITY;
+
+  let bottom = -1;
+
+  for (const pixel of pixels) {
+    if (pixel.x >= left && pixel.x < right && Math.abs(pixel.value - bg) > 90) {
+      top = Math.min(top, pixel.row);
+
+      bottom = Math.max(bottom, pixel.row);
+    }
+  }
+
+  return { bottom, top };
+};
+
+const buttonAndTextRects = (
+  start: SnapshotNode,
+  nodes: readonly SnapshotNode[]
+) => {
+  const byIndex = new Map(nodes.map((n) => [n.index, n]));
+
+  const children = new Map<number, SnapshotNode[]>();
+
+  for (const candidate of nodes) {
+    if (candidate.parentIndex !== undefined) {
+      const siblings = children.get(candidate.parentIndex) ?? [];
+
+      siblings.push(candidate);
+
+      children.set(candidate.parentIndex, siblings);
+    }
+  }
+
+  let textNode = start;
+
+  const stack = [start];
+
+  while (stack.length > 0) {
+    const cur = stack.pop() ?? start;
+
+    const { rect } = cur;
+
+    const { rect: bestRect } = textNode;
+
+    const area = rect === undefined ? 0 : rect.width * rect.height;
+
+    const best = bestRect === undefined ? 0 : bestRect.width * bestRect.height;
+
+    if (cur.rect !== undefined && area > 0 && area < best) {
+      textNode = cur;
+    }
+
+    stack.push(...(children.get(cur.index) ?? []));
+  }
+
+  let box: Rect | undefined;
+
+  let current: SnapshotNode | undefined = textNode;
+
+  while (current !== undefined && box === undefined) {
+    if (current.hittable === true && current.rect !== undefined) {
+      box = current.rect;
+    }
+
+    current =
+      current.parentIndex === undefined
+        ? undefined
+        : byIndex.get(current.parentIndex);
+  }
+
+  return { box, textRect: textNode.rect };
+};
 
 export const createAndroidDriver = async ({
   apiPort,
@@ -270,6 +364,86 @@ export const createAndroidDriver = async ({
       }
 
       return has === undefined ? "visible" : `text ${JSON.stringify(value)}`;
+    },
+    expectCentered: async (target) => {
+      const { node } = await resolve(target, "expect");
+
+      const snapshot = await client.capture.snapshot();
+
+      const byIndex = new Map(snapshot.nodes.map((n) => [n.index, n]));
+
+      const { box, textRect } = buttonAndTextRects(
+        byIndex.get(node.index) ?? node,
+        snapshot.nodes
+      );
+
+      if (box === undefined || textRect === undefined) {
+        throw new Error(`No hittable box for ${JSON.stringify(target)}`);
+      }
+
+      const shotPath = nodePath.join(
+        tmpdir(),
+        `centerprobe-${crypto.randomUUID()}.png`
+      );
+
+      await client.capture.screenshot({ path: shotPath });
+
+      let range = { bottom: -1, top: 0 };
+
+      try {
+        const out = execFileSync(
+          "magick",
+          [
+            shotPath,
+            "-crop",
+            `${box.width}x${box.height}+${box.x}+${box.y}`,
+            "+repage",
+            "-colorspace",
+            "Gray",
+            "txt:",
+          ],
+          { encoding: "utf-8", maxBuffer: 64 * 1024 * 1024 }
+        );
+
+        const pixels: InkPixel[] = [];
+
+        for (const line of out.split("\n")) {
+          const match = /^(?<x>\d+),(?<row>\d+): \((?<value>[\d.]+)/u.exec(
+            line
+          );
+
+          if (match === null) {
+            continue;
+          }
+
+          const { groups } = match;
+
+          pixels.push({
+            row: Number(groups?.row),
+            value: Number(groups?.value),
+            x: Number(groups?.x),
+          });
+        }
+
+        range = inkRange(pixels, box, textRect);
+      } finally {
+        rmSync(shotPath, { force: true });
+      }
+
+      if (range.bottom < 0) {
+        throw new Error(`No ink in ${JSON.stringify(target)} box`);
+      }
+
+      const offsetDp =
+        Math.abs((range.top + range.bottom) / 2 - box.height / 2) * (160 / 420);
+
+      if (offsetDp > 3) {
+        throw new Error(
+          `Text centre offset ${offsetDp.toFixed(1)}dp in ${JSON.stringify(target)}, want at most 3dp`
+        );
+      }
+
+      return `centred offset ${offsetDp.toFixed(1)}dp`;
     },
     expectFullWidth: async (target) => {
       const { node } = await resolve(target, "expect");
