@@ -25,6 +25,11 @@ const Target = Schema.Struct({
 
 const Step = Schema.Union([
   Schema.Struct({ do: Schema.Literal("goto"), path: Schema.String }),
+  Schema.Struct({
+    do: Schema.Literal("viewport"),
+    height: Schema.Finite,
+    width: Schema.Finite,
+  }),
   Schema.Struct({ do: Schema.Literal("reload") }),
   Schema.Struct({ ...Target.fields, do: Schema.Literal("click") }),
   Schema.Struct({
@@ -44,7 +49,11 @@ const Step = Schema.Union([
     equals: Schema.String,
     query: Schema.String,
   }),
-  Schema.Struct({ do: Schema.Literal("shot"), name: Schema.String }),
+  Schema.Struct({
+    do: Schema.Literal("shot"),
+    name: Schema.String,
+    viewport: Schema.optional(Schema.Boolean),
+  }),
 ]);
 
 type StepValue = typeof Step.Type;
@@ -183,6 +192,11 @@ const perform = async (step: StepValue): Promise<string> => {
 
       return "ok";
     }
+    case "viewport": {
+      await page.setViewportSize({ height: step.height, width: step.width });
+
+      return "ok";
+    }
 
     case "reload": {
       await page.reload();
@@ -264,7 +278,7 @@ const perform = async (step: StepValue): Promise<string> => {
 
     case "shot": {
       await page.screenshot({
-        fullPage: true,
+        fullPage: step.viewport !== true,
         path: path.join(evidence, `${step.name}.png`),
       });
 
