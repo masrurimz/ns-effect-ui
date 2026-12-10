@@ -9,3 +9,20 @@ export type {
   ChartSeriesConfig,
   ChartTone,
 } from "./chart/index.ts";
+
+export * from "./effectcn/index.ts"; // oxlint-disable-line oxc/no-barrel-file -- the shared/ui slice public API re-exports the imported kit
+
+export { pickerSurface } from "./picker-surface.ts";
+
+export type {
+  PickerSurfaceInput,
+  PickerSurfaceKind,
+} from "./picker-surface.ts";
+
+export { PickerDatePicker } from "./picker-date-picker.ts";
+
+export type { PickerDatePickerOptions } from "./picker-date-picker.ts";
+
+export { PickerSelect } from "./picker-select.ts";
+
+export type { PickerSelectItem, PickerSelectOptions } from "./picker-select.ts";

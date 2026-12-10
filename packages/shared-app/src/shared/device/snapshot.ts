@@ -6,6 +6,7 @@ import { Query } from "effect/ui";
 
 const SnapshotSchema = Schema.Struct({
   hostLabel: Schema.String,
+  isNative: Schema.Boolean,
   latencyMs: Schema.Finite,
   revision: Schema.Finite,
   runtimeLabel: Schema.String,
@@ -35,6 +36,7 @@ export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
 
           return {
             hostLabel: info.model,
+            isNative: info.isNative,
             latencyMs: info.isNative ? 14 : 22,
             revision: cycle + syncCount,
             runtimeLabel: `${info.platform.toUpperCase()} • ${info.osVersion}`,
