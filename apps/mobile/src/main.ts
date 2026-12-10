@@ -28,9 +28,15 @@ import {
 } from "@ns-effect-ui/shared";
 import { View as MasonView } from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
-import { FetchHttpClient } from "effect/http";
+import {
+  FetchHttpClient,
+  HttpBody,
+  HttpClient,
+  HttpClientRequest,
+} from "effect/http";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Match from "effect/Match";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
@@ -79,9 +85,41 @@ const tokenStoreLayer = Layer.sync(TokenStore, () =>
   })
 );
 
+const toNativeBody = (request: HttpClientRequest.HttpClientRequest) =>
+  Match.value(request.body).pipe(
+    Match.tag("Uint8Array", (body) => {
+      const bytes = body.body;
+
+      const value =
+        body.text ??
+        bytes.buffer.slice(
+          bytes.byteOffset,
+          bytes.byteOffset + bytes.byteLength
+        );
+
+      return HttpClientRequest.setBody(
+        request,
+        HttpBody.raw(value, {
+          contentLength: body.contentLength,
+          contentType: body.contentType,
+        })
+      );
+    }),
+    Match.orElse(() => request)
+  );
+
+const httpClientLayer = Layer.effect(
+  HttpClient.HttpClient,
+  Effect.gen(function* build() {
+    const client = yield* HttpClient.HttpClient;
+
+    return HttpClient.mapRequest(client, toNativeBody);
+  })
+).pipe(Layer.provide(FetchHttpClient.layer));
+
 const clientSupport = Layer.mergeAll(
   tokenStoreLayer,
-  FetchHttpClient.layer,
+  httpClientLayer,
   Layer.succeed(ApiBaseUrl, __API_BASE_URL__)
 );
 
