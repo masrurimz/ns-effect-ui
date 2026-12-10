@@ -19,9 +19,12 @@ export type {
   PickerSurfaceKind,
 } from "./picker-surface.ts";
 
-export { PickerDatePicker } from "./picker-date-picker.ts";
+export { PickerCombobox } from "./picker-combobox.ts";
 
-export type { PickerDatePickerOptions } from "./picker-date-picker.ts";
+export type {
+  PickerComboboxItem,
+  PickerComboboxOptions,
+} from "./picker-combobox.ts";
 
 export { PickerSelect } from "./picker-select.ts";
 
