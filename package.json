@@ -65,12 +65,12 @@
     "vitest": "^4.0.8"
   },
   "packageManager": "bun@1.4.4",
-  "trustedDependencies": [
-    "@tailwindcss/oxide",
-    "esbuild"
-  ],
   "patchedDependencies": {
     "@nativescript/core@9.1.4": "patches/@nativescript%2Fcore@9.1.4.patch",
     "@triniwiz/nativescript-masonkit@1.0.0-beta.135": "patches/@triniwiz%2Fnativescript-masonkit@1.0.0-beta.135.patch"
-  }
+  },
+  "trustedDependencies": [
+    "@tailwindcss/oxide",
+    "esbuild"
+  ]
 }
