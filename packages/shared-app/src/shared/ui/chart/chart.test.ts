@@ -4,17 +4,21 @@ import { Canvas } from "effect/ui/html";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Locator } from "effect/ui/testing";
 
-import { BarChart, MeasureChartWidth } from "./bar-chart.ts";
 import type { ChartConfig } from "./chart-config.ts";
-import { layoutBarChart } from "./chart-layout.ts";
+import { layoutChart } from "./chart-layout.ts";
 import { chartPalette } from "./chart-palette.ts";
+import { ChartSpec } from "./chart-spec.ts";
+import { Chart, MeasureChartWidth } from "./chart.ts";
 
 const config: ChartConfig = {
   done: { label: "Done", tone: "chart-2" },
   open: { label: "Open", tone: "chart-1" },
 };
 
+const spec = ChartSpec.Bar({ layout: "vertical", stacked: true });
+
 const props = {
+  categoryKey: "day",
   config,
   data: [
     { day: "Mon", done: 1, open: 2 },
@@ -22,13 +26,17 @@ const props = {
   ],
   height: 192,
   id: "day-chart",
-  label: "Tasks by Day",
   series: ["open", "done"],
-  stacked: true,
-  xKey: "day",
+  spec,
+  title: "Tasks by Day",
 };
 
 const emptyProps: typeof props = { ...props, data: [] };
+
+const zeroProps: typeof props = {
+  ...props,
+  data: [{ day: "Mon", done: 0, open: 0 }],
+};
 
 const paintArgs = (selectedIndex: number | null) =>
   Canvas.Paint({
@@ -36,16 +44,16 @@ const paintArgs = (selectedIndex: number | null) =>
     listen: ["pointerdown"],
     pixelRatio: "auto",
     // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this field shapes
-    shapes: layoutBarChart({
+    shapes: layoutChart({
+      categoryKey: "day",
       config,
       data: props.data,
       height: 192,
       palette: chartPalette("light"),
       selectedIndex,
       series: ["open", "done"],
-      stacked: true,
+      spec,
       width: 320,
-      xKey: "day",
     }).shapes,
     width: 320,
   });
@@ -60,10 +68,10 @@ const pressed = {
   shift: false,
 };
 
-describe("BarChart", () => {
+describe("Chart", () => {
   it.effect("selects a bar on pointer press and shows its tooltip", () =>
     Effect.gen(function* run() {
-      const scene = yield* HtmlScene.make(BarChart, props);
+      const scene = yield* HtmlScene.make(Chart, props);
 
       scene
         .expectMount(MeasureChartWidth({}))
@@ -83,7 +91,15 @@ describe("BarChart", () => {
 
   it.effect("shows the empty state without data", () =>
     Effect.gen(function* run() {
-      const scene = yield* HtmlScene.make(BarChart, emptyProps);
+      const scene = yield* HtmlScene.make(Chart, emptyProps);
+
+      scene.expect(Locator.text("No data yet")).toExist();
+    })
+  );
+
+  it.effect("shows the empty state for an all zero dataset", () =>
+    Effect.gen(function* run() {
+      const scene = yield* HtmlScene.make(Chart, zeroProps);
 
       scene.expect(Locator.text("No data yet")).toExist();
     })

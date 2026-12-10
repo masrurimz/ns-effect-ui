@@ -9,7 +9,7 @@ import { Switch } from "effect/ui/kit";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
 import { FetchSnapshot } from "../../../shared/device/index.ts";
-import { APP_TITLE, BarChart } from "../../../shared/ui/index.ts";
+import { APP_TITLE, Chart, ChartSpec } from "../../../shared/ui/index.ts";
 import { CreateTaskCommand } from "./create-task.ts";
 import { DeleteTaskCommand } from "./delete-task.ts";
 import { ToggleTaskCommand } from "./toggle-task.ts";
@@ -33,6 +33,7 @@ export const TasksPageModelSchema = Schema.Struct({});
 export type TasksPageModel = typeof TasksPageModelSchema.Type;
 
 export const TasksPageEventsSchema = UiSchema.TaggedEnum({
+  ClickedOpenCharts: {},
   ClickedOpenComposer: {},
   ClickedSyncFeed: {},
   CreatedTask: {},
@@ -51,6 +52,7 @@ export const TasksPageEventsSchema = UiSchema.TaggedEnum({
 export type TasksPageEvent = typeof TasksPageEventsSchema.Type;
 
 export const TasksPageMessageSchema = UiSchema.TaggedEnum({
+  ClickedOpenCharts: {},
   ClickedOpenComposer: {},
   ClickedSyncFeed: {},
   CreatedTask: {},
@@ -121,6 +123,7 @@ export const TasksPageNoDeps = Html.component({
   },
   init: () => ({}),
   update: {
+    ClickedOpenCharts: ($) => $.emit(TasksPageEventsSchema.ClickedOpenCharts()),
     ClickedOpenComposer: ($) =>
       $.emit(TasksPageEventsSchema.ClickedOpenComposer()),
     ClickedSyncFeed: ($) => $.emit(TasksPageEventsSchema.ClickedSyncFeed()),
@@ -280,7 +283,19 @@ export const TasksPageNoDeps = Html.component({
                   )
                   .children(snapshot ? `Rev #${snapshot.revision}` : "Syncing")
               ),
-            h.h1.class("text-2xl font-bold").children(APP_TITLE),
+            h.div
+              .class("flex flex-row items-center justify-between gap-3")
+              .children(
+                h.h1.class("text-2xl font-bold").children(APP_TITLE),
+                h.button
+                  .id("open-charts-btn")
+                  .attr("type", "button")
+                  .class(
+                    "ep-hero-pill px-3 py-2 rounded-lg text-sm font-semibold"
+                  )
+                  .on("click", TasksPageMessageSchema.ClickedOpenCharts())
+                  .children("Charts")
+              ),
             h.p
               .class("ep-hero-subtitle text-sm landscape:max-lg:hidden")
               .children(
@@ -473,8 +488,9 @@ export const TasksPageNoDeps = Html.component({
                     "flex flex-col gap-3 p-4 rounded-2xl bg-card border border-border md:col-span-2 lg:col-span-1"
                   )
                   .children(
-                    BarChart(h, {
+                    Chart(h, {
                       props: {
+                        categoryKey: "priority",
                         config: {
                           done: { label: "Done", tone: "chart-2" },
                           open: { label: "Open", tone: "chart-1" },
@@ -482,10 +498,12 @@ export const TasksPageNoDeps = Html.component({
                         data: priorityRows,
                         height: 192,
                         id: "priority-chart",
-                        label: "Tasks by Priority",
                         series: ["open", "done"],
-                        stacked: true,
-                        xKey: "priority",
+                        spec: ChartSpec.Bar({
+                          layout: "vertical",
+                          stacked: true,
+                        }),
+                        title: "Tasks by Priority",
                       },
                     })
                   ),

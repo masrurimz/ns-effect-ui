@@ -1,4 +1,5 @@
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -6,45 +7,40 @@ import { Mount, UiSchema } from "effect/ui";
 import { Canvas, Html, HtmlSubscription } from "effect/ui/html";
 
 import { ChartConfigSchema } from "./chart-config.ts";
-import { hitTest, layoutBarChart, seriesColor } from "./chart-layout.ts";
+import { layoutChart, seriesColor } from "./chart-layout.ts";
 import { chartPalette } from "./chart-palette.ts";
+import { ChartRowSchema, ChartSpec } from "./chart-spec.ts";
 
-export const BarChartRowSchema = Schema.Record(
-  Schema.String,
-  Schema.Union([Schema.String, Schema.Finite])
-);
-
-export type BarChartRow = typeof BarChartRowSchema.Type;
-
-export const BarChartPropsSchema = Schema.Struct({
+export const ChartPropsSchema = Schema.Struct({
+  categoryKey: Schema.String,
   config: ChartConfigSchema,
-  data: Schema.Array(BarChartRowSchema),
+  data: Schema.Array(ChartRowSchema),
+  description: Schema.optional(Schema.String),
   height: Schema.Finite,
   id: Schema.String,
-  label: Schema.String,
   series: Schema.Array(Schema.String),
-  stacked: Schema.Boolean,
-  xKey: Schema.String,
+  spec: ChartSpec,
+  title: Schema.String,
 });
 
-export type BarChartProps = typeof BarChartPropsSchema.Type;
+export type ChartProps = typeof ChartPropsSchema.Type;
 
-export const BarChartModelSchema = Schema.Struct({
+export const ChartModelSchema = Schema.Struct({
   dark: Schema.Boolean,
   selectedIndex: Schema.NullOr(Schema.Finite),
   width: Schema.Finite,
 });
 
-export type BarChartModel = typeof BarChartModelSchema.Type;
+export type ChartModel = typeof ChartModelSchema.Type;
 
-export const BarChartMessageSchema = UiSchema.TaggedEnum({
+export const ChartMessageSchema = UiSchema.TaggedEnum({
   ChangedScheme: { dark: Schema.Boolean },
   Cleared: {},
   Measured: { width: Schema.Finite },
   Selected: { index: Schema.Finite },
 });
 
-export type BarChartMessage = typeof BarChartMessageSchema.Type;
+export type ChartMessage = typeof ChartMessageSchema.Type;
 
 interface MeasurableNode {
   readonly addEventListener: (type: string, listener: () => void) => void;
@@ -122,16 +118,16 @@ export const MeasureChartWidth = Mount.makeStream(
 
 const fallbackWidth = 320;
 
-export const BarChart = Html.component({
-  message: BarChartMessageSchema,
-  model: BarChartModelSchema,
-  name: "BarChart",
-  props: BarChartPropsSchema,
+export const Chart = Html.component({
+  message: ChartMessageSchema,
+  model: ChartModelSchema,
+  name: "Chart",
+  props: ChartPropsSchema,
 }).make({
   init: () => ({ dark: false, selectedIndex: null, width: 0 }),
   subscriptions: () => [
     HtmlSubscription.onMediaQuery("(prefers-color-scheme: dark)", (dark) =>
-      BarChartMessageSchema.ChangedScheme({ dark })
+      ChartMessageSchema.ChangedScheme({ dark })
     ),
   ],
   update: {
@@ -155,24 +151,38 @@ export const BarChart = Html.component({
         ? model.selectedIndex
         : null;
 
-    const layout =
-      h.props.data.length === 0
-        ? // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this field shapes
-          { hits: [], shapes: [] }
-        : layoutBarChart({
-            config: h.props.config,
-            data: h.props.data,
-            height: h.props.height,
-            palette,
-            selectedIndex,
-            series: h.props.series,
-            stacked: h.props.stacked,
-            width,
-            xKey: h.props.xKey,
-          });
+    const categorical =
+      Predicate.isTagged("Pie")(h.props.spec) ||
+      Predicate.isTagged("Radial")(h.props.spec);
+
+    const layout = layoutChart({
+      categoryKey: h.props.categoryKey,
+      config: h.props.config,
+      data: h.props.data,
+      height: h.props.height,
+      palette,
+      selectedIndex,
+      series: h.props.series,
+      spec: h.props.spec,
+      width,
+    });
 
     const selectedRow =
       selectedIndex === null ? undefined : h.props.data.at(selectedIndex);
+
+    const firstSeries = h.props.series[0] ?? "";
+
+    const legendKeys = categorical
+      ? h.props.data.map((row) => String(row[h.props.categoryKey] ?? ""))
+      : h.props.series;
+
+    const columnKeys = categorical ? [firstSeries] : h.props.series;
+
+    const legendLabel = (key: string): string =>
+      categorical ? key : (h.props.config[key]?.label ?? key);
+
+    const columnLabel = (key: string): string =>
+      h.props.config[key]?.label ?? key;
 
     return h.figure
       .id(h.props.id)
@@ -180,18 +190,20 @@ export const BarChart = Html.component({
       .children(
         h.figcaption
           .class("text-base font-bold text-foreground")
-          .children(h.props.label),
-        h.props.data.length === 0
-          ? h.p.class("text-sm text-muted-foreground").children("No data yet")
-          : h.div.class("flex flex-col gap-3 w-full").children(
+          .children(h.props.title),
+        h.props.description === undefined
+          ? undefined
+          : h.p
+              .class("text-sm text-muted-foreground")
+              .children(h.props.description),
+        layout.hasData
+          ? h.div.class("flex flex-col gap-3 w-full").children(
               h.div
                 .class("w-full")
                 .onMount(
                   MeasureChartWidth({}).pipe(
                     Mount.map((measuredWidth) =>
-                      BarChartMessageSchema.Measured({
-                        width: measuredWidth,
-                      })
+                      ChartMessageSchema.Measured({ width: measuredWidth })
                     )
                   )
                 )
@@ -199,11 +211,11 @@ export const BarChart = Html.component({
                   Canvas.view(h, {
                     height: h.props.height,
                     onPointerDown: ({ x, y }) => {
-                      const index = hitTest(layout.hits, x, y);
+                      const index = layout.hit(x, y);
 
                       return index === null
-                        ? BarChartMessageSchema.Cleared()
-                        : BarChartMessageSchema.Selected({ index });
+                        ? ChartMessageSchema.Cleared()
+                        : ChartMessageSchema.Selected({ index });
                     },
                     pixelRatio: "auto",
                     // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this field shapes
@@ -211,27 +223,28 @@ export const BarChart = Html.component({
                     width,
                   })
                     .attr("role", "img")
-                    .attr("aria-label", h.props.label)
-                    .children(h.props.label)
+                    .attr("aria-label", h.props.title)
+                    .children(h.props.title)
                 ),
-              h.div.class("flex flex-row flex-wrap gap-3").children(
-                h.props.series.map((key) => {
-                  const seriesConfig = h.props.config[key];
+              h.div
+                .class("flex flex-row flex-wrap gap-3")
+                .style({ marginLeft: `${layout.plotLeft}px` })
+                .children(
+                  legendKeys.map((key) => {
+                    const color = seriesColor(h.props.config, palette, key);
 
-                  const color = seriesColor(h.props.config, palette, key);
-
-                  return h.div
-                    .class("flex flex-row items-center gap-1.5")
-                    .children(
-                      h.span
-                        .class("h-2.5 w-2.5 rounded-sm")
-                        .style({ backgroundColor: color }),
-                      h.span
-                        .class("text-xs text-muted-foreground")
-                        .children(seriesConfig?.label ?? key)
-                    );
-                })
-              ),
+                    return h.div
+                      .class("flex flex-row items-center gap-1.5")
+                      .children(
+                        h.span
+                          .class("h-2.5 w-2.5 rounded-sm")
+                          .style({ backgroundColor: color }),
+                        h.span
+                          .class("text-xs text-muted-foreground")
+                          .children(legendLabel(key))
+                      );
+                  })
+                ),
               selectedRow === undefined
                 ? undefined
                 : h.div
@@ -243,11 +256,17 @@ export const BarChart = Html.component({
                     .children(
                       h.p
                         .class("font-semibold text-foreground")
-                        .children(String(selectedRow[h.props.xKey] ?? "")),
-                      h.props.series.map((key) => {
-                        const seriesConfig = h.props.config[key];
-
-                        const color = seriesColor(h.props.config, palette, key);
+                        .children(
+                          String(selectedRow[h.props.categoryKey] ?? "")
+                        ),
+                      columnKeys.map((key) => {
+                        const color = categorical
+                          ? seriesColor(
+                              h.props.config,
+                              palette,
+                              String(selectedRow[h.props.categoryKey] ?? "")
+                            )
+                          : seriesColor(h.props.config, palette, key);
 
                         return h.div
                           .class(
@@ -260,7 +279,7 @@ export const BarChart = Html.component({
                                 h.span
                                   .class("h-2.5 w-2.5 rounded-sm")
                                   .style({ backgroundColor: color }),
-                                h.span.children(seriesConfig?.label ?? key)
+                                h.span.children(columnLabel(key))
                               ),
                             h.span.children(String(selectedRow[key] ?? 0))
                           );
@@ -269,20 +288,20 @@ export const BarChart = Html.component({
               h.table
                 .class("sr-only")
                 .children(
-                  h.caption.children(h.props.label),
+                  h.caption.children(h.props.title),
                   h.thead.children(
                     h.tr.children(
                       h.th.children(""),
-                      ...h.props.series.map((key) =>
-                        h.th.children(h.props.config[key]?.label ?? key)
+                      ...columnKeys.map((key) =>
+                        h.th.children(columnLabel(key))
                       )
                     )
                   ),
                   h.tbody.children(
                     h.props.data.map((row) =>
                       h.tr.children(
-                        h.th.children(String(row[h.props.xKey] ?? "")),
-                        ...h.props.series.map((key) =>
+                        h.th.children(String(row[h.props.categoryKey] ?? "")),
+                        ...columnKeys.map((key) =>
                           h.td.children(String(row[key] ?? 0))
                         )
                       )
@@ -290,6 +309,7 @@ export const BarChart = Html.component({
                   )
                 )
             )
+          : h.p.class("text-sm text-muted-foreground").children("No data yet")
       );
   },
 });
