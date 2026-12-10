@@ -47,9 +47,10 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
-import * as Queue from "effect/Queue";
+import * as PubSub from "effect/PubSub";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
@@ -163,24 +164,33 @@ const readNativeInsets = (): WindowInsetsState => {
 
 const insetState = { value: readNativeInsets() };
 
-interface InsetsPublisher {
-  fn: ((state: WindowInsetsState) => void) | undefined;
+interface InsetsRefHolder {
+  value: SubscriptionRef.SubscriptionRef<WindowInsetsState> | undefined;
 }
 
-const insetsPublish: InsetsPublisher = { fn: undefined };
+const insetsRefHolder: InsetsRefHolder = { value: undefined };
+
+const publishInsets = (state: WindowInsetsState): void => {
+  insetState.value = state;
+
+  const ref = insetsRefHolder.value;
+
+  if (ref !== undefined) {
+    ref.value = state;
+    PubSub.publishUnsafe(ref.pubsub, state);
+  }
+};
 
 const insetsLayer = Layer.effect(
   Insets,
   Effect.gen(function* build() {
-    const queue = yield* Queue.unbounded<WindowInsetsState>();
+    const ref = yield* SubscriptionRef.make(insetState.value);
 
-    insetsPublish.fn = (state) => {
-      Queue.offerUnsafe(queue, state);
-    };
+    insetsRefHolder.value = ref;
 
     return {
-      changes: Stream.fromQueue(queue),
-      current: Effect.sync(() => insetState.value),
+      changes: SubscriptionRef.changes(ref),
+      current: SubscriptionRef.get(ref),
     };
   })
 );
@@ -292,8 +302,7 @@ const handleOverflowInset = (args: AndroidOverflowInsetData): void => {
     top: dip(inset.top),
   };
 
-  insetState.value = state;
-  insetsPublish.fn?.(state);
+  publishInsets(state);
   inset.top = 0;
   inset.right = 0;
   inset.bottom = 0;
@@ -314,6 +323,7 @@ const armPage = (page: Page): void => {
   armedPages.add(page);
   page.on(View.androidOverflowInsetEvent, handleOverflowInset);
   Object.assign(page, { androidOverflowEdge: "dont-apply" });
+  publishInsets(readNativeInsets());
 };
 
 const readBenchMode = (): BenchMode | null => {

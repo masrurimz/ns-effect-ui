@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as SubscriptionRef from "effect/SubscriptionRef";
 import { Subscription } from "effect/ui";
 
 export const WindowInsetsSchema = Schema.Struct({
@@ -19,21 +20,30 @@ export const hiddenWindowInsets: WindowInsetsState = {
 
 export interface InsetsService {
   readonly changes: Stream.Stream<WindowInsetsState>;
-  readonly current: Effect.Effect<WindowInsetsState>;
 }
+
+const makeInsets = (initial: WindowInsetsState): Effect.Effect<InsetsService> =>
+  Effect.gen(function* build() {
+    const ref = yield* SubscriptionRef.make(initial);
+
+    return {
+      changes: SubscriptionRef.changes(ref),
+      current: SubscriptionRef.get(ref),
+    };
+  });
 
 export class Insets extends Context.Service<Insets, InsetsService>()(
   "app/Insets"
 ) {
-  static readonly layerTest: Layer.Layer<Insets> = Layer.succeed(Insets, {
-    changes: Stream.never,
-    current: Effect.succeed(hiddenWindowInsets),
-  });
+  static readonly layerTest: Layer.Layer<Insets> = Layer.effect(
+    Insets,
+    makeInsets(hiddenWindowInsets)
+  );
 
-  static readonly layerWeb: Layer.Layer<Insets> = Layer.succeed(Insets, {
-    changes: Stream.never,
-    current: Effect.succeed(hiddenWindowInsets),
-  });
+  static readonly layerWeb: Layer.Layer<Insets> = Layer.effect(
+    Insets,
+    makeInsets(hiddenWindowInsets)
+  );
 }
 
 export const watchInsets = <Msg>(
@@ -44,12 +54,8 @@ export const watchInsets = <Msg>(
     Stream.unwrap(
       Effect.gen(function* build() {
         const insets = yield* Insets;
-        const current = yield* insets.current;
 
-        return insets.changes.pipe(
-          Stream.prepend([current]),
-          Stream.map(toMessage)
-        );
+        return insets.changes.pipe(Stream.map(toMessage));
       })
     )
   );
