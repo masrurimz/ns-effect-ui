@@ -513,8 +513,10 @@ export const TasksPageNoDeps = Html.component({
 
     if (phoneComposer && h.props.composerOpen) {
       return h.main
-        .class("mx-auto w-full max-w-7xl bg-background px-4 text-foreground")
-        .children(composerNode);
+        .class("w-full bg-background text-foreground")
+        .children(
+          h.div.class("mx-auto w-full max-w-2xl px-4").children(composerNode)
+        );
     }
 
     const dashboard = h.main
