@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
+import { ChartsPage } from "../pages/charts/index.ts";
 import { AuthModeSchema, SignInPageNoDeps } from "../pages/sign-in/index.ts";
 import { TasksPageNoDeps } from "../pages/tasks/index.ts";
 import { AuthFailureReasonSchema, SessionQuery } from "../shared/auth/index.ts";
@@ -24,6 +25,7 @@ export const AppModelSchema = Schema.Struct({
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
   password: Schema.Redacted(Schema.String),
+  screen: Schema.Literals(["tasks", "charts"]),
   syncCycle: Schema.Finite,
   taskError: Schema.String,
 });
@@ -33,6 +35,7 @@ export type AppModel = typeof AppModelSchema.Type;
 export const AppMessageSchema = UiSchema.TaggedEnum({
   Authenticated: {},
   ClickedAuthenticate: {},
+  ClickedOpenCharts: {},
   ClickedOpenComposer: {},
   ClickedSyncFeed: {},
   CreatedTask: {},
@@ -40,6 +43,7 @@ export const AppMessageSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
+  RequestedCloseCharts: {},
   RequestedCloseComposer: {},
   SelectedAuthMode: { mode: AuthModeSchema },
   SelectedDraftPriority: { priority: PrioritySchema },
@@ -81,6 +85,7 @@ export const App = Html.component({
     filter: "all" as const,
     hapticsEnabled: true,
     password: Redacted.make(""),
+    screen: "tasks" as const,
     syncCycle: 1,
     taskError: "",
   }),
@@ -95,6 +100,7 @@ export const App = Html.component({
       ),
 
     ClickedAuthenticate: ($) => $.model,
+    ClickedOpenCharts: ($) => $.evolve({ screen: "charts" as const }),
 
     ClickedOpenComposer: ($) =>
       $.evolve({
@@ -160,6 +166,8 @@ export const App = Html.component({
           style: "warning",
         })
       ),
+
+    RequestedCloseCharts: ($) => $.evolve({ screen: "tasks" as const }),
 
     RequestedCloseComposer: ($) =>
       $.evolve({ composerOpen: false }).run(
@@ -239,9 +247,19 @@ export const App = Html.component({
       });
     }
 
+    if (model.screen === "charts") {
+      return ChartsPage(h, {
+        key: "charts",
+        onEmit: {
+          RequestedClose: () => AppMessageSchema.RequestedCloseCharts(),
+        },
+      });
+    }
+
     return TasksPageNoDeps(h, {
       key: "tasks",
       onEmit: {
+        ClickedOpenCharts: () => AppMessageSchema.ClickedOpenCharts(),
         ClickedOpenComposer: () => AppMessageSchema.ClickedOpenComposer(),
         ClickedSyncFeed: () => AppMessageSchema.ClickedSyncFeed(),
         CreatedTask: () => AppMessageSchema.CreatedTask(),

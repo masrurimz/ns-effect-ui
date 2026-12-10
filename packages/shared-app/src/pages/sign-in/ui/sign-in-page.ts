@@ -79,7 +79,7 @@ export const SignInPageNoDeps = Html.component({
   view(h) {
     return h.main
       .class(
-        "flex flex-col gap-4 p-4 pb-24 bg-background text-foreground w-full"
+        "grid grid-cols-1 items-start gap-4 w-full max-w-md mx-auto p-4 pb-24 md:pt-12 landscape:max-lg:max-w-3xl landscape:max-lg:grid-cols-2 landscape:max-lg:pt-4 landscape:max-lg:pb-6 bg-background text-foreground"
       )
       .children(
         h.section

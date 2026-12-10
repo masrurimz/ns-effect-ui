@@ -36,6 +36,7 @@ import * as Redacted from "effect/Redacted";
 
 import { parseBenchMode, runBenchMount } from "./bench.ts";
 import type { BenchMode } from "./bench.ts";
+import { ChartCanvasView, runsChartMounts } from "./chart-canvas/index.ts";
 
 declare const __API_BASE_URL__: string;
 
@@ -136,6 +137,10 @@ if (benchMode === null) {
         componentName: APP_TITLE,
         onCopy: copyToNativeClipboard,
       }),
+      host: {
+        elements: { canvas: ChartCanvasView },
+        runsMounts: runsChartMounts,
+      },
       layer: AppLayer,
       title: APP_TITLE,
     }
