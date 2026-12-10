@@ -1,11 +1,12 @@
 import type { Filter, Priority, Task } from "@ns-effect-ui/domain";
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
+import { DateTime } from "effect";
 import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
-import { Switch, VirtualList } from "effect/ui/kit";
+import { Switch, TimeOfDay, VirtualList } from "effect/ui/kit";
 import { ChevronLeft, Plus } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
@@ -19,9 +20,12 @@ import {
   APP_TITLE,
   Chart,
   ChartSpec,
+  DueRowSpan,
   LucideIcon,
   PickerCombobox,
+  PickerDateTime,
   PickerSelect,
+  dueDraftForValue,
   isCompact,
   pickerSurface,
 } from "../../../shared/ui/index.ts";
@@ -46,6 +50,11 @@ export const TasksPagePropsSchema = Schema.Struct({
 export type TasksPageProps = typeof TasksPagePropsSchema.Type;
 
 export const TasksPageModelSchema = Schema.Struct({
+  draftDueAt: Schema.NullOr(Schema.DateTimeUtc),
+  draftDueDate: Schema.NullOr(Schema.DateTimeUtc),
+  draftDueMonth: Schema.DateTimeUtc,
+  draftDueTime: Schema.NullOr(TimeOfDay),
+  dueOpen: Schema.Boolean,
   insetBottom: Schema.Finite,
   insetTop: Schema.Finite,
   keyboardHeight: Schema.Finite,
@@ -81,6 +90,11 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   ClickedOpenCharts: {},
   ClickedOpenComposer: {},
   ClickedSyncFeed: {},
+  CommittedDraftDueDate: {
+    now: Schema.DateTimeUtc,
+    timeZone: Schema.String,
+    value: Schema.NullOr(Schema.DateTimeUtc),
+  },
   CreatedTask: {},
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
@@ -88,9 +102,18 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   InsetsChanged: { bottom: Schema.Finite, top: Schema.Finite },
   KeyboardChanged: { height: Schema.Finite, visible: Schema.Boolean },
   PickedDraftTag: { value: Schema.String },
+  PickedDueDraftDay: {},
   RequestedCloseComposer: {},
+  RequestedCloseDueDate: {
+    now: Schema.DateTimeUtc,
+    timeZone: Schema.String,
+  },
   RequestedClosePriority: {},
   RequestedCloseTag: {},
+  RequestedOpenDueDate: {
+    now: Schema.DateTimeUtc,
+    timeZone: Schema.String,
+  },
   RequestedOpenPriority: {},
   RequestedOpenTag: {},
   SelectedDraftPriority: { priority: PrioritySchema },
@@ -101,6 +124,9 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   ToggledTask: { id: Schema.String },
   UpdatedDraftTag: { value: Schema.String },
   UpdatedDraftTitle: { value: Schema.String },
+  UpdatedDueDraftDate: { date: Schema.NullOr(Schema.DateTimeUtc) },
+  UpdatedDueDraftMonth: { month: Schema.DateTimeUtc },
+  UpdatedDueDraftTime: { time: Schema.NullOr(TimeOfDay) },
   UpdatedTask: {},
 });
 
@@ -142,6 +168,7 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
     composerFormClass: phoneComposer
       ? "flex flex-col gap-4"
       : "flex min-h-0 flex-1 flex-col gap-4 p-5",
+    locale: snapshot?.locale,
     phoneComposer,
     renderAllRows: snapshot?.tracksScroll === false,
     sheetEdgeToEdge: isNative,
@@ -149,18 +176,28 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
       ...compactInput,
       overlayOpen: !phoneComposer,
     }),
+    timeZone: snapshot?.timeZone ?? "UTC",
   };
 };
 
 const priorities: readonly Priority[] = ["high", "normal", "low"];
 
+const epochMonth = DateTime.makeUnsafe("1970-01-01T00:00:00Z");
+
 interface TaskListOptions {
+  readonly locale: string | undefined;
   readonly renderAll: boolean;
   readonly rowPad: string;
   readonly tasks: readonly Task[];
+  readonly timeZone: string;
 }
 
-const TaskRowContent = (h: Html.H<TasksPageMessage>, task: Task) => [
+const TaskRowContent = (
+  h: Html.H<TasksPageMessage>,
+  task: Task,
+  locale: string | undefined,
+  timeZone: string
+) => [
   h.button
     .attr("type", "button")
     .class("flex flex-row items-center gap-3 flex-1 min-w-0 text-left")
@@ -189,7 +226,8 @@ const TaskRowContent = (h: Html.H<TasksPageMessage>, task: Task) => [
                   `${priorityBadgeClass[task.priority]} px-2 py-0.5 rounded-full text-xs font-semibold`
                 )
                 .children(priorityLabel[task.priority]),
-              h.span.class("text-xs text-muted-foreground").children(task.tag)
+              h.span.class("text-xs text-muted-foreground").children(task.tag),
+              DueRowSpan(h, task.dueAt, timeZone, locale)
             )
         )
     ),
@@ -205,7 +243,7 @@ const TaskRowContent = (h: Html.H<TasksPageMessage>, task: Task) => [
 
 const TaskList = (
   h: Html.H<TasksPageMessage>,
-  { renderAll, rowPad, tasks }: TaskListOptions
+  { locale, renderAll, rowPad, tasks, timeZone }: TaskListOptions
 ) =>
   VirtualList(h, {
     props: {
@@ -231,7 +269,7 @@ const TaskList = (
                       ),
                     index,
                   })
-                  .children(...TaskRowContent(h, task)),
+                  .children(...TaskRowContent(h, task, locale, timeZone)),
               ];
         })
       ),
@@ -265,7 +303,16 @@ export const TasksPageNoDeps = Html.component({
 
     return [Head.title(APP_TITLE)];
   },
-  init: () => ({ insetBottom: 0, insetTop: 0, keyboardHeight: 0 }),
+  init: () => ({
+    draftDueAt: null,
+    draftDueDate: null,
+    draftDueMonth: epochMonth,
+    draftDueTime: null,
+    dueOpen: false,
+    insetBottom: 0,
+    insetTop: 0,
+    keyboardHeight: 0,
+  }),
   subscriptions: () => [
     watchKeyboard((state) =>
       TasksPageMessageSchema.KeyboardChanged({
@@ -285,7 +332,25 @@ export const TasksPageNoDeps = Html.component({
     ClickedOpenComposer: ($) =>
       $.emit(TasksPageEventsSchema.ClickedOpenComposer()),
     ClickedSyncFeed: ($) => $.emit(TasksPageEventsSchema.ClickedSyncFeed()),
-    CreatedTask: ($) => $.emit(TasksPageEventsSchema.CreatedTask()),
+    CommittedDraftDueDate: ($, { now, timeZone, value }) => {
+      const draft = dueDraftForValue(value, timeZone, now);
+
+      return $.evolve({
+        draftDueAt: value,
+        draftDueDate: draft.date,
+        draftDueMonth: draft.month,
+        draftDueTime: draft.time,
+        dueOpen: false,
+      });
+    },
+    CreatedTask: ($) =>
+      $.emit(TasksPageEventsSchema.CreatedTask()).evolve({
+        draftDueAt: null,
+        draftDueDate: null,
+        draftDueMonth: epochMonth,
+        draftDueTime: null,
+        dueOpen: false,
+      }),
     DeletedTask: ($, { id }) =>
       $.run(
         DeleteTaskCommand.make({ id }).pipe(
@@ -308,12 +373,38 @@ export const TasksPageNoDeps = Html.component({
       $.evolve({ keyboardHeight: visible ? height : 0 }),
     PickedDraftTag: ($, { value }) =>
       $.emit(TasksPageEventsSchema.PickedDraftTag({ value })),
+    PickedDueDraftDay: ($) => $.model,
     RequestedCloseComposer: ($) =>
-      $.emit(TasksPageEventsSchema.RequestedCloseComposer()),
+      $.emit(TasksPageEventsSchema.RequestedCloseComposer()).evolve({
+        draftDueAt: null,
+        draftDueDate: null,
+        draftDueMonth: epochMonth,
+        draftDueTime: null,
+        dueOpen: false,
+      }),
+    RequestedCloseDueDate: ($, { now, timeZone }) => {
+      const draft = dueDraftForValue($.model.draftDueAt, timeZone, now);
 
+      return $.evolve({
+        draftDueDate: draft.date,
+        draftDueMonth: draft.month,
+        draftDueTime: draft.time,
+        dueOpen: false,
+      });
+    },
     RequestedClosePriority: ($) =>
       $.emit(TasksPageEventsSchema.RequestedClosePriority()),
     RequestedCloseTag: ($) => $.emit(TasksPageEventsSchema.RequestedCloseTag()),
+    RequestedOpenDueDate: ($, { now, timeZone }) => {
+      const draft = dueDraftForValue($.model.draftDueAt, timeZone, now);
+
+      return $.evolve({
+        draftDueDate: draft.date,
+        draftDueMonth: draft.month,
+        draftDueTime: draft.time,
+        dueOpen: true,
+      });
+    },
     RequestedOpenPriority: ($) =>
       $.emit(TasksPageEventsSchema.RequestedOpenPriority()),
     RequestedOpenTag: ($) => $.emit(TasksPageEventsSchema.RequestedOpenTag()),
@@ -332,6 +423,7 @@ export const TasksPageNoDeps = Html.component({
 
       return $.run(
         CreateTaskCommand.make({
+          dueAt: $.model.draftDueAt,
           priority: $.props.draftPriority,
           tag,
           title,
@@ -366,6 +458,9 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.UpdatedDraftTag({ value })),
     UpdatedDraftTitle: ($, { value }) =>
       $.emit(TasksPageEventsSchema.UpdatedDraftTitle({ value })),
+    UpdatedDueDraftDate: ($, { date }) => $.evolve({ draftDueDate: date }),
+    UpdatedDueDraftMonth: ($, { month }) => $.evolve({ draftDueMonth: month }),
+    UpdatedDueDraftTime: ($, { time }) => $.evolve({ draftDueTime: time }),
     UpdatedTask: ($) => $.emit(TasksPageEventsSchema.UpdatedTask()),
   },
   view: (h, model) => {
@@ -395,11 +490,19 @@ export const TasksPageNoDeps = Html.component({
 
     const {
       composerFormClass,
+      locale,
       phoneComposer,
       renderAllRows,
       sheetEdgeToEdge,
       surface,
+      timeZone,
     } = presentationForSnapshot(snapshot);
+
+    const now = DateTime.nowUnsafe();
+
+    const today = DateTime.makeUnsafe(
+      `${DateTime.formatIsoDateUtc(now)}T00:00:00Z`
+    );
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -551,6 +654,45 @@ export const TasksPageNoDeps = Html.component({
             placeholder: "Select priority",
             surface,
             value: h.props.draftPriority,
+          }),
+          PickerDateTime(h, {
+            draftDate: model.draftDueDate,
+            draftMonth: model.draftDueMonth,
+            draftTime: model.draftDueTime,
+            edgeToEdge: sheetEdgeToEdge,
+            id: "draft-due-date-picker",
+            insetBottom: model.insetBottom,
+            keyboardHeight: model.keyboardHeight,
+            label: "Due date",
+            locale,
+            onCommit: (value) =>
+              TasksPageMessageSchema.CommittedDraftDueDate({
+                now,
+                timeZone,
+                value,
+              }),
+            onDayPicked: () => TasksPageMessageSchema.PickedDueDraftDay(),
+            onDraftDate: (date) =>
+              TasksPageMessageSchema.UpdatedDueDraftDate({ date }),
+            onDraftMonth: (month) =>
+              TasksPageMessageSchema.UpdatedDueDraftMonth({ month }),
+            onDraftTime: (time) =>
+              TasksPageMessageSchema.UpdatedDueDraftTime({ time }),
+            onOpenChange: (open) =>
+              open
+                ? TasksPageMessageSchema.RequestedOpenDueDate({
+                    now,
+                    timeZone,
+                  })
+                : TasksPageMessageSchema.RequestedCloseDueDate({
+                    now,
+                    timeZone,
+                  }),
+            open: model.dueOpen,
+            surface,
+            timeZone,
+            today,
+            value: model.draftDueAt,
           })
         ),
         ...(phoneComposer
@@ -779,9 +921,11 @@ export const TasksPageNoDeps = Html.component({
                             'No tasks in this view. Tap "+ New Task" to add one.'
                           )
                       : TaskList(h, {
+                          locale,
                           renderAll: renderAllRows,
                           rowPad,
                           tasks: visibleTasks,
+                          timeZone,
                         }))
                 )
             ),
