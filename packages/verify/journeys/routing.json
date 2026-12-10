@@ -24,7 +24,6 @@
   { "do": "shot", "name": "02-back-to-tasks" },
   { "do": "click", "text": "+ New Task" },
   { "do": "fill", "label": "Milestone Title", "value": "Routing journey task" },
-  { "do": "fill", "label": "Milestone Title", "value": "Routing journey task" },
   { "do": "click", "text": "Create Task" },
   { "do": "expect", "text": "Routing journey task" },
   { "do": "url", "path": "/" },
