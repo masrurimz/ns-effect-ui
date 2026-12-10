@@ -187,7 +187,9 @@ export const DueRowSpan = <Msg>(
 
   return text === null
     ? null
-    : h.span.class("text-xs text-muted-foreground").children(text);
+    : h.span
+        .class("whitespace-nowrap text-xs text-muted-foreground")
+        .children(text);
 };
 
 export interface PickerDateTimeOptions<Msg> {
