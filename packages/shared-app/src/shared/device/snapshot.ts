@@ -8,9 +8,11 @@ const SnapshotSchema = Schema.Struct({
   hostLabel: Schema.String,
   isNative: Schema.Boolean,
   latencyMs: Schema.Finite,
+  pointerCoarse: Schema.Boolean,
   revision: Schema.Finite,
   runtimeLabel: Schema.String,
   status: Schema.String,
+  width: Schema.Finite,
 });
 
 export type Snapshot = typeof SnapshotSchema.Type;
@@ -38,11 +40,15 @@ export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
             hostLabel: info.model,
             isNative: info.isNative,
             latencyMs: info.isNative ? 14 : 22,
+            pointerCoarse: info.isNative
+              ? false
+              : globalThis.matchMedia("(pointer: coarse)").matches,
             revision: cycle + syncCount,
             runtimeLabel: `${info.platform.toUpperCase()} • ${info.osVersion}`,
             status: info.isNative
               ? "Native UI Thread Healthy"
               : "Browser DOM Healthy",
+            width: info.isNative ? 0 : globalThis.innerWidth || 0,
           };
         });
     })

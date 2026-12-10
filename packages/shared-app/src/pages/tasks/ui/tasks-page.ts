@@ -9,6 +9,7 @@ import { Switch } from "effect/ui/kit";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
 import { FetchSnapshot } from "../../../shared/device/index.ts";
+import type { Snapshot } from "../../../shared/device/index.ts";
 import {
   APP_TITLE,
   Chart,
@@ -110,6 +111,24 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
   ["done", "Done"],
 ];
 
+const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
+  const isNative = snapshot?.isNative === true;
+
+  const width = snapshot?.width ?? 0;
+
+  const phoneComposer = isNative || width < 768;
+
+  return {
+    phoneComposer,
+    surface: pickerSurface({
+      host: isNative ? "device" : "web",
+      overlayOpen: !phoneComposer,
+      pointer: snapshot?.pointerCoarse === true ? "coarse" : "fine",
+      width,
+    }),
+  };
+};
+
 const priorities: readonly Priority[] = ["high", "normal", "low"];
 
 export const TasksPageNoDeps = Html.component({
@@ -163,6 +182,8 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.DeletedTaskSucceeded()),
     FailedTask: ($, { reason }) =>
       $.emit(TasksPageEventsSchema.FailedTask({ reason })),
+    PickedDraftTag: ($, { value }) =>
+      $.emit(TasksPageEventsSchema.PickedDraftTag({ value })),
     RequestedCloseComposer: ($) =>
       $.emit(TasksPageEventsSchema.RequestedCloseComposer()),
 
@@ -172,8 +193,6 @@ export const TasksPageNoDeps = Html.component({
     RequestedOpenPriority: ($) =>
       $.emit(TasksPageEventsSchema.RequestedOpenPriority()),
     RequestedOpenTag: ($) => $.emit(TasksPageEventsSchema.RequestedOpenTag()),
-    PickedDraftTag: ($, { value }) =>
-      $.emit(TasksPageEventsSchema.PickedDraftTag({ value })),
     SelectedDraftPriority: ($, { priority }) =>
       $.emit(TasksPageEventsSchema.SelectedDraftPriority({ priority })),
     SelectedFilter: ($, { filter }) =>
@@ -250,21 +269,7 @@ export const TasksPageNoDeps = Html.component({
       ? h.queries.snapshot.value
       : undefined;
 
-    const host = snapshot?.isNative === true ? "device" : "web";
-    const width =
-      typeof globalThis.innerWidth === "number" ? globalThis.innerWidth : 0;
-    const pointer: "coarse" | "fine" =
-      typeof globalThis.matchMedia === "function" &&
-      globalThis.matchMedia("(pointer: coarse)").matches
-        ? "coarse"
-        : "fine";
-    const phoneComposer = host === "device" || width < 768;
-    const surface = pickerSurface({
-      host,
-      overlayOpen: !phoneComposer,
-      pointer,
-      width,
-    });
+    const { phoneComposer, surface } = presentationForSnapshot(snapshot);
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -307,6 +312,7 @@ export const TasksPageNoDeps = Html.component({
       label: tag,
       value: tag,
     }));
+
     const composerForm = h.form
       .class("flex flex-col gap-4 p-5")
       .on("submit", TasksPageMessageSchema.SubmittedComposer())
@@ -398,18 +404,23 @@ export const TasksPageNoDeps = Html.component({
               .children("Create Task")
           )
       );
-    const composerNode = phoneComposer
-      ? h.props.composerOpen
+
+    let composerNode;
+
+    if (phoneComposer) {
+      composerNode = h.props.composerOpen
         ? h.section.id("task-composer").class("w-full").children(composerForm)
-        : undefined
-      : h.dialog
-          .id("task-composer-dialog")
-          .modal(h.props.composerOpen)
-          .class(
-            "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
-          )
-          .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
-          .children(composerForm);
+        : undefined;
+    } else {
+      composerNode = h.dialog
+        .id("task-composer-dialog")
+        .modal(h.props.composerOpen)
+        .class(
+          "p-0 rounded-2xl bg-card text-card-foreground border border-border w-full max-w-md"
+        )
+        .on("cancel", TasksPageMessageSchema.RequestedCloseComposer())
+        .children(composerForm);
+    }
 
     if (phoneComposer && h.props.composerOpen) {
       return h.main

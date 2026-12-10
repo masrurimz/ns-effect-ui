@@ -49,6 +49,7 @@ export const PickerSelect = <Msg>(
       )
       .on("click", options.onOpenChange(true))
       .children(current?.label ?? options.placeholder ?? "");
+
     const sheet = h.dialog
       .attr("data-presentation", "sheet")
       .modal(options.open)
@@ -66,6 +67,7 @@ export const PickerSelect = <Msg>(
                   ? "rounded-lg px-3 py-3 text-left text-sm opacity-50"
                   : "rounded-lg px-3 py-3 text-left text-sm hover:bg-accent"
               );
+
             const picked =
               item.disabled === true
                 ? row

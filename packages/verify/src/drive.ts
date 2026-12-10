@@ -125,6 +125,7 @@ const perform = async (step: StepValue): Promise<string> => {
 
       return "ok";
     }
+
     case "viewport": {
       await page.setViewportSize({ height: step.height, width: step.width });
 
