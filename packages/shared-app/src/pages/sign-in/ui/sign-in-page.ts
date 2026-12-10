@@ -132,6 +132,7 @@ export const SignInPageNoDeps = Html.component({
                     .children("Email"),
                   h.input
                     .id("email-input")
+                    .attr("aria-label", "Email")
                     .attr("name", "email")
                     .attr("type", "email")
                     .attr("autocomplete", "email")
@@ -189,9 +190,7 @@ export const SignInPageNoDeps = Html.component({
                   .class(
                     "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
                   )
-                  .children(
-                    h.props.authMode === "sign-in" ? "Sign in" : "Sign up"
-                  )
+                  .children("Continue")
               )
           )
       );

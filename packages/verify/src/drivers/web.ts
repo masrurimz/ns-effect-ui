@@ -1,0 +1,90 @@
+import { existsSync } from "node:fs";
+
+import { chromium } from "playwright-core";
+import type { Locator } from "playwright-core";
+
+import type { Driver, RunPorts, TargetValue } from "../journey.ts";
+
+const fail = (message: string): never => {
+  console.error(message);
+  process.exit(1);
+};
+
+export const createWebDriver = async ({
+  webPort,
+}: RunPorts): Promise<Driver> => {
+  const base = `http://127.0.0.1:${webPort}`;
+
+  const executablePath = process.env.VERIFY_BROWSER;
+
+  if (executablePath === undefined && !existsSync(chromium.executablePath())) {
+    fail(
+      "No Playwright Chromium. Set VERIFY_BROWSER=/usr/bin/chromium or run: bunx playwright-core install chromium"
+    );
+  }
+
+  const browser = await chromium.launch(
+    executablePath === undefined ? {} : { executablePath }
+  );
+
+  const page = await browser.newPage({
+    viewport: { height: 900, width: 1280 },
+  });
+
+  const consoleErrors: string[] = [];
+
+  page.on("console", (message) => {
+    if (message.type() === "error") {
+      consoleErrors.push(message.text());
+    }
+  });
+
+  page.on("pageerror", (error) => {
+    consoleErrors.push(error.message);
+  });
+
+  const locate = (target: TargetValue): Locator =>
+    target.label === undefined
+      ? page.getByText(target.text ?? "", { exact: true })
+      : page.getByLabel(target.label, { exact: true });
+
+  return {
+    click: async (target) => {
+      await locate(target).click({ timeout: 10_000 });
+    },
+    close: async () => {
+      await browser.close();
+    },
+    errors: () => Promise.resolve([...consoleErrors]),
+    expect: async (target, has) => {
+      const locator = locate(target);
+
+      await locator.first().waitFor({ state: "visible", timeout: 10_000 });
+
+      if (has !== undefined) {
+        const matched = locator.filter({ hasText: has }).first();
+
+        await matched.waitFor({ state: "visible", timeout: 10_000 });
+
+        return `text "${(await matched.textContent()) ?? ""}"`;
+      }
+
+      return "visible";
+    },
+    expectGone: async (target) => {
+      await locate(target).waitFor({ state: "detached", timeout: 10_000 });
+    },
+    fill: async (target, value) => {
+      await locate(target).fill(value, { timeout: 10_000 });
+    },
+    goto: async (path) => {
+      await page.goto(`${base}${path}`);
+    },
+    reload: async () => {
+      await page.reload();
+    },
+    shot: async (file) => {
+      await page.screenshot({ fullPage: true, path: file });
+    },
+  };
+};

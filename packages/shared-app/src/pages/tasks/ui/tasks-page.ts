@@ -316,6 +316,7 @@ export const TasksPageNoDeps = Html.component({
                   .children("Tasks"),
                 h.p
                   .id("stat-total")
+                  .attr("aria-label", "Total tasks")
                   .class("text-2xl font-bold text-foreground")
                   .children(String(total))
               ),
@@ -326,9 +327,10 @@ export const TasksPageNoDeps = Html.component({
               .children(
                 h.span
                   .class("text-xs font-medium text-muted-foreground")
-                  .children("Done"),
+                  .children("Completed"),
                 h.p
                   .id("stat-done")
+                  .attr("aria-label", "Completed tasks")
                   .class("text-2xl font-bold text-brand")
                   .children(String(completed))
               ),
@@ -492,7 +494,7 @@ export const TasksPageNoDeps = Html.component({
                       props: {
                         categoryKey: "priority",
                         config: {
-                          done: { label: "Done", tone: "chart-2" },
+                          done: { label: "Completed", tone: "chart-2" },
                           open: { label: "Open", tone: "chart-1" },
                         },
                         data: priorityRows,
@@ -682,10 +684,12 @@ export const TasksPageNoDeps = Html.component({
                   ),
                 h.div.class("flex flex-col gap-1.5").children(
                   h.label
+                    .attr("for", "draft-title-input")
                     .class("text-xs font-semibold text-muted-foreground")
                     .children("Milestone Title"),
                   h.input
                     .id("draft-title-input")
+                    .attr("aria-label", "Milestone Title")
                     .attr("name", "title")
                     .attr("placeholder", "e.g. Ship Effect UI on iOS")
                     .class(
@@ -698,10 +702,12 @@ export const TasksPageNoDeps = Html.component({
                 ),
                 h.div.class("flex flex-col gap-1.5").children(
                   h.label
+                    .attr("for", "draft-tag-input")
                     .class("text-xs font-semibold text-muted-foreground")
                     .children("Category Tag"),
                   h.input
                     .id("draft-tag-input")
+                    .attr("aria-label", "Category Tag")
                     .attr("name", "tag")
                     .attr("placeholder", "Core, Layout, Platform...")
                     .class(

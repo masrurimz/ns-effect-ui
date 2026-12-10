@@ -25,7 +25,7 @@ The repo follows the Testing Trophy. Static checks run on everything. Integratio
 | Oracle, inside integration | Two implementations of one rule that disagree on generated inputs | `*.oracle.test.ts` | `check`, CI `test` |
 | End to end | A user flow broken across the web app, the API and the database | `packages/verify/journeys/` | `proof`, CI `journeys` |
 
-CI builds the Android and iOS apps and never launches them. Desktop hosts have no driver. A proof says nothing about native or desktop behavior.
+CI builds the Android and iOS apps. It launches only the Android bench, never the journeys. Android journeys run locally by command. iOS and desktop hosts have no driver. A proof says nothing about native or desktop behavior.
 
 ## Pick the test for a change
 
@@ -154,7 +154,7 @@ When a change touches code a model covers, `bun run proof` runs that model and i
 
 ## End to end journeys
 
-A journey drives the real web app in Chromium against its own API and its own Postgres container, on free ports. It never touches a dev stack or another run. `bun run proof` starts the stack, runs the journeys, and stops the stack. Use the commands below to drive one journey or to debug one.
+A journey drives the real app against its own API and its own Postgres container, on free ports. It never touches a dev stack or another run. The same journey file runs on the web in Chromium (Playwright) and on Android in an emulator ([agent-device](https://agent-device.dev)). `bun run proof` starts the stack, runs the journeys on the web, and stops the stack. Use the commands below to drive one journey or to debug one.
 
 ```sh
 bun packages/verify/src/stack.ts up <run>
@@ -166,21 +166,36 @@ bun packages/verify/src/stack.ts down <run>
 - `up` starts `postgres:17-alpine` on tmpfs, migrates, starts the API as the `ns_app` role and Vite pointed at that API. It prints `READY` only after `/api/health` answers through the Vite proxy. The database starts empty.
 - `doctor` is read-only. Every line must say `OK`. Run it first when a step looks wrong.
 - `down` stops only this run's processes and container. Evidence stays. Run it after a failed attempt, because `up` refuses a stale run.
-- Without `VERIFY_BROWSER`, the driver uses Playwright's Chromium from `bunx playwright-core install chromium`.
+- Without `VERIFY_BROWSER`, the web driver uses Playwright's Chromium from `bunx playwright-core install chromium`.
 
-A journey file is a JSON array of steps, run in a fresh browser with no stored session.
+On Android, add `android` after the run. Build the journey APK once per app change, boot one emulator, then run the journeys against a stack as above.
+
+```sh
+cd apps/mobile && bun run ns package-manager set bun
+JAVA_HOME=$HOME/.local/share/mise/installs/java/zulu-21 PATH=$JAVA_HOME/bin:$PATH API_BASE_URL=http://127.0.0.1:43100 bun run ns build android --copy-to ../../.verify/android/app.apk
+$ANDROID_HOME/emulator/emulator -avd <avd> -gpu angle_indirect -no-snapshot-save -read-only -no-audio -no-window -no-boot-anim
+bun packages/verify/src/drive.ts packages/verify/journeys/create-task.json <run> android
+```
+
+- The APK calls the API on device port 43100. The driver maps that port to the run's API with `adb reverse` and removes the mapping at the end.
+- The driver reinstalls the APK, so every journey starts with empty app data. `goto` accepts only `/`. `reload` relaunches the app.
+- The driver sets the display to 1080x2400 at density 420 and resets it at the end. Narrower screens overflow MasonKit rows.
+- `VERIFY_APK` overrides the APK path. `VERIFY_ANDROID_SERIAL` picks a device when more than one is booted.
+- Without `ns package-manager set bun`, the build fails with `Cannot find module 'picocolors'`.
+
+A journey file is a JSON array of steps, run in a fresh browser or a freshly installed app with no stored session.
 
 | Step | Fields | Meaning |
 | --- | --- | --- |
 | `goto` | `path` | Open a path on the run's web origin |
 | `reload` | | Reload the page |
-| `click` | `id`, `label` or `text` | Click by element id, accessible label, or exact text |
+| `click` | `label` or `text` | Click by accessible name or exact visible text |
 | `fill` | target, `value` | Type into an input |
 | `expect` | target, optional `has`, optional `gone` | Wait until visible, until it holds text, or until it disappears |
 | `sql` | `query`, `equals` | Read Postgres as the owner and compare the single value |
 | `shot` | `name` | Save a full-page screenshot |
 
-The driver writes `artifacts/verify/<run>/<journey>/` with `steps.log`, one PNG per `shot`, `failed-NN.png` on failure, and the browser console errors. A journey proves a write only with a `reload` and a `sql` read of the stored row, never with the counter alone. Set state through journey steps, never through API or database writes. Report every console error.
+The driver writes `artifacts/verify/<run>/<journey>/` with `steps.log`, one PNG per `shot`, `failed-NN.png` on failure, and the console errors (browser console on the web, error lines of the app log on Android). A journey proves a write only with a `reload` and a `sql` read of the stored row, never with the counter alone. Set state through journey steps, never through API or database writes. Report every console error.
 
 | Journey | What it shows | Needs |
 | --- | --- | --- |
@@ -188,9 +203,11 @@ The driver writes `artifacts/verify/<run>/<journey>/` with `steps.log`, one PNG 
 | `tenant-isolation` | A second user sees an empty list while the first user's task exists in the database | `create-task`, task not yet deleted |
 | `toggle-delete-task` | Sign-in, toggling done, the `Done` filter, deleting the task | `create-task` |
 
-- Use the ids the app sets, such as `auth-mode-sign-up`, `email-input`, `submit-auth-btn`, `new-task-btn`, `draft-title-input`, `submit-task-btn`, `stat-total`, `stat-done`, `filter-done`, `auth-error`. A button with only an `aria-label` takes `label`, such as `Delete Verify the web journey`.
+- Target what a person sees or hears, never an element id. Ids do not reach the Android accessibility tree. Visible text takes `text`, such as `Sign up`, `Continue`, `+ New Task`, `Create Task`, `Done`. A field or a value takes `label`, such as `Email`, `Password`, `Milestone Title`, `Total tasks`, `Completed tasks`, `Delete Verify the web journey`.
+- A target must match one element on every platform. When two elements share a name, change the copy or add an `aria-label` that contains the visible text. Never put an `aria-label` on a password field, because Android copies the field's text into the label.
+- On Android, a labelled element that also shows text is named `label. text`. The driver accepts that form.
 - Clicking a task title toggles it. There is no checkbox to target.
-- `stat-total` counts the current user's tasks only. Use `sql` to see every tenant's rows.
+- `Total tasks` counts the current user's tasks only. Use `sql` to see every tenant's rows.
 - Sign-up with an existing email stays on the auth screen. A reused run fails `create-task` for that reason. Start a new run.
 
 To add a journey, write the steps from the user's side and run it. Change one `has` or `equals` to a wrong value and see `FAILED`, then change it back. Add the journey to the coverage list with its `needs`.

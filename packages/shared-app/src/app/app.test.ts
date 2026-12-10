@@ -97,7 +97,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
 
         yield* play.expect(byId("email-input")).toExist();
         yield* play.expect(byId("password-input")).toExist();
-        yield* play.expect(byId("submit-auth-btn")).toHaveText("Sign in");
+        yield* play.expect(byId("submit-auth-btn")).toHaveText("Continue");
       })
     );
     it.effect("opens the charts gallery and returns to tasks", () =>
