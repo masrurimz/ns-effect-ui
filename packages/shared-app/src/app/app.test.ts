@@ -153,7 +153,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
       })
     );
 
-    it.effect("shows priority and due-date pickers in the composer", () =>
+    it.effect("shows priority select and tag combobox in the composer", () =>
       Effect.gen(function* test() {
         hapticsLog.length = 0;
         const play = yield* Play.make(App, {});
@@ -162,8 +162,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
         yield* play.click(byId("new-task-btn"));
 
         yield* play.expect(byId("draft-priority-select")).toHaveText(/Normal/u);
-        yield* play.expect(Locator.attr("aria-label", "Due date")).toExist();
-        yield* play.expect(byId("draft-due-date")).toHaveText("No due date");
+        yield* play.expect(byId("draft-tag-combobox")).toExist();
       })
     );
 

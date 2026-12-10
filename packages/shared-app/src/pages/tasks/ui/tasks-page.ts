@@ -1,6 +1,5 @@
 import type { Filter, Priority } from "@ns-effect-ui/domain";
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
-import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -13,7 +12,7 @@ import { FetchSnapshot } from "../../../shared/device/index.ts";
 import {
   APP_TITLE,
   BarChart,
-  PickerDatePicker,
+  PickerCombobox,
   PickerSelect,
   pickerSurface,
 } from "../../../shared/ui/index.ts";
@@ -24,17 +23,14 @@ import { ToggleTaskCommand } from "./toggle-task.ts";
 export const TasksPagePropsSchema = Schema.Struct({
   compactMode: Schema.Boolean,
   composerOpen: Schema.Boolean,
-  draftDueDate: Schema.NullOr(Schema.DateTimeUtc),
   draftPriority: PrioritySchema,
   draftTag: Schema.String,
   draftTitle: Schema.String,
-  dueDateOpen: Schema.Boolean,
-  dueMonth: Schema.DateTimeUtc,
-  dueToday: Schema.DateTimeUtc,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
   priorityOpen: Schema.Boolean,
   syncCycle: Schema.Finite,
+  tagOpen: Schema.Boolean,
   taskError: Schema.String,
 });
 
@@ -51,12 +47,10 @@ export const TasksPageEventsSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
-  RequestedCloseDueDate: {},
   RequestedClosePriority: {},
-  RequestedDueMonth: { month: Schema.DateTimeUtc },
-  RequestedOpenDueDate: {},
+  RequestedCloseTag: {},
   RequestedOpenPriority: {},
-  SelectedDraftDueDate: { date: Schema.NullOr(Schema.DateTimeUtc) },
+  RequestedOpenTag: {},
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   ToggledCompactMode: { checked: Schema.Boolean },
@@ -76,12 +70,10 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
-  RequestedCloseDueDate: {},
   RequestedClosePriority: {},
-  RequestedDueMonth: { month: Schema.DateTimeUtc },
-  RequestedOpenDueDate: {},
+  RequestedCloseTag: {},
   RequestedOpenPriority: {},
-  SelectedDraftDueDate: { date: Schema.NullOr(Schema.DateTimeUtc) },
+  RequestedOpenTag: {},
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   SubmittedComposer: {},
@@ -168,18 +160,12 @@ export const TasksPageNoDeps = Html.component({
     RequestedCloseComposer: ($) =>
       $.emit(TasksPageEventsSchema.RequestedCloseComposer()),
 
-    RequestedCloseDueDate: ($) =>
-      $.emit(TasksPageEventsSchema.RequestedCloseDueDate()),
     RequestedClosePriority: ($) =>
       $.emit(TasksPageEventsSchema.RequestedClosePriority()),
-    RequestedDueMonth: ($, { month }) =>
-      $.emit(TasksPageEventsSchema.RequestedDueMonth({ month })),
-    RequestedOpenDueDate: ($) =>
-      $.emit(TasksPageEventsSchema.RequestedOpenDueDate()),
+    RequestedCloseTag: ($) => $.emit(TasksPageEventsSchema.RequestedCloseTag()),
     RequestedOpenPriority: ($) =>
       $.emit(TasksPageEventsSchema.RequestedOpenPriority()),
-    SelectedDraftDueDate: ($, { date }) =>
-      $.emit(TasksPageEventsSchema.SelectedDraftDueDate({ date })),
+    RequestedOpenTag: ($) => $.emit(TasksPageEventsSchema.RequestedOpenTag()),
     SelectedDraftPriority: ($, { priority }) =>
       $.emit(TasksPageEventsSchema.SelectedDraftPriority({ priority })),
     SelectedFilter: ($, { filter }) =>
@@ -299,6 +285,11 @@ export const TasksPageNoDeps = Html.component({
         priority: priorityLabel[priority],
       };
     });
+
+    const tagItems = [...new Set(tasks.map((task) => task.tag))].map((tag) => ({
+      label: tag,
+      value: tag,
+    }));
 
     return h.main
       .class(
@@ -722,22 +713,24 @@ export const TasksPageNoDeps = Html.component({
                       TasksPageMessageSchema.UpdatedDraftTitle({ value })
                     )
                 ),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .class("text-xs font-semibold text-muted-foreground")
-                    .children("Category Tag"),
-                  h.input
-                    .id("draft-tag-input")
-                    .attr("name", "tag")
-                    .attr("placeholder", "Core, Layout, Platform...")
-                    .class(
-                      "w-full px-3 py-2.5 rounded-xl bg-background text-foreground border border-border text-sm"
-                    )
-                    .value(h.props.draftTag)
-                    .on("input", ({ value }) =>
-                      TasksPageMessageSchema.UpdatedDraftTag({ value })
-                    )
-                ),
+                PickerCombobox(h, {
+                  id: "draft-tag-combobox",
+                  items: tagItems,
+                  label: "Category Tag",
+                  onInputValue: (value) =>
+                    TasksPageMessageSchema.UpdatedDraftTag({ value }),
+                  onOpenChange: (open) =>
+                    open
+                      ? TasksPageMessageSchema.RequestedOpenTag()
+                      : TasksPageMessageSchema.RequestedCloseTag(),
+                  onPicked: (value) =>
+                    TasksPageMessageSchema.UpdatedDraftTag({ value }),
+                  open: h.props.tagOpen,
+                  placeholder: "Core, Layout, Platform...",
+                  surface,
+                  text: h.props.draftTag,
+                  value: h.props.draftTag,
+                }),
                 PickerSelect(h, {
                   id: "draft-priority-select",
                   items: priorities.map((priority) => ({
@@ -758,36 +751,6 @@ export const TasksPageNoDeps = Html.component({
                   surface,
                   value: h.props.draftPriority,
                 }),
-                h.div.class("flex flex-col gap-1.5").children(
-                  h.label
-                    .class("text-xs font-semibold text-muted-foreground")
-                    .children("Due date"),
-                  PickerDatePicker(h, {
-                    label: "Due date",
-                    locale: "en-GB",
-                    month: h.props.dueMonth,
-                    onMonthChange: (month) =>
-                      TasksPageMessageSchema.RequestedDueMonth({ month }),
-                    onOpenChange: (open) =>
-                      open
-                        ? TasksPageMessageSchema.RequestedOpenDueDate()
-                        : TasksPageMessageSchema.RequestedCloseDueDate(),
-                    onPicked: (date) =>
-                      TasksPageMessageSchema.SelectedDraftDueDate({ date }),
-                    open: h.props.dueDateOpen,
-                    surface,
-                    today: h.props.dueToday,
-                    value: h.props.draftDueDate,
-                  }),
-                  h.p
-                    .id("draft-due-date")
-                    .class("text-xs text-muted-foreground")
-                    .children(
-                      h.props.draftDueDate === null
-                        ? "No due date"
-                        : `Due ${DateTime.formatUtc(h.props.draftDueDate).slice(0, 10)}`
-                    )
-                ),
                 h.div
                   .class("flex flex-row items-center justify-end gap-2 mt-1")
                   .children(
