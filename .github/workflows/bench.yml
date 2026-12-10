@@ -23,10 +23,10 @@ jobs:
           run_id="$WORKFLOW_RUN_ID"
           head_sha="$WORKFLOW_HEAD_SHA"
           if [ -z "$run_id" ]; then
-            read -r run_id head_sha <<< "$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId,headSha --jq '.[0] | [(.databaseId // empty | tostring), (.headSha // empty)] | @tsv')"
+            read -r run_id head_sha <<< "$(gh run list --workflow native.yml --branch main --status success --limit 1 --json databaseId,headSha --jq '.[0] | [(.databaseId // empty | tostring), (.headSha // empty)] | @tsv')"
           fi
           if [ -z "$run_id" ] || [ -z "$head_sha" ]; then
-            echo "::error::No successful CI run on main was found."
+            echo "::error::No successful Native builds run on main was found. Start native.yml on main first."
             exit 1
           fi
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
