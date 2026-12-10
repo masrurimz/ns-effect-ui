@@ -326,6 +326,8 @@ export interface RunOptions<V extends View.Elements, RF = never, Events = unknow
   readonly title?: string | undefined
   /** Hides the `ActionBar`, for apps that draw their own header. Defaults to `false`. */
   readonly actionBarHidden?: boolean | undefined
+  /** Configures the default page before its native view is created. */
+  readonly onPage?: ((page: Page) => void) | undefined
   /** MasonKit's CSS preflight (`box-sizing: border-box`, zero margins). Defaults to `true`. */
   readonly preflight?: boolean | undefined
   /** Class names for the root scroll container. Defaults to `mason-root`. */
@@ -1103,6 +1105,7 @@ export const run = <
       frame.navigate({
         create: () => {
           const page = new Page()
+          options?.onPage?.(page)
           page.actionBarHidden = options?.actionBarHidden ?? false
           if (options?.title && page.actionBar) page.actionBar.title = options.title
 
