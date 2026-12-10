@@ -12,9 +12,10 @@ export type {
 
 export * from "./effectcn/index.ts"; // oxlint-disable-line oxc/no-barrel-file -- the shared/ui slice public API re-exports the imported kit
 
-export { pickerSurface } from "./picker-surface.ts";
+export { isCompact, pickerSurface } from "./picker-surface.ts";
 
 export type {
+  PickerCompactInput,
   PickerSurfaceInput,
   PickerSurfaceKind,
 } from "./picker-surface.ts";

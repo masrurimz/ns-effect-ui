@@ -22,6 +22,7 @@ import {
   LucideIcon,
   PickerCombobox,
   PickerSelect,
+  isCompact,
   pickerSurface,
 } from "../../../shared/ui/index.ts";
 import { CreateTaskCommand } from "./create-task.ts";
@@ -126,9 +127,16 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
 const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
   const isNative = snapshot?.isNative === true;
 
-  const width = snapshot?.width ?? 0;
+  const compactInput = {
+    host: isNative ? ("device" as const) : ("web" as const),
+    pointer:
+      snapshot?.pointerCoarse === true
+        ? ("coarse" as const)
+        : ("fine" as const),
+    width: snapshot?.width ?? 0,
+  };
 
-  const phoneComposer = isNative || width < 768;
+  const phoneComposer = isCompact(compactInput);
 
   return {
     composerFormClass: phoneComposer
@@ -137,10 +145,8 @@ const presentationForSnapshot = (snapshot: Snapshot | undefined) => {
     phoneComposer,
     sheetEdgeToEdge: isNative,
     surface: pickerSurface({
-      host: isNative ? "device" : "web",
+      ...compactInput,
       overlayOpen: !phoneComposer,
-      pointer: snapshot?.pointerCoarse === true ? "coarse" : "fine",
-      width,
     }),
   };
 };
@@ -741,7 +747,7 @@ export const TasksPageNoDeps = Html.component({
                                 .attr("type", "button")
                                 .attr("aria-label", `Delete ${task.title}`)
                                 .class(
-                                  "shrink-0 px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold max-md:min-h-11"
+                                  "flex shrink-0 items-center justify-center px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold max-md:size-11 max-md:rounded-full"
                                 )
                                 .on(
                                   "click",

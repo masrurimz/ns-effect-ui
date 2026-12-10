@@ -1,24 +1,22 @@
 export type PickerSurfaceKind = "inline" | "popover" | "sheet";
 
-export interface PickerSurfaceInput {
+export interface PickerCompactInput {
   readonly host: "device" | "web";
-  readonly overlayOpen: boolean;
   readonly pointer: "coarse" | "fine";
   readonly width: number;
 }
+
+export interface PickerSurfaceInput extends PickerCompactInput {
+  readonly overlayOpen: boolean;
+}
+
+export const isCompact = (input: PickerCompactInput): boolean =>
+  input.host === "device" || input.width < 768 || input.pointer === "coarse";
 
 export const pickerSurface = (input: PickerSurfaceInput): PickerSurfaceKind => {
   if (input.overlayOpen) {
     return "inline";
   }
 
-  if (
-    input.host === "device" ||
-    input.width < 768 ||
-    input.pointer === "coarse"
-  ) {
-    return "sheet";
-  }
-
-  return "popover";
+  return isCompact(input) ? "sheet" : "popover";
 };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { pickerSurface } from "./picker-surface.ts";
+import { isCompact, pickerSurface } from "./picker-surface.ts";
 
 describe("pickerSurface", () => {
   it("unfolds inline when an overlay is already open, on every host", () => {
@@ -58,5 +58,30 @@ describe("pickerSurface", () => {
         width: 768,
       })
     ).toBe("popover");
+  });
+
+  it("is compact on device hosts, below 768, and coarse pointers at any width", () => {
+    expect(isCompact({ host: "device", pointer: "fine", width: 1440 })).toBe(
+      true
+    );
+    expect(isCompact({ host: "web", pointer: "fine", width: 767 })).toBe(true);
+    expect(isCompact({ host: "web", pointer: "coarse", width: 1024 })).toBe(
+      true
+    );
+    expect(isCompact({ host: "web", pointer: "fine", width: 768 })).toBe(false);
+    expect(isCompact({ host: "web", pointer: "fine", width: 1440 })).toBe(
+      false
+    );
+  });
+
+  it("gives a coarse 1024 tablet the page composer surface", () => {
+    expect(
+      pickerSurface({
+        host: "web",
+        overlayOpen: false,
+        pointer: "coarse",
+        width: 1024,
+      })
+    ).toBe("sheet");
   });
 });

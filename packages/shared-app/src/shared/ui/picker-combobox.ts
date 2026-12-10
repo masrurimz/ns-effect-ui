@@ -249,15 +249,25 @@ export const PickerCombobox = <Msg>(
       value: options.value,
     },
     view: (combobox) => {
-      const list = ComboboxList(h, combobox).children(
+      const inlinePanel = options.surface === "inline";
+
+      const list = ComboboxList(
+        h,
+        combobox,
+        inlinePanel ? { class: "p-0" } : {}
+      ).children(
         combobox.items.map((item) => {
           const isUseItem =
             item.value === trimmedText &&
             !options.items.some((original) => original.value === item.value);
 
-          const comboboxItem = ComboboxItem(h, combobox, {
-            value: item.value,
-          });
+          const comboboxItem = ComboboxItem(
+            h,
+            combobox,
+            inlinePanel
+              ? { class: "px-0", value: item.value }
+              : { value: item.value }
+          );
 
           const labelledItem = isUseItem
             ? comboboxItem.attr("aria-label", `+ Use “${trimmedText}”`)
@@ -270,12 +280,29 @@ export const PickerCombobox = <Msg>(
         })
       );
 
-      const popup = ComboboxPopup(h, combobox).children(
+      const titleRow = h.div
+        .class("flex flex-row items-center justify-between gap-2")
+        .children(
+          h.span
+            .class("min-w-0 flex-1 text-sm font-semibold text-foreground")
+            .children(options.label)
+        );
+
+      const popup = ComboboxPopup(
+        h,
+        combobox,
+        inlinePanel
+          ? { class: "w-full gap-3 border-border bg-popover p-3 shadow-none" }
+          : {}
+      ).children(
+        ...(inlinePanel ? [titleRow] : []),
         ComboboxEmpty(h, combobox).children("No matching tag"),
         list
       );
 
-      const positioned = ComboboxPositioner(h, combobox).children(popup);
+      const positioned = ComboboxPositioner(h, combobox, {
+        class: inlinePanel ? "static! mt-2" : "",
+      }).children(popup);
 
       const control = ComboboxInputGroup(h, combobox, {
         class: "w-full min-h-11 rounded-xl",

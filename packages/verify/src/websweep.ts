@@ -32,15 +32,20 @@ const StateSchema = Schema.Struct({ webPort: Schema.Int });
 interface RectInfo {
   readonly bottom: number;
   readonly height: number;
+  readonly inDialog: boolean;
   readonly label: string;
+  readonly leaf: boolean;
   readonly left: number;
   readonly right: number;
+  readonly role: string | null;
   readonly tag: string;
+  readonly textLength: number;
   readonly top: number;
   readonly width: number;
 }
 
 interface StateMetrics {
+  readonly elements: readonly RectInfo[];
   readonly offenders: readonly RectInfo[];
   readonly overflow: readonly RectInfo[];
   readonly scrollWidth: number;
@@ -96,6 +101,8 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
 
     const smallTargets: RectInfo[] = [];
 
+    const elements: RectInfo[] = [];
+
     for (const element of document.querySelectorAll("*")) {
       const rect = element.getBoundingClientRect();
 
@@ -105,19 +112,27 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
 
       const tag = element.tagName.toLowerCase();
 
+      const text = (element.textContent ?? "").trim();
+
       const info: RectInfo = {
         bottom: rect.bottom,
         height: rect.height,
+        inDialog: element.closest("dialog") !== null,
         label:
           element.getAttribute("aria-label") ??
           element.getAttribute("id") ??
-          (element.textContent ?? "").trim().slice(0, 48),
+          text.slice(0, 48),
+        leaf: element.children.length === 0,
         left: rect.left,
         right: rect.right,
+        role: element.getAttribute("role"),
         tag,
+        textLength: text.length,
         top: rect.top,
         width: rect.width,
       };
+
+      elements.push(info);
 
       if (
         (rect.left < -0.5 || rect.right > viewportWidth + 0.5) &&
@@ -146,6 +161,7 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
     }
 
     return {
+      elements,
       offenders,
       overflow,
       scrollWidth: document.documentElement.scrollWidth,
@@ -153,6 +169,30 @@ const metricsFor = async (page: Page): Promise<StateMetrics> =>
       viewportWidth,
     };
   });
+
+const controlTags = {
+  a: true,
+  button: true,
+  input: true,
+  select: true,
+  textarea: true,
+} satisfies Record<string, true>;
+
+const isCandidate = (rect: RectInfo): boolean =>
+  rect.tag !== "canvas" &&
+  rect.tag !== "caption" &&
+  rect.tag !== "td" &&
+  rect.tag !== "th" &&
+  (Object.hasOwn(controlTags, rect.tag) ||
+    rect.role === "button" ||
+    rect.role === "option" ||
+    (rect.leaf && rect.textLength > 0));
+
+const containsBox = (outer: RectInfo, inner: RectInfo): boolean =>
+  outer.left <= inner.left + 0.5 &&
+  outer.right >= inner.right - 0.5 &&
+  outer.top <= inner.top + 0.5 &&
+  outer.bottom >= inner.bottom - 0.5;
 
 const assertState = (
   sink: string[],
@@ -178,10 +218,53 @@ const assertState = (
     for (const rect of metrics.smallTargets) {
       sink.push(`${width} ${state}: target under 44px ${describeRect(rect)}`);
     }
+
+    for (const rect of metrics.elements) {
+      if (
+        rect.tag === "button" &&
+        rect.role !== "switch" &&
+        rect.textLength <= 1 &&
+        Math.abs(rect.width - rect.height) > tolerance
+      ) {
+        sink.push(
+          `${width} ${state}: icon-only button not square ${describeRect(rect)}`
+        );
+      }
+    }
+  }
+
+  const boxes = metrics.elements.filter(isCandidate);
+
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i];
+
+      const b = boxes[j];
+
+      if (a === undefined || b === undefined || a.inDialog !== b.inDialog) {
+        continue;
+      }
+
+      if (containsBox(a, b) || containsBox(b, a)) {
+        continue;
+      }
+
+      const overlapX = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+
+      const overlapY = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+
+      if (overlapX > tolerance && overlapY > tolerance) {
+        sink.push(
+          `${width} ${state}: overlap ${describeRect(a)} x ${describeRect(b)}`
+        );
+      }
+    }
   }
 };
 
 const shot = async (page: Page, width: number, name: string): Promise<void> => {
+  await page.waitForTimeout(200);
+
   await page.screenshot({
     fullPage: false,
     path: path.join(outputDir, `${width}-${name}.png`),
@@ -496,6 +579,133 @@ const runWidth = async (
   };
 };
 
+const runCoarseCell = async (
+  page: Page,
+  base: string
+): Promise<WidthResult> => {
+  const sink: string[] = [];
+
+  const states: Record<string, StateMetrics> = {};
+
+  try {
+    await page.goto(base);
+
+    await page.getByLabel("Email").fill("websweep@example.com");
+
+    await page.getByLabel("Password").fill("verify-password-123");
+
+    await page.getByText("Continue", { exact: true }).click({ force: true });
+
+    await page.locator("#new-task-btn").waitFor();
+
+    await page.getByText(/Rev #/u).first().waitFor();
+
+    const coarse = await page.evaluate(
+      () => matchMedia("(pointer: coarse)").matches
+    );
+
+    check(sink, coarse, "1024 coarse cell: pointer is not coarse");
+
+    await openComposer(page);
+
+    const presentation = await composerPresentation(page);
+
+    check(
+      sink,
+      presentation === "page",
+      `1024 coarse: composer presentation ${presentation}, want page`
+    );
+
+    await captureState(page, sink, states, 1024, "coarse-composer", false);
+
+    await page.waitForTimeout(200);
+
+    await page.screenshot({
+      fullPage: false,
+      path: path.join(outputDir, "1024-coarse-composer.png"),
+    });
+
+    await page.getByLabel("Priority", { exact: true }).click();
+
+    await page.getByLabel("Priority High", { exact: true }).waitFor();
+
+    check(
+      sink,
+      (await sheetLocator(page).count()) === 1,
+      "1024 coarse: priority sheet not open"
+    );
+
+    await assertSheetBounds(page, sink, 1024, "coarse priority");
+
+    await captureState(page, sink, states, 1024, "coarse-priority", false);
+
+    await page.waitForTimeout(200);
+
+    await page.screenshot({
+      fullPage: false,
+      path: path.join(outputDir, "1024-coarse-priority.png"),
+    });
+
+    await page.getByLabel("Priority High", { exact: true }).click();
+
+    await page
+      .getByLabel("Priority High", { exact: true })
+      .waitFor({ state: "hidden" });
+
+    await page.getByLabel("Category Tag search", { exact: true }).click();
+
+    await page
+      .getByLabel("Category Tag search", { exact: true })
+      .last()
+      .fill("NewSweepTag");
+
+    await page.getByLabel("+ Use “NewSweepTag”", { exact: true }).waitFor();
+
+    check(
+      sink,
+      (await sheetLocator(page).count()) === 1,
+      "1024 coarse: tag sheet not open"
+    );
+
+    await assertSheetBounds(page, sink, 1024, "coarse tag");
+
+    await captureState(page, sink, states, 1024, "coarse-tag", false);
+
+    await page.waitForTimeout(200);
+
+    await page.screenshot({
+      fullPage: false,
+      path: path.join(outputDir, "1024-coarse-tag.png"),
+    });
+
+    const useRow = page.getByLabel("+ Use “NewSweepTag”", { exact: true });
+
+    await useRow.scrollIntoViewIfNeeded();
+
+    await useRow.click();
+
+    await cancelComposer(page);
+
+    return {
+      failures: sink,
+      height: 768,
+      presentation,
+      states,
+      width: 1024,
+    };
+  } catch (error) {
+    sink.push(`1024 coarse: ${String(error)}`);
+
+    return {
+      failures: sink,
+      height: 768,
+      presentation: "error",
+      states,
+      width: 1024,
+    };
+  }
+};
+
 const runWidths = async (
   page: Page,
   base: string,
@@ -593,6 +803,30 @@ try {
   await runWidths(page, base, requiredWidths, 0, true, "width");
 
   await runWidths(page, base, probeWidths, 0, false, "probe");
+
+  const coarseContext = await browser.newContext({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { height: 768, width: 1024 },
+  });
+
+  const coarsePage = await coarseContext.newPage();
+
+  coarsePage.on("pageerror", (error) => {
+    failures.push(`page error: ${error.message}`);
+  });
+
+  const coarseResult = await runCoarseCell(coarsePage, base);
+
+  results.push(coarseResult);
+
+  failures.push(...coarseResult.failures);
+
+  console.log(
+    `coarse 1024: ${coarseResult.presentation} ${coarseResult.failures.length} failure(s)`
+  );
+
+  await coarseContext.close();
 } finally {
   await browser.close();
 
