@@ -4,6 +4,8 @@ import { TimeOfDay } from "effect/ui/kit";
 
 import {
   commitDueDraft,
+  draftDateFromText,
+  draftTimeFromText,
   dueDraftForValue,
   dueRowText,
   formatDueAt,
@@ -190,5 +192,26 @@ describe("formatDueAt and dueRowText", () => {
     ).toBe("Due Dec 25, 2026, 9:05 AM");
     expect(dueRowText(null, "Asia/Jakarta", "en-US")).toBeNull();
     expect(dueRowText(undefined, "Asia/Jakarta", "en-US")).toBeNull();
+  });
+});
+
+describe("typed draft text without a blur commit", () => {
+  it("commits the typed 09:05 when Done is tapped before blur", () => {
+    expect(
+      epochOf(
+        commitDueDraft(
+          draftDateFromText("2026-12-25"),
+          draftTimeFromText("09:05"),
+          "Asia/Jakarta"
+        )
+      )
+    ).toBe(epochOf(utc("2026-12-25T02:05:00Z")));
+  });
+
+  it("rejects incomplete or impossible typed text", () => {
+    expect(draftTimeFromText("09:0")).toBeNull();
+    expect(draftTimeFromText("24:00")).toBeNull();
+    expect(draftDateFromText("2026-02-30")).toBeNull();
+    expect(draftDateFromText("25/12/2026")).toBeNull();
   });
 });

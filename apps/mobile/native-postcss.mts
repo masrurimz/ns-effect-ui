@@ -13,12 +13,12 @@ export const dropStartingStyle: Plugin = {
 export const fractionPercentOpacity: Plugin = {
   Once(root) {
     root.walkDecls("opacity", (decl) => {
-      const match = /^([+-]?(?:\d+(?:\.\d+)?|\.\d+))%$/u.exec(
+      const match = /^(?<value>[+-]?(?:\d+(?:\.\d+)?|\.\d+))%$/u.exec(
         decl.value.trim()
       );
 
-      if (match !== null) {
-        decl.value = String(Number.parseFloat(match[1] ?? "0") / 100);
+      if (match?.groups !== undefined) {
+        decl.value = String(Number(match.groups.value ?? "0") / 100);
       }
     });
   },

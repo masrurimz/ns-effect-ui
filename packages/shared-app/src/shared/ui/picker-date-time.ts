@@ -54,18 +54,21 @@ const wallTimeOfDay = (zoned: DateTime.Zoned): TimeOfDayType =>
     `${pad2(DateTime.getPart(zoned, "hour"))}:${pad2(DateTime.getPart(zoned, "minute"))}`
   );
 
-const draftTimeFromText = (text: string): TimeOfDayType | null => {
-  const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/u.exec(text.trim());
+export const draftTimeFromText = (text: string): TimeOfDayType | null => {
+  const match =
+    /^(?<hour>\d{1,2}):(?<minute>\d{2})(?::(?<second>\d{2}))?$/u.exec(
+      text.trim()
+    );
 
-  if (match === null) {
+  if (match?.groups === undefined) {
     return null;
   }
 
-  const hour = Number(match[1]);
+  const hour = Number(match.groups.hour);
 
-  const minute = Number(match[2]);
+  const minute = Number(match.groups.minute);
 
-  const second = Number(match[3] ?? 0);
+  const second = Number(match.groups.second ?? 0);
 
   return hour > 23 || minute > 59 || second > 59
     ? null
@@ -74,20 +77,22 @@ const draftTimeFromText = (text: string): TimeOfDayType | null => {
       );
 };
 
-const draftDateFromText = (text: string): DateTime.Utc | null => {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/u.exec(text.trim());
+export const draftDateFromText = (text: string): DateTime.Utc | null => {
+  const match = /^(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/u.exec(
+    text.trim()
+  );
 
-  if (match === null) {
+  if (match?.groups === undefined) {
     return null;
   }
 
   const parsed = DateTime.makeUnsafe(
-    `${match[1]}-${match[2]}-${match[3]}T00:00:00Z`
+    `${match.groups.year}-${match.groups.month}-${match.groups.day}T00:00:00Z`
   );
 
-  return DateTime.getPartUtc(parsed, "year") === Number(match[1]) &&
-    DateTime.getPartUtc(parsed, "month") === Number(match[2]) &&
-    DateTime.getPartUtc(parsed, "day") === Number(match[3])
+  return DateTime.getPartUtc(parsed, "year") === Number(match.groups.year) &&
+    DateTime.getPartUtc(parsed, "month") === Number(match.groups.month) &&
+    DateTime.getPartUtc(parsed, "day") === Number(match.groups.day)
     ? parsed
     : null;
 };
