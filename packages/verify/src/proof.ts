@@ -90,7 +90,7 @@ const vitestLine = /Tests\s+\d+/u;
 
 const runCheck = (
   entry: Entry,
-  check: Exclude<Check, { readonly kind: "journey" }>
+  check: Exclude<Check, { readonly kind: "journey" | "websweep" }>
 ): Row => {
   const base = { name: entry.id, rule: entry.rule };
 
@@ -115,21 +115,69 @@ const runCheck = (
   };
 };
 
-const runJourneys = (journeys: readonly Entry[]): Row[] => {
+const sweepFailures = (output: string): readonly string[] => {
+  const lines = output.split("\n");
+
+  const start = lines.findIndex((line) => line.trim() === "## Failures");
+
+  if (start === -1) {
+    return [];
+  }
+
+  return lines
+    .slice(start + 1)
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.slice(2))
+    .filter((line) => line !== "None.");
+};
+
+const sweepEvidence = (output: string, ok: boolean): string => {
+  const failures = sweepFailures(output);
+
+  const shown = failures
+    .slice(0, 3)
+    .join("; ")
+    .replaceAll("|", String.raw`\|`);
+
+  const more = failures.length > 3 ? "; ..." : "";
+
+  if (!ok && failures.length === 0) {
+    return `artifacts/verify/websweep/report.md, ${lastMatch(output, /Result:/u)}`;
+  }
+
+  return `artifacts/verify/websweep/report.md, ${failures.length} failure(s)${shown === "" ? "" : `: ${shown}${more}`}`;
+};
+
+const runWebChecks = (entries: readonly Entry[]): Row[] => {
+  const journeys = entries.filter((entry) => entry.check.kind === "journey");
+
+  const sweeps = entries.filter((entry) => entry.check.kind === "websweep");
+
   const up = exec("bun", [path.join(src, "stack.ts"), "up", run]);
 
   if (!up.ok) {
     return [
-      {
+      ...(journeys.length > 0
+        ? [
+            {
+              evidence: `stack.ts up failed, see .verify/${run}/`,
+              name: "stack",
+              ok: false,
+              rule: "The isolated web, API and Postgres stack starts.",
+            },
+          ]
+        : []),
+      ...sweeps.map((entry): Row => ({
         evidence: `stack.ts up failed, see .verify/${run}/`,
-        name: "stack",
+        name: entry.id,
         ok: false,
-        rule: "The isolated web, API and Postgres stack starts.",
-      },
+        rule: entry.rule,
+      })),
     ];
   }
 
-  const rows = journeys.map((entry): Row => {
+  const journeyRows = journeys.map((entry): Row => {
     const drive = exec("bun", [
       path.join(src, "drive.ts"),
       path.join(root, "packages/verify/journeys", `${entry.id}.json`),
@@ -144,9 +192,20 @@ const runJourneys = (journeys: readonly Entry[]): Row[] => {
     };
   });
 
+  const sweepRows = sweeps.map((entry): Row => {
+    const sweep = exec("bun", [path.join(src, "websweep.ts"), run]);
+
+    return {
+      evidence: sweepEvidence(sweep.output, sweep.ok),
+      name: entry.id,
+      ok: sweep.ok,
+      rule: entry.rule,
+    };
+  });
+
   exec("bun", [path.join(src, "stack.ts"), "down", run]);
 
-  return rows;
+  return [...journeyRows, ...sweepRows];
 };
 
 const sourceFile = (file: string): boolean =>
@@ -254,14 +313,18 @@ const plan = (): Plan => {
 
 const { scope, selected, uncovered, ...planned } = plan();
 
-const journeys = selected.filter((entry) => entry.check.kind === "journey");
+const webChecks = selected.filter(
+  (entry) => entry.check.kind === "journey" || entry.check.kind === "websweep"
+);
 
 const rows: readonly Row[] = [
   ...planned.rows,
   ...selected.flatMap((entry) =>
-    entry.check.kind === "journey" ? [] : [runCheck(entry, entry.check)]
+    entry.check.kind === "journey" || entry.check.kind === "websweep"
+      ? []
+      : [runCheck(entry, entry.check)]
   ),
-  ...(journeys.length > 0 ? runJourneys(journeys) : []),
+  ...(webChecks.length > 0 ? runWebChecks(webChecks) : []),
 ];
 
 const [head = "unknown"] = git(["rev-parse", "--short", "HEAD"]);

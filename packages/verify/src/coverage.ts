@@ -5,7 +5,8 @@ export type Check =
       readonly model: string;
       readonly witness: readonly string[];
     }
-  | { readonly kind: "journey"; readonly needs: readonly string[] };
+  | { readonly kind: "journey"; readonly needs: readonly string[] }
+  | { readonly kind: "websweep" };
 
 export interface Entry {
   readonly id: string;
@@ -16,6 +17,18 @@ export interface Entry {
 }
 
 export const coverage: readonly Entry[] = [
+  {
+    check: { kind: "websweep" },
+    covers: [
+      "packages/shared-app/src/shared/ui/**",
+      "packages/shared-app/src/pages/**",
+      "packages/shared-app/src/app/**",
+    ],
+    id: "web-adaptive-sweep",
+    rule: "The composer and pickers fit and remain usable across viewport widths.",
+    sawFail:
+      "The Priority sheet measured 132px wide on a 390px viewport before the sheet width fix.",
+  },
   {
     check: {
       files: ["packages/db/test/access/scope-equivalence.oracle.test.ts"],

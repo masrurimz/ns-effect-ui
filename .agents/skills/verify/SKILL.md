@@ -228,10 +228,10 @@ To add a journey, write the steps from the user's side and run it. Change one `h
 ```
 
 - `covers` holds globs of the code that can break the rule.
-- `check.kind` is `test`, `oracle`, `model` or `journey`. A journey's steps live in `packages/verify/journeys/<id>.json`, and its `needs` names journeys that must run first.
+- `check.kind` is `test`, `oracle`, `model`, `journey` or `websweep`. A journey's steps live in `packages/verify/journeys/<id>.json`, and its `needs` names journeys that must run first. A `websweep` entry runs `packages/verify/src/websweep.ts` on the same stack as the selected journeys.
 - `sawFail` records how someone saw the check fail. Models and oracles also fail on purpose on every run, through guard-off variants and calibration tests.
 
-Add an entry when you add an oracle, a model or a journey, or a test that guards a rule a later change could break without anyone noticing. `packages/verify/test/coverage.test.ts` fails when an entry names a missing file, model or journey, when a glob matches no file, or when a journey runs before one it needs.
+Add an entry when you add an oracle, a model or a journey, or a test that guards a rule a later change could break without anyone noticing. `packages/verify/test/coverage.test.ts` fails when an entry names a missing file, model, journey or sweep script, when a glob matches no file, or when a journey runs before one it needs.
 
 ## Proof
 
@@ -243,7 +243,7 @@ Add an entry when you add an oracle, a model or a journey, or a test that guards
 | `bun run proof --all` | `bun run check`, then every journey |
 | `bun run proof --list` | Prints the coverage list |
 
-`--run <name>` names the evidence folder. The default is `local`. Journeys need Docker and a Chromium. On this shared host, wrap long runs with `systemd-run --user --scope -q -p MemoryMax=8G -p CPUQuota=200%`.
+`--run <name>` names the evidence folder. The default is `local`. Journeys need Docker and a Chromium. On this shared host, wrap long runs with `systemd-run --user --scope -q -p MemoryMax=8G -p CPUQuota=200%`. The `web-adaptive-sweep` entry covers `packages/shared-app/src/shared/ui/**`, `packages/shared-app/src/pages/**` and `packages/shared-app/src/app/**`. A change under one of those paths runs the sweep in the default scoped proof. A sweep failure fails proof. The proof row names the first failing widths and the sweep report lists every failure.
 
 Every run writes `artifacts/verify/<run>/report.md`. It holds one row per check, with its rule, result and evidence. Under the table it lists changed source files that no entry covers. An uncovered file is not a failure. It tells the reviewer that nothing named guards that change. Paste the report into the PR's Proof section.
 
