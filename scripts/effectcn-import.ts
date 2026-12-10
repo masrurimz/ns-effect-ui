@@ -456,7 +456,28 @@ const applyLocalFixes = (name: string, content: string): string => {
         ""
       )
       .replaceAll('Chevron(h, "M15 6l-6 6 6 6")', "LucideIcon(h, ChevronLeft)")
-      .replaceAll('Chevron(h, "M9 6l6 6-6 6")', "LucideIcon(h, ChevronRight)");
+      .replaceAll('Chevron(h, "M9 6l6 6-6 6")', "LucideIcon(h, ChevronRight)")
+      .replaceAll(
+        "border-separate border-spacing-x-0 border-spacing-y-0.5",
+        "block w-full"
+      )
+      .replaceAll(
+        "h-6 w-8 p-0 text-xs font-normal text-muted-foreground",
+        "h-6 p-0 text-center text-xs font-normal text-muted-foreground"
+      )
+      .replaceAll("h.th.class(", 'h.th.attr("role", "columnheader").class(')
+      .replaceAll(
+        "h.thead(",
+        'h.thead.class("block").attr("role", "rowgroup").children('
+      )
+      .replaceAll(
+        "h.tbody(",
+        'h.tbody.class("block").attr("role", "rowgroup").children('
+      )
+      .replaceAll(
+        "h.tr(",
+        'h.tr.class("grid grid-cols-7").attr("role", "row").children('
+      );
   }
 
   if (name === "tabs.ts") {

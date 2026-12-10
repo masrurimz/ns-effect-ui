@@ -122,51 +122,56 @@ export const CalendarGrid = <Msg>(
 ) => {
   const month = options.month ?? calendar.months[0];
 
-  return month
-    .grid(
-      h.table.class(
-        cn(
-          "border-separate border-spacing-x-0 border-spacing-y-0.5",
-          options.class
-        )
-      )
-    )
-    .children(
-      h.thead(
-        h.tr(
-          ...calendar.weekdays.map((weekday, index) =>
-            calendar
-              .weekday({
-                element: h.th.class(
-                  "h-6 w-8 p-0 text-xs font-normal text-muted-foreground"
-                ),
-                index,
-              })
-              .children(weekday.short)
-          )
-        )
-      ),
-      h.tbody(
-        ...month.weeks.map((week) =>
-          h.tr(
-            ...week.map((date) =>
-              month
-                .cell({
-                  date,
-                  element: h.td.class(options.cellClass ?? cellClass),
+  return month.grid(h.table.class(cn("block w-full", options.class))).children(
+    h.thead
+      .class("block")
+      .attr("role", "rowgroup")
+      .children(
+        h.tr
+          .class("grid grid-cols-7")
+          .attr("role", "row")
+          .children(
+            ...calendar.weekdays.map((weekday, index) =>
+              calendar
+                .weekday({
+                  element: h.th
+                    .class(
+                      "h-6 p-0 text-center text-xs font-normal text-muted-foreground"
+                    )
+                    .attr("role", "columnheader"),
+                  index,
                 })
-                .children(
-                  month
-                    .day({
-                      date,
-                      element: h.button.class(options.dayClass ?? dayClass),
-                      unavailable: options.unavailable?.(date),
-                    })
-                    .children(String(DateTime.getPartUtc(date, "day")))
-                )
+                .children(weekday.short)
             )
           )
+      ),
+    h.tbody
+      .class("block")
+      .attr("role", "rowgroup")
+      .children(
+        ...month.weeks.map((week) =>
+          h.tr
+            .class("grid grid-cols-7")
+            .attr("role", "row")
+            .children(
+              ...week.map((date) =>
+                month
+                  .cell({
+                    date,
+                    element: h.td.class(options.cellClass ?? cellClass),
+                  })
+                  .children(
+                    month
+                      .day({
+                        date,
+                        element: h.button.class(options.dayClass ?? dayClass),
+                        unavailable: options.unavailable?.(date),
+                      })
+                      .children(String(DateTime.getPartUtc(date, "day")))
+                  )
+              )
+            )
         )
       )
-    );
+  );
 };
