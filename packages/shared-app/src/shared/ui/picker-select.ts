@@ -44,7 +44,7 @@ export const PickerSelect = <Msg>(
       Picked: ({ value }) => options.onPicked(String(value)),
       RequestedClose: () => options.onOpenChange(false),
       RequestedOpen: () => options.onOpenChange(true),
-      Settled: () => options.onSettled?.() ?? options.onOpenChange(false),
+      Settled: () => options.onSettled?.(),
     },
     props: {
       id: options.id,

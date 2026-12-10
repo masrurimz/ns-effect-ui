@@ -111,4 +111,18 @@ export const coverage: readonly Entry[] = [
     sawFail:
       "With the row count expected at 1 after the delete, the journey failed at that step.",
   },
+  {
+    check: { kind: "journey", needs: ["create-task"] },
+    covers: [
+      "packages/shared-app/src/shared/ui/picker-*.ts",
+      "packages/shared-app/src/shared/ui/effectcn/**",
+      "packages/shared-app/src/pages/tasks/**",
+      "packages/shared-app/src/app/app.ts",
+      "packages/shared-app/src/app/styles/tokens.css",
+    ],
+    id: "pickers",
+    rule: "A signed-in user picks a priority and a due date in the task composer, sees both selections, and the created task survives a reload and is stored.",
+    sawFail:
+      "With draft-due-date expected to hold -99 after picking day 20, the journey failed at that step.",
+  },
 ];

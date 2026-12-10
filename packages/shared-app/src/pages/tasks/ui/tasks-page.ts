@@ -1,5 +1,6 @@
 import type { Filter, Priority } from "@ns-effect-ui/domain";
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
+import * as DateTime from "effect/DateTime";
 import * as Layer from "effect/Layer";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Schema from "effect/Schema";
@@ -9,7 +10,13 @@ import { Switch } from "effect/ui/kit";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
 import { FetchSnapshot } from "../../../shared/device/index.ts";
-import { APP_TITLE, BarChart } from "../../../shared/ui/index.ts";
+import {
+  APP_TITLE,
+  BarChart,
+  PickerDatePicker,
+  PickerSelect,
+  pickerSurface,
+} from "../../../shared/ui/index.ts";
 import { CreateTaskCommand } from "./create-task.ts";
 import { DeleteTaskCommand } from "./delete-task.ts";
 import { ToggleTaskCommand } from "./toggle-task.ts";
@@ -17,11 +24,16 @@ import { ToggleTaskCommand } from "./toggle-task.ts";
 export const TasksPagePropsSchema = Schema.Struct({
   compactMode: Schema.Boolean,
   composerOpen: Schema.Boolean,
+  draftDueDate: Schema.NullOr(Schema.DateTimeUtc),
   draftPriority: PrioritySchema,
   draftTag: Schema.String,
   draftTitle: Schema.String,
+  dueDateOpen: Schema.Boolean,
+  dueMonth: Schema.DateTimeUtc,
+  dueToday: Schema.DateTimeUtc,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
+  priorityOpen: Schema.Boolean,
   syncCycle: Schema.Finite,
   taskError: Schema.String,
 });
@@ -39,6 +51,12 @@ export const TasksPageEventsSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
+  RequestedCloseDueDate: {},
+  RequestedClosePriority: {},
+  RequestedDueMonth: { month: Schema.DateTimeUtc },
+  RequestedOpenDueDate: {},
+  RequestedOpenPriority: {},
+  SelectedDraftDueDate: { date: Schema.NullOr(Schema.DateTimeUtc) },
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   ToggledCompactMode: { checked: Schema.Boolean },
@@ -58,6 +76,12 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
+  RequestedCloseDueDate: {},
+  RequestedClosePriority: {},
+  RequestedDueMonth: { month: Schema.DateTimeUtc },
+  RequestedOpenDueDate: {},
+  RequestedOpenPriority: {},
+  SelectedDraftDueDate: { date: Schema.NullOr(Schema.DateTimeUtc) },
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   SubmittedComposer: {},
@@ -143,6 +167,19 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.FailedTask({ reason })),
     RequestedCloseComposer: ($) =>
       $.emit(TasksPageEventsSchema.RequestedCloseComposer()),
+
+    RequestedCloseDueDate: ($) =>
+      $.emit(TasksPageEventsSchema.RequestedCloseDueDate()),
+    RequestedClosePriority: ($) =>
+      $.emit(TasksPageEventsSchema.RequestedClosePriority()),
+    RequestedDueMonth: ($, { month }) =>
+      $.emit(TasksPageEventsSchema.RequestedDueMonth({ month })),
+    RequestedOpenDueDate: ($) =>
+      $.emit(TasksPageEventsSchema.RequestedOpenDueDate()),
+    RequestedOpenPriority: ($) =>
+      $.emit(TasksPageEventsSchema.RequestedOpenPriority()),
+    SelectedDraftDueDate: ($, { date }) =>
+      $.emit(TasksPageEventsSchema.SelectedDraftDueDate({ date })),
     SelectedDraftPriority: ($, { priority }) =>
       $.emit(TasksPageEventsSchema.SelectedDraftPriority({ priority })),
     SelectedFilter: ($, { filter }) =>
@@ -218,6 +255,13 @@ export const TasksPageNoDeps = Html.component({
     const snapshot = AsyncResult.isSuccess(h.queries.snapshot)
       ? h.queries.snapshot.value
       : undefined;
+
+    const surface = pickerSurface({
+      host: snapshot?.isNative === true ? "device" : "web",
+      insideDialog: true,
+      pointer: "coarse",
+      width: 0,
+    });
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -694,31 +738,55 @@ export const TasksPageNoDeps = Html.component({
                       TasksPageMessageSchema.UpdatedDraftTag({ value })
                     )
                 ),
+                PickerSelect(h, {
+                  id: "draft-priority-select",
+                  items: priorities.map((priority) => ({
+                    label: priorityLabel[priority],
+                    value: priority,
+                  })),
+                  label: "Priority",
+                  onOpenChange: (open) =>
+                    open
+                      ? TasksPageMessageSchema.RequestedOpenPriority()
+                      : TasksPageMessageSchema.RequestedClosePriority(),
+                  onPicked: (value) =>
+                    TasksPageMessageSchema.SelectedDraftPriority({
+                      priority: Schema.decodeUnknownSync(PrioritySchema)(value),
+                    }),
+                  open: h.props.priorityOpen,
+                  placeholder: "Select priority",
+                  surface,
+                  value: h.props.draftPriority,
+                }),
                 h.div.class("flex flex-col gap-1.5").children(
                   h.label
                     .class("text-xs font-semibold text-muted-foreground")
-                    .children("Priority"),
-                  h.div.class("grid grid-cols-3 gap-2").children(
-                    ...priorities.map((p) =>
-                      h.button
-                        .key(p)
-                        .attr("type", "button")
-                        .attr(
-                          "data-selected",
-                          String(h.props.draftPriority === p)
-                        )
-                        .class(
-                          "ep-priority-pick py-2 rounded-lg border text-xs font-semibold"
-                        )
-                        .on(
-                          "click",
-                          TasksPageMessageSchema.SelectedDraftPriority({
-                            priority: p,
-                          })
-                        )
-                        .children(priorityLabel[p])
+                    .children("Due date"),
+                  PickerDatePicker(h, {
+                    label: "Due date",
+                    locale: "en-GB",
+                    month: h.props.dueMonth,
+                    onMonthChange: (month) =>
+                      TasksPageMessageSchema.RequestedDueMonth({ month }),
+                    onOpenChange: (open) =>
+                      open
+                        ? TasksPageMessageSchema.RequestedOpenDueDate()
+                        : TasksPageMessageSchema.RequestedCloseDueDate(),
+                    onPicked: (date) =>
+                      TasksPageMessageSchema.SelectedDraftDueDate({ date }),
+                    open: h.props.dueDateOpen,
+                    surface,
+                    today: h.props.dueToday,
+                    value: h.props.draftDueDate,
+                  }),
+                  h.p
+                    .id("draft-due-date")
+                    .class("text-xs text-muted-foreground")
+                    .children(
+                      h.props.draftDueDate === null
+                        ? "No due date"
+                        : `Due ${DateTime.formatUtc(h.props.draftDueDate).slice(0, 10)}`
                     )
-                  )
                 ),
                 h.div
                   .class("flex flex-row items-center justify-end gap-2 mt-1")

@@ -18,6 +18,8 @@ const root = fileURLToPath(new URL("../../../", import.meta.url));
 const Target = Schema.Struct({
   id: Schema.optional(Schema.String),
   label: Schema.optional(Schema.String),
+  name: Schema.optional(Schema.String),
+  role: Schema.optional(Schema.String),
   text: Schema.optional(Schema.String),
 });
 
@@ -109,6 +111,14 @@ const log = (line: string): void => {
 const locate = (page: Page, target: TargetValue): Locator => {
   if (target.id !== undefined) {
     return page.locator(`[id="${target.id}"]`);
+  }
+
+  if (target.role !== undefined) {
+    const byRole = page.locator(`[role="${target.role}"]`);
+
+    return target.name === undefined
+      ? byRole
+      : byRole.filter({ hasText: target.name });
   }
 
   if (target.label !== undefined) {

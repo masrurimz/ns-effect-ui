@@ -1,0 +1,42 @@
+[
+  { "do": "goto", "path": "/" },
+  {
+    "do": "fill",
+    "id": "email-input",
+    "value": "verify@example.com"
+  },
+  {
+    "do": "fill",
+    "id": "password-input",
+    "value": "verify-password-123"
+  },
+  { "do": "click", "id": "submit-auth-btn" },
+  { "do": "expect", "id": "new-task-btn" },
+  { "do": "click", "id": "new-task-btn" },
+  { "do": "expect", "id": "task-composer-dialog" },
+  { "do": "expect", "id": "draft-priority-select", "has": "Normal" },
+  {
+    "do": "fill",
+    "id": "draft-title-input",
+    "value": "Picker proof task"
+  },
+  { "do": "click", "id": "draft-priority-select" },
+  { "do": "shot", "name": "01-priority-open" },
+  { "do": "click", "role": "option", "name": "High" },
+  { "do": "expect", "id": "draft-priority-select", "has": "High" },
+  { "do": "click", "label": "Choose date" },
+  { "do": "shot", "name": "02-calendar-open" },
+  { "do": "click", "text": "20" },
+  { "do": "expect", "id": "draft-due-date", "has": "2026" },
+  { "do": "shot", "name": "03-due-picked" },
+  { "do": "click", "id": "submit-task-btn" },
+  { "do": "expect", "text": "Picker proof task" },
+  { "do": "reload" },
+  { "do": "expect", "text": "Picker proof task" },
+  {
+    "do": "sql",
+    "query": "SELECT title FROM tasks WHERE title = 'Picker proof task'",
+    "equals": "Picker proof task"
+  },
+  { "do": "shot", "name": "04-after-reload" }
+]

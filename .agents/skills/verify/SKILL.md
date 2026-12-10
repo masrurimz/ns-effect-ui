@@ -174,7 +174,7 @@ A journey file is a JSON array of steps, run in a fresh browser with no stored s
 | --- | --- | --- |
 | `goto` | `path` | Open a path on the run's web origin |
 | `reload` | | Reload the page |
-| `click` | `id`, `label` or `text` | Click by element id, accessible label, or exact text |
+| `click` | `id`, `label`, `text`, or `role` with `name` | Click by element id, accessible label, exact text, or ARIA role and accessible name |
 | `fill` | target, `value` | Type into an input |
 | `expect` | target, optional `has`, optional `gone` | Wait until visible, until it holds text, or until it disappears |
 | `sql` | `query`, `equals` | Read Postgres as the owner and compare the single value |

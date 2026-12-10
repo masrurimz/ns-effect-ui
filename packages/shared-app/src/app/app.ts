@@ -1,4 +1,5 @@
 import { FilterSchema, PrioritySchema } from "@ns-effect-ui/domain";
+import * as DateTime from "effect/DateTime";
 import * as Match from "effect/Match";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as Redacted from "effect/Redacted";
@@ -17,13 +18,18 @@ export const AppModelSchema = Schema.Struct({
   authMode: AuthModeSchema,
   compactMode: Schema.Boolean,
   composerOpen: Schema.Boolean,
+  draftDueDate: Schema.NullOr(Schema.DateTimeUtc),
   draftPriority: PrioritySchema,
   draftTag: Schema.String,
   draftTitle: Schema.String,
+  dueDateOpen: Schema.Boolean,
+  dueMonth: Schema.DateTimeUtc,
+  dueToday: Schema.DateTimeUtc,
   email: Schema.String,
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
   password: Schema.Redacted(Schema.String),
+  priorityOpen: Schema.Boolean,
   syncCycle: Schema.Finite,
   taskError: Schema.String,
 });
@@ -41,7 +47,13 @@ export const AppMessageSchema = UiSchema.TaggedEnum({
   FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
   RequestedCloseComposer: {},
+  RequestedCloseDueDate: {},
+  RequestedClosePriority: {},
+  RequestedDueMonth: { month: Schema.DateTimeUtc },
+  RequestedOpenDueDate: {},
+  RequestedOpenPriority: {},
   SelectedAuthMode: { mode: AuthModeSchema },
+  SelectedDraftDueDate: { date: Schema.NullOr(Schema.DateTimeUtc) },
   SelectedDraftPriority: { priority: PrioritySchema },
   SelectedFilter: { filter: FilterSchema },
   SubmittedComposer: {},
@@ -69,21 +81,30 @@ export const App = Html.component({
   },
 }).make({
   head: () => [Head.title(APP_TITLE)],
-  init: () => ({
-    authError: "",
-    authMode: "sign-in" as const,
-    compactMode: false,
-    composerOpen: false,
-    draftPriority: "normal" as const,
-    draftTag: "Feature",
-    draftTitle: "",
-    email: "",
-    filter: "all" as const,
-    hapticsEnabled: true,
-    password: Redacted.make(""),
-    syncCycle: 1,
-    taskError: "",
-  }),
+  init: () => {
+    const today = DateTime.removeTime(DateTime.nowUnsafe());
+
+    return {
+      authError: "",
+      authMode: "sign-in" as const,
+      compactMode: false,
+      composerOpen: false,
+      draftDueDate: null,
+      draftPriority: "normal" as const,
+      draftTag: "Feature",
+      draftTitle: "",
+      dueDateOpen: false,
+      dueMonth: today,
+      dueToday: today,
+      email: "",
+      filter: "all" as const,
+      hapticsEnabled: true,
+      password: Redacted.make(""),
+      priorityOpen: false,
+      syncCycle: 1,
+      taskError: "",
+    };
+  },
 
   update: {
     Authenticated: ($) =>
@@ -99,9 +120,13 @@ export const App = Html.component({
     ClickedOpenComposer: ($) =>
       $.evolve({
         composerOpen: true,
+        draftDueDate: null,
         draftPriority: "normal" as const,
         draftTag: "Feature",
         draftTitle: "",
+        dueDateOpen: false,
+        dueMonth: $.model.dueToday,
+        priorityOpen: false,
       }).run(
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tap" })
       ),
@@ -112,7 +137,14 @@ export const App = Html.component({
       ),
 
     CreatedTask: ($) =>
-      $.evolve({ composerOpen: false, draftTitle: "", taskError: "" }).run(
+      $.evolve({
+        composerOpen: false,
+        draftDueDate: null,
+        draftTitle: "",
+        dueDateOpen: false,
+        priorityOpen: false,
+        taskError: "",
+      }).run(
         TriggerHaptic.make({
           enabled: $.model.hapticsEnabled,
           style: "success",
@@ -166,13 +198,28 @@ export const App = Html.component({
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
       ),
 
+    RequestedCloseDueDate: ($) => $.evolve({ dueDateOpen: false }),
+
+    RequestedClosePriority: ($) => $.evolve({ priorityOpen: false }),
+
+    RequestedDueMonth: ($, { month }) => $.evolve({ dueMonth: month }),
+
+    RequestedOpenDueDate: ($) => $.evolve({ dueDateOpen: true }),
+
+    RequestedOpenPriority: ($) => $.evolve({ priorityOpen: true }),
+
     SelectedAuthMode: ($, { mode }) =>
       $.evolve({ authError: "", authMode: mode }).run(
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
       ),
 
+    SelectedDraftDueDate: ($, { date }) =>
+      $.evolve({ draftDueDate: date, dueDateOpen: false }).run(
+        TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
+      ),
+
     SelectedDraftPriority: ($, { priority }) =>
-      $.evolve({ draftPriority: priority }).run(
+      $.evolve({ draftPriority: priority, priorityOpen: false }).run(
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
       ),
 
@@ -248,6 +295,14 @@ export const App = Html.component({
         DeletedTaskSucceeded: () => AppMessageSchema.DeletedTaskSucceeded(),
         FailedTask: ({ reason }) => AppMessageSchema.FailedTask({ reason }),
         RequestedCloseComposer: () => AppMessageSchema.RequestedCloseComposer(),
+        RequestedCloseDueDate: () => AppMessageSchema.RequestedCloseDueDate(),
+        RequestedClosePriority: () => AppMessageSchema.RequestedClosePriority(),
+        RequestedDueMonth: ({ month }) =>
+          AppMessageSchema.RequestedDueMonth({ month }),
+        RequestedOpenDueDate: () => AppMessageSchema.RequestedOpenDueDate(),
+        RequestedOpenPriority: () => AppMessageSchema.RequestedOpenPriority(),
+        SelectedDraftDueDate: ({ date }) =>
+          AppMessageSchema.SelectedDraftDueDate({ date }),
         SelectedDraftPriority: ({ priority }) =>
           AppMessageSchema.SelectedDraftPriority({ priority }),
         SelectedFilter: ({ filter }) =>
@@ -265,11 +320,16 @@ export const App = Html.component({
       props: {
         compactMode: model.compactMode,
         composerOpen: model.composerOpen,
+        draftDueDate: model.draftDueDate,
         draftPriority: model.draftPriority,
         draftTag: model.draftTag,
         draftTitle: model.draftTitle,
+        dueDateOpen: model.dueDateOpen,
+        dueMonth: model.dueMonth,
+        dueToday: model.dueToday,
         filter: model.filter,
         hapticsEnabled: model.hapticsEnabled,
+        priorityOpen: model.priorityOpen,
         syncCycle: model.syncCycle,
         taskError: model.taskError,
       },
