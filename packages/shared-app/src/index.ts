@@ -81,6 +81,8 @@ export type { Filter, Priority, Task } from "@ns-effect-ui/domain";
 
 export { App, AppMessageSchema, AppModelSchema } from "./app/app.ts";
 
+export { AppRoute } from "./app/routes.ts";
+
 export type { AppMessage, AppModel } from "./app/app.ts";
 
 export const SharedDomainLayer = Layer.mergeAll(
