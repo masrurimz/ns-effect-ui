@@ -13,6 +13,8 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { Scope } from "effect/Scope";
 
 import {
+  MetricSchema,
+  parseChecks,
   parseLogcat,
   parsePssMb,
   parseStartTime,
@@ -24,9 +26,38 @@ const PACKAGE_NAME = "org.nativescript.effectui";
 
 const ACTIVITY = "com.tns.NativeScriptActivity";
 
-const MODES = ["rows", "list", "update"] as const;
+const MODES = ["rows", "list", "update", "vlist", "vdash"] as const;
 
 type BenchMode = (typeof MODES)[number];
+
+interface Expected {
+  readonly checks: readonly string[];
+  readonly metrics: readonly (readonly [Metric, number])[];
+}
+
+const expected: Record<BenchMode, Expected> = {
+  list: { checks: [], metrics: [["M2v", 1]] },
+  rows: { checks: [], metrics: [["M2", 1]] },
+  update: { checks: [], metrics: [["M3", 20]] },
+  vdash: {
+    checks: [
+      "grid-lanes",
+      "grid-windowed",
+      "dashboard-jump",
+      "content-before-keeps-row",
+      "sticky-mounted",
+    ],
+    metrics: [["M7", 1]],
+  },
+  vlist: {
+    checks: ["first-window", "prepend-keeps-row", "windowed"],
+    metrics: [
+      ["M2k", 1],
+      ["M4", 20],
+      ["M6", 1],
+    ],
+  },
+};
 
 interface Options {
   readonly apk: string | undefined;
@@ -130,18 +161,6 @@ const chooseDevice: (
   return serial;
 });
 
-const expectedMetric = (mode: BenchMode): Metric => {
-  if (mode === "list") {
-    return "M2v";
-  }
-
-  if (mode === "rows") {
-    return "M2";
-  }
-
-  return "M3";
-};
-
 const waitForResults: (
   options: Options,
   mode: BenchMode
@@ -153,36 +172,46 @@ const waitForResults: (
   options: Options,
   mode: BenchMode
 ) {
-  const metric = expectedMetric(mode);
-  const required = mode === "update" ? 20 : 1;
-
+  const { checks, metrics } = expected[mode];
   let found: BenchResult[] | undefined;
+  let failed: readonly string[] = [];
 
   yield* Effect.repeat(
     Effect.gen(function* poll() {
-      if (found !== undefined) {
-        return;
-      }
-
       const logcat = yield* adb(options, ["logcat", "-d"]);
+      const results = parseLogcat(logcat);
+      const reported = parseChecks(logcat);
 
-      const results = parseLogcat(logcat).filter(
-        (result) => result.metric === metric
-      );
+      failed = reported.filter((check) => !check.ok).map((check) => check.name);
 
-      if (results.length >= required) {
-        found = results.slice(-required);
+      const complete =
+        metrics.every(
+          ([metric, count]) =>
+            results.filter((result) => result.metric === metric).length >= count
+        ) &&
+        checks.every((name) => reported.some((check) => check.name === name));
+
+      if (complete) {
+        found = metrics.flatMap(([metric, count]) =>
+          results.filter((result) => result.metric === metric).slice(-count)
+        );
       }
     }),
     Schedule.spaced("250 millis").pipe(
-      Schedule.while(() => found === undefined),
-      Schedule.upTo({ times: 60 })
+      Schedule.while(() => found === undefined && failed.length === 0),
+      Schedule.upTo({ times: 240 })
     )
   );
 
+  if (failed.length > 0) {
+    return yield* new BenchError({
+      message: `Bench mode ${mode} failed checks: ${failed.join(", ")}`,
+    });
+  }
+
   if (found === undefined) {
     return yield* new BenchError({
-      message: `Bench mode ${mode} did not emit ${required} ${metric} result(s) from logcat`,
+      message: `Bench mode ${mode} did not report ${[...metrics.map(([metric, count]) => `${count} ${metric}`), ...checks].join(", ")} in logcat`,
     });
   }
 
@@ -294,9 +323,22 @@ const bench = Command.make(
     const chosenSerial = yield* chooseDevice(options);
     const active: Options = { ...options, serial: chosenSerial };
 
-    yield* active.apk === undefined
-      ? ensureAppInstalled(active)
-      : adb(active, ["install", "-r", active.apk]);
+    if (active.apk === undefined) {
+      yield* ensureAppInstalled(active);
+    } else {
+      const { apk } = active;
+
+      yield* adb(active, ["install", "-r", apk]).pipe(
+        Effect.catchIf(
+          (error) =>
+            error.message.includes("INSTALL_FAILED_UPDATE_INCOMPATIBLE"),
+          () =>
+            adb(active, ["uninstall", PACKAGE_NAME]).pipe(
+              Effect.andThen(adb(active, ["install", apk]))
+            )
+        )
+      );
+    }
 
     const all: BenchResult[] = [];
 
@@ -307,8 +349,7 @@ const bench = Command.make(
     }
 
     const summary = summarize(all);
-    const required: Metric[] = ["M1", "M2", "M2v", "M3", "M5"];
-    const missing = required.filter((metric) => !summary[metric]);
+    const missing = MetricSchema.literals.filter((metric) => !summary[metric]);
 
     if (missing.length > 0) {
       yield* new BenchError({

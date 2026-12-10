@@ -1,28 +1,53 @@
 import { Option } from "effect";
 import * as Schema from "effect/Schema";
 
-export const MetricSchema = Schema.Literals(["M1", "M2", "M2v", "M3", "M5"]);
+export const MetricSchema = Schema.Literals([
+  "M1",
+  "M2",
+  "M2k",
+  "M2v",
+  "M3",
+  "M4",
+  "M5",
+  "M6",
+  "M7",
+]);
 
 export type Metric = typeof MetricSchema.Type;
+
+const UnitSchema = Schema.Literals(["ms", "MB", "count"]);
+
+type Unit = typeof UnitSchema.Type;
 
 export const BenchResultSchema = Schema.Struct({
   metric: MetricSchema,
   run: Schema.Finite,
-  unit: Schema.Literals(["ms", "MB"]),
+  unit: UnitSchema,
   value: Schema.Finite,
 });
 
 export type BenchResult = typeof BenchResultSchema.Type;
 
-const metricList: readonly Metric[] = ["M1", "M2", "M2v", "M3", "M5"];
+export const BenchCheckSchema = Schema.Struct({
+  name: Schema.String,
+  ok: Schema.Boolean,
+});
 
-const units: Record<Metric, "ms" | "MB"> = {
+export type BenchCheck = typeof BenchCheckSchema.Type;
+
+const units: Record<Metric, Unit> = {
   M1: "ms",
   M2: "ms",
+  M2k: "ms",
   M2v: "ms",
   M3: "ms",
+  M4: "ms",
   M5: "MB",
+  M6: "count",
+  M7: "count",
 };
+
+const metricList = MetricSchema.literals;
 
 const isValidBenchResult = (result: BenchResult): boolean =>
   result.unit === units[result.metric] &&
@@ -31,44 +56,47 @@ const isValidBenchResult = (result: BenchResult): boolean =>
   Number.isInteger(result.run) &&
   result.run >= 1;
 
-const decodeBenchResult = (line: string): Option.Option<BenchResult> => {
-  const marker = line.indexOf("BENCH_RESULT ");
+const decodeMarked = <A>(
+  line: string,
+  marker: string,
+  schema: Schema.Codec<A>
+): Option.Option<A> => {
+  const at = line.indexOf(`${marker} `);
 
-  if (marker === -1) {
+  if (at === -1) {
     return Option.none();
   }
 
-  const jsonStart = line.indexOf("{", marker);
+  const jsonStart = line.indexOf("{", at);
   const jsonEnd = line.lastIndexOf("}");
 
   if (jsonStart === -1 || jsonEnd < jsonStart) {
     return Option.none();
   }
 
-  const decoded = Schema.decodeUnknownOption(
-    Schema.fromJsonString(BenchResultSchema)
-  )(line.slice(jsonStart, jsonEnd + 1));
-
-  if (Option.isSome(decoded) && isValidBenchResult(decoded.value)) {
-    return decoded;
-  }
-
-  return Option.none();
+  return Schema.decodeUnknownOption(Schema.fromJsonString(schema))(
+    line.slice(jsonStart, jsonEnd + 1)
+  );
 };
 
-export const parseLogcat = (text: string): BenchResult[] => {
-  const results: BenchResult[] = [];
+export const parseLogcat = (text: string): BenchResult[] =>
+  text
+    .split(/\r?\n/u)
+    .flatMap((line) =>
+      Option.toArray(
+        Option.filter(
+          decodeMarked(line, "BENCH_RESULT", BenchResultSchema),
+          isValidBenchResult
+        )
+      )
+    );
 
-  for (const line of text.split(/\r?\n/u)) {
-    const result = decodeBenchResult(line);
-
-    if (Option.isSome(result)) {
-      results.push(result.value);
-    }
-  }
-
-  return results;
-};
+export const parseChecks = (text: string): BenchCheck[] =>
+  text
+    .split(/\r?\n/u)
+    .flatMap((line) =>
+      Option.toArray(decodeMarked(line, "BENCH_CHECK", BenchCheckSchema))
+    );
 
 export const median = (values: readonly number[]): number => {
   if (values.length === 0) {
@@ -122,7 +150,7 @@ export const parsePssMb = (text: string): number => {
 
 interface MetricSummary {
   median: number;
-  unit: "ms" | "MB";
+  unit: Unit;
   samples: BenchResult[];
 }
 

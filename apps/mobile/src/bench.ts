@@ -6,11 +6,21 @@ import * as Schema from "effect/Schema";
 import { UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 
-const BenchModeSchema = Schema.Literals(["rows", "list", "update"]);
+import { runDashboardBench } from "./bench-dashboard.ts";
+import { afterFrame, runVirtualListBench } from "./bench-virtual-list.ts";
+import { withVirtualListMounts } from "./virtual-list/virtual-list-mounts.ts";
+
+const BenchModeSchema = Schema.Literals([
+  "rows",
+  "list",
+  "update",
+  "vlist",
+  "vdash",
+]);
 
 export type BenchMode = typeof BenchModeSchema.Type;
 
-export type BenchMetric = "M2" | "M2v" | "M3";
+export type BenchMetric = "M2" | "M2k" | "M2v" | "M3" | "M4" | "M6" | "M7";
 
 export type BenchModeInput = string | null | undefined;
 
@@ -20,15 +30,15 @@ export const parseBenchMode = (value: BenchModeInput): BenchMode | null =>
 export const benchResultLine = (
   metric: BenchMetric,
   value: number,
-  run: number
-): string =>
-  `BENCH_RESULT ${JSON.stringify({ metric, run, unit: "ms", value })}`;
+  run: number,
+  unit: "count" | "ms"
+): string => `BENCH_RESULT ${JSON.stringify({ metric, run, unit, value })}`;
 
 const emitBenchResult = (
   metric: BenchMetric,
   value: number,
   run: number
-): Effect.Effect<void> => Effect.log(benchResultLine(metric, value, run));
+): Effect.Effect<void> => Effect.log(benchResultLine(metric, value, run, "ms"));
 
 const BenchMessageSchema = UiSchema.TaggedEnum({ BumpRow: {} });
 
@@ -54,16 +64,6 @@ const benchRows: readonly BenchRow[] = Array.from(
 const BenchModelSchema = Schema.Struct({
   list: NativeScriptList.VirtualListModel,
   version: Schema.Finite,
-});
-
-const afterFrame: Effect.Effect<void> = Effect.callback((resume) => {
-  if (globalThis.requestAnimationFrame === undefined) {
-    resume(Effect.sleep("1 millis"));
-  } else {
-    requestAnimationFrame(() => {
-      resume(Effect.void);
-    });
-  }
 });
 
 const makeBenchComponent = (mode: BenchMode) =>
@@ -163,7 +163,42 @@ const startUpdateSamples = (root: BenchRoot): Effect.Effect<void> => {
   return step(1);
 };
 
+const logCheck = (name: string, ok: boolean): Effect.Effect<void> =>
+  Effect.log(`BENCH_CHECK ${JSON.stringify({ name, ok })}`);
+
+const logCount = (metric: "M6" | "M7", value: number): Effect.Effect<void> =>
+  Effect.log(benchResultLine(metric, value, 1, "count"));
+
+const runKitListBench = (mode: "vdash" | "vlist", container: NSView): void => {
+  const runsMounts = withVirtualListMounts(() => Effect.void);
+
+  const program = Effect.scoped(
+    Effect.gen(function* program() {
+      yield* mode === "vlist"
+        ? runVirtualListBench(container, runsMounts, {
+            check: logCheck,
+            count: logCount,
+            time: emitBenchResult,
+          })
+        : runDashboardBench(container, runsMounts, {
+            check: logCheck,
+            count: logCount,
+          });
+
+      return yield* Effect.never;
+    })
+  );
+
+  Effect.runFork(program);
+};
+
 export const runBenchMount = (mode: BenchMode, container: NSView): void => {
+  if (mode === "vlist" || mode === "vdash") {
+    runKitListBench(mode, container);
+
+    return;
+  }
+
   const component = makeBenchComponent(mode);
   const start = performance.now();
   const metric: BenchMetric = mode === "list" ? "M2v" : "M2";
