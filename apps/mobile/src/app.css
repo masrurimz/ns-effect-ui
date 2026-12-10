@@ -130,3 +130,19 @@ button {
 dialog.ep-sheet {
   margin-top: auto;
 }
+
+table[role="grid"] {
+  display: flex;
+  flex-direction: column;
+}
+
+table[role="grid"] thead,
+table[role="grid"] tbody {
+  display: flex;
+  flex-direction: column;
+}
+
+table[role="grid"] tr {
+  display: flex;
+  flex-direction: row;
+}
