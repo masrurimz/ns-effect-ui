@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { MasonPostcss } from "@effect/ui-nativescript/node";
 import { typescriptConfig } from "@nativescript/vite/typescript";
 import * as Schema from "effect/Schema";
 import { defineConfig, mergeConfig } from "vite";
 import type { UserConfig } from "vite";
+
+import { nativeCssPlugins } from "./native-postcss.mts";
 
 const appDir = import.meta.dirname;
 
@@ -59,7 +60,7 @@ export default defineConfig(({ mode }): UserConfig => {
           cfg.css = {
             ...cfg.css,
             postcss: {
-              plugins: MasonPostcss.plugins({ projectRoot: appDir }),
+              plugins: nativeCssPlugins(appDir),
             },
           };
         },

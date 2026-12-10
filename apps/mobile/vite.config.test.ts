@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 
@@ -5,6 +6,8 @@ import { MasonPostcss } from "@effect/ui-nativescript/node";
 import type { AcceptedPlugin } from "postcss";
 import postcss from "postcss";
 import { describe, expect, it } from "vitest";
+
+import { nativeCssPlugins } from "./native-postcss.mts";
 
 const appDir = import.meta.dirname;
 
@@ -47,9 +50,7 @@ describe("apps/mobile Mason PostCSS pipeline", () => {
   it("resolves Tailwind utilities through the app pipeline", async () => {
     const css = `@import "tailwindcss";\n@source inline("text-2xl leading-8 leading-none gap-4 grid-cols-3");`;
 
-    const result = await postcss(
-      MasonPostcss.plugins({ projectRoot: appDir })
-    ).process(css, {
+    const result = await postcss(nativeCssPlugins(appDir)).process(css, {
       from: path.resolve(appDir, "src/app.css"),
     });
 
@@ -62,5 +63,22 @@ describe("apps/mobile Mason PostCSS pipeline", () => {
     expect(result.css).toMatch(
       /\.grid-cols-3\s*\{[^}]*grid-template-columns:\s*1fr 1fr 1fr/u
     );
+  });
+
+  it("compiles the app stylesheet without native parser errors", async () => {
+    const file = path.resolve(appDir, "src/app.css");
+    const result = await postcss(nativeCssPlugins(appDir)).process(
+      readFileSync(file, "utf8"),
+      { from: file }
+    );
+    const cssAst = path.join(
+      path.dirname(req.resolve("@nativescript/vite")),
+      "helpers/css-ast.js"
+    );
+    const parseCss = createRequire(cssAst)("css").parse;
+
+    expect(
+      parseCss(result.css, { silent: true }).stylesheet.parsingErrors
+    ).toEqual([]);
   });
 });
