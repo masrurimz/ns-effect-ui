@@ -278,7 +278,8 @@ export const createAndroidDriver = async ({
       const { ref } = await resolve(target, "fill");
 
       await client.interactions.press({ ref, settle: true });
-
+      adb("-s", serial, "shell", "input", "keycombination", "113", "29");
+      await delay(250);
       await client.interactions.type({ text });
     },
     goto: async (path) => {
