@@ -100,6 +100,31 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
         yield* play.expect(byId("submit-auth-btn")).toHaveText("Sign in");
       })
     );
+    it.effect("opens the charts gallery and returns to tasks", () =>
+      Effect.gen(function* test() {
+        const play = yield* Play.make(App, {});
+
+        yield* signIn(play);
+        yield* play.click(byId("open-charts-btn"));
+
+        for (const title of [
+          "Stacked Bar",
+          "Grouped Bar",
+          "Horizontal Bar",
+          "Line with Dots",
+          "Stacked Area",
+          "Pie",
+          "Donut",
+          "Radial",
+          "Radar",
+        ]) {
+          yield* play.expect(Locator.text(title)).toExist();
+        }
+
+        yield* play.click(byId("back-to-tasks-btn"));
+        yield* play.expect(byId("new-task-btn")).toExist();
+      })
+    );
 
     it.effect("signs in, lists server tasks, and creates a task", () =>
       Effect.gen(function* test() {
