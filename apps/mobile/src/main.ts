@@ -18,6 +18,7 @@ import {
   View,
 } from "@nativescript/core";
 import type {
+  AndroidActivityBackPressedEventData,
   AndroidOverflowInsetData,
   EventData,
   ViewBase,
@@ -347,7 +348,7 @@ const backHandledRoots = new WeakSet<ViewBase>();
 
 const isBackPressedArgs = (
   args: EventData
-): args is EventData & { cancel: boolean } =>
+): args is AndroidActivityBackPressedEventData =>
   "cancel" in args &&
   Option.isSome(Schema.decodeUnknownOption(Schema.Boolean)(args.cancel));
 
