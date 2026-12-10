@@ -126,3 +126,7 @@ button {
   background-color: var(--card);
   border-radius: 24;
 }
+
+dialog.ep-sheet {
+  margin-top: auto;
+}

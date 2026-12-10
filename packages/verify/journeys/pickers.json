@@ -1,4 +1,5 @@
 [
+  { "do": "viewport", "width": 390, "height": 844 },
   { "do": "goto", "path": "/" },
   {
     "do": "fill",
@@ -13,20 +14,23 @@
   { "do": "click", "id": "submit-auth-btn" },
   { "do": "expect", "id": "new-task-btn" },
   { "do": "click", "id": "new-task-btn" },
-  { "do": "expect", "id": "task-composer-dialog" },
+  { "do": "expect", "id": "task-composer" },
+  { "do": "shot", "name": "01-composer-fullscreen", "viewport": true },
   {
     "do": "fill",
     "id": "draft-title-input",
     "value": "Picker seed task"
   },
+  { "do": "click", "id": "draft-tag-combobox" },
+  { "do": "expect", "id": "draft-tag-combobox-search" },
   {
     "do": "fill",
-    "id": "draft-tag-combobox",
+    "id": "draft-tag-combobox-search",
     "value": "PickerTag"
   },
-  { "do": "expect", "id": "draft-tag-combobox", "value": "PickerTag" },
-  { "do": "click", "id": "draft-title-input" },
-  { "do": "expect", "id": "draft-tag-combobox", "value": "PickerTag" },
+  { "do": "shot", "name": "02-tag-search-sheet", "viewport": true },
+  { "do": "click", "id": "draft-tag-combobox-done" },
+  { "do": "expect", "id": "draft-tag-combobox", "has": "PickerTag" },
   { "do": "click", "id": "submit-task-btn" },
   { "do": "expect", "text": "Picker seed task" },
   {
@@ -35,26 +39,29 @@
     "equals": "PickerTag"
   },
   { "do": "click", "id": "new-task-btn" },
-  { "do": "expect", "id": "task-composer-dialog" },
+  { "do": "expect", "id": "task-composer" },
   { "do": "expect", "id": "draft-priority-select", "has": "Normal" },
   {
     "do": "fill",
     "id": "draft-title-input",
     "value": "Picker proof task"
   },
+  { "do": "click", "id": "draft-priority-select" },
+  { "do": "expect", "id": "draft-priority-select-option-high" },
+  { "do": "shot", "name": "03-priority-sheet", "viewport": true },
+  { "do": "click", "id": "draft-priority-select-option-high" },
+  { "do": "expect", "id": "draft-priority-select", "has": "High" },
+  { "do": "click", "id": "draft-tag-combobox" },
   {
     "do": "fill",
-    "id": "draft-tag-combobox",
+    "id": "draft-tag-combobox-search",
     "value": "Picker"
   },
-  { "do": "expect", "role": "option", "name": "PickerTag", "has": "PickerTag" },
-  { "do": "shot", "name": "02-tag-open" },
-  { "do": "click", "role": "option", "name": "PickerTag" },
-  { "do": "expect", "id": "draft-tag-combobox", "value": "PickerTag" },
-  { "do": "click", "id": "draft-priority-select" },
-  { "do": "shot", "name": "01-priority-open" },
-  { "do": "click", "role": "option", "name": "High" },
-  { "do": "expect", "id": "draft-priority-select", "has": "High" },
+  { "do": "expect", "id": "draft-tag-combobox-option-PickerTag" },
+  { "do": "shot", "name": "04-tag-sheet-filtered", "viewport": true },
+  { "do": "click", "id": "draft-tag-combobox-option-PickerTag" },
+  { "do": "expect", "id": "draft-tag-combobox", "has": "PickerTag" },
+  { "do": "shot", "name": "05-picked", "viewport": true },
   { "do": "click", "id": "submit-task-btn" },
   { "do": "expect", "text": "Picker proof task" },
   { "do": "reload" },
@@ -66,8 +73,13 @@
   },
   {
     "do": "sql",
+    "query": "SELECT priority FROM tasks WHERE title = 'Picker proof task'",
+    "equals": "high"
+  },
+  {
+    "do": "sql",
     "query": "SELECT tag FROM tasks WHERE title = 'Picker seed task'",
     "equals": "PickerTag"
   },
-  { "do": "shot", "name": "04-after-reload" }
+  { "do": "shot", "name": "06-after-reload" }
 ]
