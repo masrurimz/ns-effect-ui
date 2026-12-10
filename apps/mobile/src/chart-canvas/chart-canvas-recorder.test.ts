@@ -114,10 +114,15 @@ const createFakePath = (): FakePath => {
   };
 };
 
-const createFakeCanvas = (): FakeCanvas => {
+const createFakeCanvas = (width = 100, height = 50): FakeCanvas => {
   const calls: FakeCall[] = [];
 
   const canvas: NativeCanvasLike = {
+    clipRect: (left, top, right, bottom) => {
+      calls.push({ args: [left, top, right, bottom], method: "clipRect" });
+
+      return true;
+    },
     concat: (matrix) => {
       calls.push({ args: [matrix], method: "concat" });
     },
@@ -133,8 +138,8 @@ const createFakeCanvas = (): FakeCanvas => {
     drawText: (text, x, y, paint) => {
       calls.push({ args: [text, x, y, paint], method: "drawText" });
     },
-    getHeight: () => 50,
-    getWidth: () => 100,
+    getHeight: () => height,
+    getWidth: () => width,
     restore: () => {
       calls.push({ args: [], method: "restore" });
     },
@@ -157,10 +162,14 @@ const createFakeCanvas = (): FakeCanvas => {
   return { calls, canvas };
 };
 
-const replayRecorder = (recorder: ChartCanvasRecorder) => {
+const replayRecorder = (
+  recorder: ChartCanvasRecorder,
+  width = 100,
+  height = 50
+) => {
   const paints: FakePaint[] = [];
   const paths: FakePath[] = [];
-  const fakeCanvas = createFakeCanvas();
+  const fakeCanvas = createFakeCanvas(width, height);
 
   const factories: NativeFactories = {
     alignCenter: token<Align>("center"),
@@ -211,6 +220,46 @@ const paintScene = (
 };
 
 describe("ChartCanvasRecorder", () => {
+  it("maps a density-scaled scene to the native canvas once", () => {
+    const recorder = new ChartCanvasRecorder();
+    recorder.setBackingSize(995, 630);
+    recorder.setTransform(2.625, 0, 0, 2.625, 0, 0);
+    recorder.fillRect(0, 0, 379, 240);
+
+    const { calls } = replayRecorder(recorder, 379, 240);
+    const clipIndex = calls.findIndex((call) => call.method === "clipRect");
+    const drawIndex = calls.findIndex((call) => call.method === "drawRect");
+    expect(calls[clipIndex]?.args).toEqual([0, 0, 379, 240]);
+    expect(clipIndex).toBeGreaterThanOrEqual(0);
+    expect(clipIndex).toBeLessThan(drawIndex);
+    let scaleX = 2.625;
+    let scaleY = 2.625;
+
+    for (const call of calls) {
+      if (call.method === "scale") {
+        scaleX *= Number(call.args[0]);
+        scaleY *= Number(call.args[1]);
+      }
+
+      if (call.method === "concat") {
+        // SAFETY: the fake matrix factory encodes values in the token name.
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- fake matrix token carries its values in name
+        const matrixToken = call.args[0] as { readonly name: string };
+
+        const values = matrixToken.name
+          .slice("matrix:".length)
+          .split(",")
+          .map(Number);
+
+        scaleX *= values[0] ?? 1;
+        scaleY *= values[4] ?? 1;
+      }
+    }
+
+    expect(379 * scaleX).toBeCloseTo(995, 0);
+    expect(240 * scaleY).toBeCloseTo(630, 0);
+  });
+
   it("records a rect scene as fill and stroke rects", () => {
     const recorder = new ChartCanvasRecorder();
 

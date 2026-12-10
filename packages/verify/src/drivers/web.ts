@@ -28,7 +28,10 @@ export const createWebDriver = async ({
   );
 
   const page = await browser.newPage({
-    viewport: { height: 900, width: 1280 },
+    viewport: {
+      height: Number(process.env.VERIFY_HEIGHT ?? 900),
+      width: Number(process.env.VERIFY_WIDTH ?? 1280),
+    },
   });
 
   const consoleErrors: string[] = [];

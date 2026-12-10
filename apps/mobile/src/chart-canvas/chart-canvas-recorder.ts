@@ -140,6 +140,12 @@ export interface NativePathLike {
 }
 
 export interface NativeCanvasLike {
+  clipRect: (
+    left: number,
+    top: number,
+    right: number,
+    bottom: number
+  ) => boolean;
   concat: (matrix: Matrix) => void;
   drawPath: (path: NativePathLike, paint: NativePaintLike) => void;
   drawRect: (
@@ -616,6 +622,10 @@ export class ChartCanvasRecorder {
     canvas.save();
 
     try {
+      if (targetWidth > 0 && targetHeight > 0) {
+        canvas.clipRect(0, 0, targetWidth, targetHeight);
+      }
+
       if (scaleX !== 1 || scaleY !== 1) {
         canvas.scale(scaleX, scaleY);
       }

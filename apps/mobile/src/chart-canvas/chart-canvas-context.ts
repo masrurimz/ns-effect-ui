@@ -1,3 +1,4 @@
+import { arrayToNativeArray } from "@nativescript-community/arraybuffers";
 import {
   Align,
   Cap,
@@ -58,7 +59,7 @@ const nativeFactories: NativeFactories = {
   createMatrix: (values) => {
     const matrix = new Matrix();
 
-    matrix.setValues([...values]);
+    matrix.setValues(arrayToNativeArray([...values], false, false));
 
     return matrix;
   },
