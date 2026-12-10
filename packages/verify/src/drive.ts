@@ -154,6 +154,10 @@ const perform = async (step: StepValue): Promise<string> => {
       return await driver.expect(step, step.has);
     }
 
+    case "expectFullWidth": {
+      return await driver.expectFullWidth(step);
+    }
+
     case "sql": {
       const value = sqlValue(step.query);
 

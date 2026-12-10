@@ -1,6 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { isCompact, pickerSurface } from "./picker-surface.ts";
+import {
+  isCompact,
+  pickerSurface,
+  sheetDialogClass,
+} from "./picker-surface.ts";
 
 describe("pickerSurface", () => {
   it("unfolds inline when an overlay is already open, on every host", () => {
@@ -83,5 +87,21 @@ describe("pickerSurface", () => {
         width: 1024,
       })
     ).toBe("sheet");
+  });
+});
+
+describe("sheetDialogClass", () => {
+  it("keeps device sheets full-bleed for the padding compensation", () => {
+    expect(sheetDialogClass(true)).not.toContain("w-full");
+
+    expect(sheetDialogClass(true)).not.toContain("mx-auto");
+  });
+
+  it("caps web sheets at 640 and centres them", () => {
+    expect(sheetDialogClass(false)).toContain("w-full");
+
+    expect(sheetDialogClass(false)).toContain("max-w-[640px]");
+
+    expect(sheetDialogClass(false)).toContain("mx-auto");
   });
 });

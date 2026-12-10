@@ -16,6 +16,7 @@ import {
   ComboboxTrigger,
 } from "./effectcn/index.ts";
 import { LucideIcon } from "./lucide-icon.ts";
+import { sheetDialogClass } from "./picker-surface.ts";
 import type { PickerSurfaceKind } from "./picker-surface.ts";
 
 export interface PickerComboboxItem {
@@ -122,9 +123,7 @@ export const PickerCombobox = <Msg>(
       .attr("data-detents", "large")
       .attr("data-corner-radius", "28")
       .modal(options.open)
-      .class(
-        "ep-sheet mx-auto w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
-      )
+      .class(sheetDialogClass(options.edgeToEdge === true))
       .style(
         options.edgeToEdge === true
           ? {

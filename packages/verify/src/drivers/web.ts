@@ -71,6 +71,35 @@ export const createWebDriver = async ({
 
       return "visible";
     },
+    expectFullWidth: async (target) => {
+      await locate(target)
+        .first()
+        .waitFor({ state: "visible", timeout: 10_000 });
+
+      const sheet = page.locator('dialog[data-presentation="sheet"][open]');
+
+      if ((await sheet.count()) === 0) {
+        return "no sheet";
+      }
+
+      const box = await sheet.boundingBox();
+
+      const viewportWidth = page.viewportSize()?.width ?? 0;
+
+      const want = Math.min(viewportWidth, 640);
+
+      if (
+        box === null ||
+        Math.abs(box.width - want) > 1 ||
+        Math.abs(box.x - (viewportWidth - want) / 2) > 1
+      ) {
+        throw new Error(
+          `Sheet bounds ${box === null ? "none" : `[${box.x},${box.x + box.width}]`}, want width ${want} centred in ${viewportWidth}`
+        );
+      }
+
+      return `sheet width ${want}`;
+    },
     expectGone: async (target) => {
       await locate(target).waitFor({ state: "detached", timeout: 10_000 });
     },

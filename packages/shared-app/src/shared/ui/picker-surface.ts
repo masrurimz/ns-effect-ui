@@ -20,3 +20,8 @@ export const pickerSurface = (input: PickerSurfaceInput): PickerSurfaceKind => {
 
   return isCompact(input) ? "sheet" : "popover";
 };
+
+export const sheetDialogClass = (edgeToEdge: boolean): string =>
+  edgeToEdge
+    ? "ep-sheet rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
+    : "ep-sheet mx-auto w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm";

@@ -271,6 +271,52 @@ export const createAndroidDriver = async ({
 
       return has === undefined ? "visible" : `text ${JSON.stringify(value)}`;
     },
+    expectFullWidth: async (target) => {
+      const { node } = await resolve(target, "expect");
+
+      const snapshot = await client.capture.snapshot();
+
+      const byIndex = new Map(snapshot.nodes.map((n) => [n.index, n]));
+
+      const [screenWidth = 0, screenHeight = 0] = displaySize
+        .split("x")
+        .map((part) => Math.trunc(Number(part)));
+
+      let current: SnapshotNode | undefined = byIndex.get(node.index) ?? node;
+
+      let sheet: SnapshotNode | undefined;
+
+      while (current !== undefined && sheet === undefined) {
+        const { rect } = current;
+
+        if (
+          rect !== undefined &&
+          rect.y > 0 &&
+          rect.y + rect.height >= screenHeight - 1
+        ) {
+          sheet = current;
+        }
+
+        current =
+          current.parentIndex === undefined
+            ? undefined
+            : byIndex.get(current.parentIndex);
+      }
+
+      const rect = sheet?.rect;
+
+      if (
+        rect === undefined ||
+        rect.x > 1 ||
+        rect.x + rect.width < screenWidth - 1
+      ) {
+        throw new Error(
+          `Sheet bounds ${rect === undefined ? "none" : `[${rect.x},${rect.x + rect.width}]`}, want [0,${screenWidth}]`
+        );
+      }
+
+      return `sheet [0,${screenWidth}]`;
+    },
     expectGone: async (target) => {
       await client.command.wait({ absent: selector(target), timeoutMs });
     },
