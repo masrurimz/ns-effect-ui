@@ -316,24 +316,6 @@ const armPage = (page: Page): void => {
   Object.assign(page, { androidOverflowEdge: "dont-apply" });
 };
 
-const findAndArmPage = (): void => {
-  const page = Frame.topmost()?.currentPage;
-
-  if (page !== undefined && page !== null) {
-    armPage(page);
-  }
-};
-
-Application.on(Application.readyEvent, () => {
-  const root = Application.getRootView();
-
-  root?.on("loaded", () => {
-    findAndArmPage();
-    Frame.topmost()?.on("navigatedTo", findAndArmPage);
-  });
-  findAndArmPage();
-});
-
 const readBenchMode = (): BenchMode | null => {
   try {
     return parseBenchMode(
@@ -364,6 +346,7 @@ if (benchMode === null) {
         runsMounts: runsChartMounts,
       },
       layer: AppLayer,
+      onPage: armPage,
       title: APP_TITLE,
     }
   );
@@ -375,6 +358,7 @@ if (benchMode === null) {
         animated: false,
         create: () => {
           const page = new Page();
+          armPage(page);
           const container = new ContentView();
           page.content = container;
           runBenchMount(benchMode, container);
