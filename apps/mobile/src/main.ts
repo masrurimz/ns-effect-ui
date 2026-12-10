@@ -16,8 +16,9 @@ import {
   Page,
   TouchManager,
   Utils,
+  View,
 } from "@nativescript/core";
-import type { ViewBase as NSView } from "@nativescript/core";
+import type { AndroidOverflowInsetData } from "@nativescript/core";
 import {
   APP_TITLE,
   ApiBaseUrl,
@@ -46,6 +47,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Match from "effect/Match";
 import * as Option from "effect/Option";
+import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as Stream from "effect/Stream";
 
@@ -159,9 +161,29 @@ const readNativeInsets = (): WindowInsetsState => {
   return { bottom: 0, top: 0 };
 };
 
-const insetsLayer = Layer.succeed(Insets, {
-  current: Effect.sync(readNativeInsets),
-});
+const insetState = { value: readNativeInsets() };
+
+interface InsetsPublisher {
+  fn: ((state: WindowInsetsState) => void) | undefined;
+}
+
+const insetsPublish: InsetsPublisher = { fn: undefined };
+
+const insetsLayer = Layer.effect(
+  Insets,
+  Effect.gen(function* build() {
+    const queue = yield* Queue.unbounded<WindowInsetsState>();
+
+    insetsPublish.fn = (state) => {
+      Queue.offerUnsafe(queue, state);
+    };
+
+    return {
+      changes: Stream.fromQueue(queue),
+      current: Effect.sync(() => insetState.value),
+    };
+  })
+);
 
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
   TokenStore.of({
@@ -254,50 +276,63 @@ const copyToNativeClipboard = (text: string) => {
   );
 };
 
-const applyImmersiveToPage = (page: Page): void => {
-  Object.assign(page, { androidOverflowEdge: "top,bottom" });
-  // oxlint-disable-next-line typescript/no-unsafe-call, typescript/no-unsafe-member-access -- android.view.View.requestApplyInsets exists on the Android runtime view; core types expose nativeViewProtected as any and no typed wrapper exists
-  page.nativeViewProtected?.requestApplyInsets();
-};
+const armedPages = new Set<Page>();
 
-const walkViews = (view: NSView): void => {
-  if (view instanceof Page) {
-    applyImmersiveToPage(view);
-    view.on("loaded", () => {
-      applyImmersiveToPage(view);
-    });
-  }
+const handleOverflowInset = (args: AndroidOverflowInsetData): void => {
+  const { inset } = args;
 
-  view.eachChild((child) => {
-    walkViews(child);
-
-    return true;
-  });
-};
-
-const applyImmersiveOverflow = (): void => {
-  const root = Application.getRootView();
-
-  if (root !== undefined && root !== null) {
-    walkViews(root);
-  }
-};
-
-const armImmersiveOverflow = (): void => {
-  const root = Application.getRootView();
-
-  if (root === undefined || root === null) {
+  if (inset === undefined) {
     return;
   }
 
-  root.on("loaded", applyImmersiveOverflow);
-  applyImmersiveOverflow();
+  const dip = Utils.layout.toDeviceIndependentPixels;
+
+  const state: WindowInsetsState = {
+    bottom: dip(inset.bottom),
+    top: dip(inset.top),
+  };
+
+  insetState.value = state;
+  insetsPublish.fn?.(state);
+  inset.top = 0;
+  inset.right = 0;
+  inset.bottom = 0;
+  inset.left = 0;
+  inset.imeBottom = 0;
+  inset.topConsumed = true;
+  inset.rightConsumed = true;
+  inset.bottomConsumed = true;
+  inset.leftConsumed = true;
+  inset.imeBottomConsumed = true;
 };
 
-// oxlint-disable-next-line typescript/no-deprecated -- launch fires before the first window content is created, which is when the root view must be configured
-Application.on(Application.launchEvent, armImmersiveOverflow);
+const armPage = (page: Page): void => {
+  if (armedPages.has(page)) {
+    return;
+  }
 
-Application.on(Application.readyEvent, armImmersiveOverflow);
+  armedPages.add(page);
+  page.on(View.androidOverflowInsetEvent, handleOverflowInset);
+  Object.assign(page, { androidOverflowEdge: "dont-apply" });
+};
+
+const findAndArmPage = (): void => {
+  const page = Frame.topmost()?.currentPage;
+
+  if (page !== undefined && page !== null) {
+    armPage(page);
+  }
+};
+
+Application.on(Application.readyEvent, () => {
+  const root = Application.getRootView();
+
+  root?.on("loaded", () => {
+    findAndArmPage();
+    Frame.topmost()?.on("navigatedTo", findAndArmPage);
+  });
+  findAndArmPage();
+});
 
 const readBenchMode = (): BenchMode | null => {
   try {
