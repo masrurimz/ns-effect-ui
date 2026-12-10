@@ -64,6 +64,7 @@ const makeAppTestLayer = () => {
     FetchSnapshot.toLayer(({ cycle }) =>
       Effect.succeed({
         hostLabel: "iPhone Duo",
+        isNative: true,
         latencyMs: 12,
         revision: cycle + 10,
         runtimeLabel: "IOS • iOS 27",
