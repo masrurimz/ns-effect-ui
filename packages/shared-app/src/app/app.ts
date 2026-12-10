@@ -25,8 +25,8 @@ export const AppModelSchema = Schema.Struct({
   filter: FilterSchema,
   hapticsEnabled: Schema.Boolean,
   password: Schema.Redacted(Schema.String),
-  screen: Schema.Literals(["tasks", "charts"]),
   priorityOpen: Schema.Boolean,
+  screen: Schema.Literals(["tasks", "charts"]),
   syncCycle: Schema.Finite,
   tagOpen: Schema.Boolean,
   taskError: Schema.String,
@@ -45,8 +45,8 @@ export const AppMessageSchema = UiSchema.TaggedEnum({
   DeletedTaskSucceeded: {},
   FailedAuthentication: { reason: AuthFailureReasonSchema },
   FailedTask: { reason: Schema.String },
-  RequestedCloseCharts: {},
   PickedDraftTag: { value: Schema.String },
+  RequestedCloseCharts: {},
   RequestedCloseComposer: {},
   RequestedClosePriority: {},
   RequestedCloseTag: {},
@@ -184,10 +184,10 @@ export const App = Html.component({
         })
       ),
 
-    RequestedCloseCharts: ($) => $.evolve({ screen: "tasks" as const }),
-
     PickedDraftTag: ($, { value }) =>
       $.evolve({ draftTag: value, tagOpen: false }),
+
+    RequestedCloseCharts: ($) => $.evolve({ screen: "tasks" as const }),
     RequestedCloseComposer: ($) =>
       $.evolve({ composerOpen: false }).run(
         TriggerHaptic.make({ enabled: $.model.hapticsEnabled, style: "tick" })
