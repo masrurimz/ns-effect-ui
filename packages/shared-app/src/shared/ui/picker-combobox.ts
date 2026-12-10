@@ -67,10 +67,14 @@ export const PickerCombobox = <Msg>(
     view: (combobox) => {
       const list = ComboboxList(h, combobox).children(
         combobox.items.map((item) =>
-          ComboboxItem(h, combobox, { value: item.value }).children(
-            item.label,
-            ComboboxItemIndicator(h, combobox, { value: item.value })
-          )
+          h.div
+            .on("click", options.onPicked(item.value))
+            .children(
+              ComboboxItem(h, combobox, { value: item.value }).children(
+                item.label,
+                ComboboxItemIndicator(h, combobox, { value: item.value })
+              )
+            )
         )
       );
 
@@ -116,7 +120,7 @@ export const PickerCombobox = <Msg>(
         .class("flex flex-col")
         .children(
           ComboboxLabel(h, combobox).children(options.label),
-          control,
+          h.div.on("click", options.onOpenChange(true)).children(control),
           popupNode
         );
     },
