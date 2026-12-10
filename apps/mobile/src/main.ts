@@ -13,6 +13,7 @@ import {
   ApplicationSettings,
   ContentView,
   Frame,
+  GridLayout,
   Page,
   TouchManager,
   Utils,
@@ -224,6 +225,28 @@ if (benchMode === null) {
     App,
     {},
     {
+      createRoot: (mountInto) => {
+        const frame = new Frame();
+
+        frame.navigate({
+          animated: false,
+          create: () => {
+            const page = new Page();
+
+            page.actionBarHidden = true;
+
+            const container = new GridLayout();
+
+            container.className = "mason-root";
+            mountInto(container, page);
+            page.content = container;
+
+            return page;
+          },
+        });
+
+        return frame;
+      },
       fallback: NativeScriptCrash.makeHtmlCrashFallback({
         componentName: APP_TITLE,
         onCopy: copyToNativeClipboard,
