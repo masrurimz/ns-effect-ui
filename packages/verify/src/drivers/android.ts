@@ -182,7 +182,9 @@ export const createAndroidDriver = async ({
         return parent === node.index;
       });
 
-    const nearestEditableBelow = (node: SnapshotNode): SnapshotNode | undefined => {
+    const nearestEditableBelow = (
+      node: SnapshotNode
+    ): SnapshotNode | undefined => {
       const below = snapshot.nodes
         .filter(
           (child) =>
@@ -191,9 +193,10 @@ export const createAndroidDriver = async ({
             node.rect !== undefined &&
             child.rect.y >= node.rect.y
         )
-        .sort(
+        .toSorted(
           (a, b) =>
-            ((a.rect?.y ?? 0) - (node.rect?.y ?? 0)) -
+            (a.rect?.y ?? 0) -
+            (node.rect?.y ?? 0) -
             ((b.rect?.y ?? 0) - (node.rect?.y ?? 0))
         );
 
@@ -274,9 +277,7 @@ export const createAndroidDriver = async ({
     fill: async (target, text) => {
       const { fill } = client.interactions;
 
-      let lastError: unknown;
-
-      for (let attempt = 0; attempt < 4; attempt += 1) {
+      const attemptFill = async (attemptsLeft: number): Promise<void> => {
         try {
           const { ref } = await resolve(target, "fill");
 
@@ -285,14 +286,16 @@ export const createAndroidDriver = async ({
           const resolved = await resolve(target, "fill");
 
           await fill({ ref: resolved.ref, settle: true, text });
-
-          return;
         } catch (error) {
-          lastError = error;
-        }
-      }
+          if (attemptsLeft <= 1) {
+            throw error;
+          }
 
-      throw lastError;
+          await attemptFill(attemptsLeft - 1);
+        }
+      };
+
+      await attemptFill(4);
     },
     goto: async (path) => {
       if (path !== "/") {

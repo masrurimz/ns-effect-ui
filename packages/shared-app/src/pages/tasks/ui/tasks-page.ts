@@ -391,7 +391,9 @@ export const TasksPageNoDeps = Html.component({
                   .attr("aria-label", "Back")
                   .children(LucideIcon(h, ChevronLeft, "size-5 shrink-0")),
                 h.h2
-                  .class("flex h-11 min-w-0 flex-1 items-center text-lg font-bold text-foreground")
+                  .class(
+                    "flex h-11 min-w-0 flex-1 items-center text-lg font-bold text-foreground"
+                  )
                   .children("New Milestone"),
                 h.button
                   .id("submit-task-btn")
@@ -955,16 +957,19 @@ export const TasksPageNoDeps = Html.component({
         composerNode
       );
 
-    if (statusBarHeight > 0) {
-      return h.div.class("flex h-full w-full flex-col").children(
-        h.div
-          .class("w-full shrink-0 bg-background")
-          .style({ height: `${statusBarHeight}px` }),
-        dashboard
-      );
-    }
+    const wrapDashboard = () =>
+      statusBarHeight > 0
+        ? h.div
+            .class("flex h-full w-full flex-col")
+            .children(
+              h.div
+                .class("w-full shrink-0 bg-background")
+                .style({ height: `${statusBarHeight}px` }),
+              dashboard
+            )
+        : dashboard;
 
-    return dashboard;
+    return wrapDashboard();
   },
 });
 

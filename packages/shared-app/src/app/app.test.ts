@@ -212,7 +212,7 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
 
           yield* signIn(play);
           yield* play.click(byId("new-task-btn"));
-          yield* play.expect(byId("submit-task-btn")).toHaveText("Create");
+          yield* play.expect(byId("submit-task-btn")).toHaveText("Create Task");
           yield* play.expect(byId("composer-footer")).toBeAbsent();
           yield* play.click(byId("draft-tag-combobox"));
           yield* play
