@@ -4,5 +4,10 @@
     "types": ["node"],
     "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
-  "include": ["bench-parse.ts", "bench-android.ts", "deps.test.ts"]
+  "include": [
+    "bench-android.ts",
+    "bench-parse.ts",
+    "deps.test.ts",
+    "effectcn-import.ts"
+  ]
 }
