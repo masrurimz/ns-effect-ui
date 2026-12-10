@@ -33,6 +33,9 @@ const adb = (...args: string[]): string =>
 const selector = (target: TargetValue): string =>
   `${target.label === undefined ? "text" : "label"}=${JSON.stringify(target.label ?? target.text ?? "")}`;
 
+const normalizeSpace = (value: string): string =>
+  value.replaceAll(/[  ]/gu, " ");
+
 interface InkPixel {
   readonly row: number;
   readonly value: number;
@@ -198,7 +201,11 @@ export const createAndroidDriver = async ({
     const candidatesOf = (nodes: SnapshotNode[]): SnapshotNode[] =>
       nodes.filter((node) => {
         if (target.label === undefined) {
-          return (node.label ?? node.value ?? node.identifier) === name;
+          return (
+            normalizeSpace(
+              node.label ?? node.value ?? node.identifier ?? ""
+            ) === normalizeSpace(name)
+          );
         }
 
         const accessible = node.contentDescription ?? node.label;
