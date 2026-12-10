@@ -1,0 +1,131 @@
+diff --git a/dist/ui/kit/internal/attributes.js b/dist/ui/kit/internal/attributes.js
+index a87b059b76dc0dee2e46dc0e5b4cac2639f33d0b..494d7410d5dd11297c133dd0a0cb797d55b8faf9 100644
+--- a/dist/ui/kit/internal/attributes.js
++++ b/dist/ui/kit/internal/attributes.js
+@@ -24,7 +24,7 @@ export const noSelect = "user-select:none;-webkit-user-select:none";
+ export const attrSelector = (name, value) => `[${name}="${value.replace(/["\\]/g, "\\$&")}"]`;
+ export const idSelector = id => attrSelector("id", id);
+ const namedOf = node => node.elementAttrs["aria-label"] !== undefined || node.elementAttrs["aria-labelledby"] !== undefined;
+-const wordy = /[\p{L}\p{N}]/u;
++const wordy = /[A-Za-z0-9]|[^\x00-\x7F]/;
+ // Text with a letter or digit names an element, an icon such as "×" doesn't.
+ // A child component or slot is "unknown", as its output can't be seen here.
+ const namingOf = children => {
+diff --git a/dist/ui/kit/internal/combobox.js b/dist/ui/kit/internal/combobox.js
+index 31617dde11f2e90d5a51c4a18259eed04fbadc61..4449bf89b801af7f5ebe191d374f007e6debbb5d 100644
+--- a/dist/ui/kit/internal/combobox.js
++++ b/dist/ui/kit/internal/combobox.js
+@@ -512,7 +512,7 @@ const prefixEnd = (text, prefix) => {
+   const target = folded(prefix);
+   for (let end = 0; end <= text.length; end++) {
+     const head = folded(text.slice(0, end));
+-    if (head === target && !/^\p{M}/u.test(text.slice(end))) return end;
++    if (head === target && !/^[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/.test(text.slice(end))) return end;
+     if (head.length > target.length + 1) return null;
+   }
+   return null;
+diff --git a/dist/ui/kit/internal/filter.js b/dist/ui/kit/internal/filter.js
+index 6896273f12c0de0e830bfba1c76cd3e0ab7e9f3a..06f8973f86e5c5bc9c3c14e1220e8042e717e133 100644
+--- a/dist/ui/kit/internal/filter.js
++++ b/dist/ui/kit/internal/filter.js
+@@ -4,9 +4,9 @@ const defaults = {
+   ignorePunctuation: true
+ };
+ const cache = /*#__PURE__*/new Map();
+-const uneven = /[^\p{L}\p{N}]|\P{ASCII}/u;
+-const marked = /\p{M}/u;
+-const cluster = /\P{M}\p{M}*|\p{M}+/gu;
++const uneven = /[^A-Za-z0-9]/;
++const marked = /[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/;
++const cluster = /[^\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F][\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]*|[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]+/gu;
+ const anywhere = (at, text, query) => {
+   for (let i = 0; i <= text - query; i++) {
+     if (at(i)) return true;
+diff --git a/dist/ui/kit/internal/number.js b/dist/ui/kit/internal/number.js
+index e35fb09478105398e97cf1c30addb3b86e25b850..32fb7b71fb3de8ad34bdb072eef264cdd0fae9d4 100644
+--- a/dist/ui/kit/internal/number.js
++++ b/dist/ui/kit/internal/number.js
+@@ -26,17 +26,17 @@ const nonAsciiDigit = /[٠-٩۰-۹０-９]/;
+ const anyNumeral = /*#__PURE__*/charClass("0-9٠-٩۰-۹０-９" + hanNumerals);
+ const arabicOrPersian = /[٠-٩۰-۹]/;
+ const han = /*#__PURE__*/charClass(hanNumerals);
+-const anyDigit = /*#__PURE__*/charClass("\\p{Nd}" + hanNumerals, "gu");
++const anyDigit = /*#__PURE__*/charClass("0-9\u0660-\u0669\u06F0-\u06F9\u07C0-\u07C9\u0966-\u096F\u09E6-\u09EF\u0A66-\u0A6F\u0AE6-\u0AEF\u0B66-\u0B6F\u0BE6-\u0BEF\u0C66-\u0C6F\u0CE6-\u0CEF\u0D66-\u0D6F\u0DE6-\u0DEF\u0E50-\u0E59\u0ED0-\u0ED9\u0F20-\u0F29\u1040-\u1049\u1090-\u1099\u17E0-\u17E9\u1810-\u1819\u1946-\u194F\u19D0-\u19D9\u1A80-\u1A89\u1A90-\u1A99\u1B50-\u1B59\u1BB0-\u1BB9\u1C40-\u1C49\u1C50-\u1C59\uA620-\uA629\uA8D0-\uA8D9\uA900-\uA909\uA9D0-\uA9D9\uAA50-\uAA59\uABF0-\uABF9\uFF10-\uFF19" + hanNumerals, "gu");
+ const percent = /*#__PURE__*/charClass(percentSigns);
+ const permille = /*#__PURE__*/charClass(permilleSigns);
+ const strayDot = /*#__PURE__*/new RegExp("\\.(?!" + /*#__PURE__*/charClass(strayMarks).source + "*\\d)", "g");
+ const strayMark = /*#__PURE__*/charClass(strayMarks, "g");
+ const baseSymbols = [".", ",", "．", "，", "٫", "٬"];
+-const spaceSeparator = /\p{Zs}/u;
+-const apostrophe = /*#__PURE__*/charClass(apostropheSigns);
+-const apostrophes = /*#__PURE__*/charClass(apostropheSigns, "g");
+-const formatControl = /\p{Cf}/u;
+-export const formatControls = /\p{Cf}/gu;
++const spaceSeparator = /[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/;
++const apostrophe = charClass(apostropheSigns);
++const apostrophes = charClass(apostropheSigns, "g");
++const formatControl = /[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u206A-\u206F\uFEFF\uFFF9-\uFFFB]/;
++export const formatControls = /[\u00AD\u0600-\u0605\u061C\u06DD\u070F\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2064\u206A-\u206F\uFEFF\uFFF9-\uFFFB]/gu;
+ const anyMinus = /*#__PURE__*/charClass(minusSigns);
+ const anyPlus = /*#__PURE__*/charClass(plusSigns);
+ const anySign = /*#__PURE__*/charClass(minusSigns + plusSigns);
+@@ -135,12 +135,12 @@ export const parseNumber = (text, locale, format) => {
+   for (const label of labels) input = input.replaceAll(label, "");
+   input = toAscii(input, digits);
+   if (exponent !== undefined) input = input.replaceAll(exponent, "e");
+-  input = input.replace(/(?<![\p{L}\p{M}])([+-])\s*$/u, takeSign);
++  input = input.replace(/(?<![^\x00-\x7F]|[A-Za-z0-9])([+-])\s*$/, takeSign);
+   if (format?.currencySign === "accounting") {
+     input = input.replace(/^\s*(\()/, takeSign);
+   }
+   if (group !== undefined) {
+-    input = input.replaceAll(spaceSeparator.test(group) ? /\p{Zs}/gu : apostrophe.test(group) ? apostrophes : group, "");
++    input = input.replaceAll(spaceSeparator.test(group) ? /[ \u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]/gu : apostrophe.test(group) ? apostrophes : group, "");
+   }
+   input = input.replace(strayDot, "");
+   const plain = input.replaceAll(decimal, ".").replaceAll(localeDecimal, ".").replace(/[．٫]/g, ".").replace(strayMark, "").trim().replace(/\.(?=[^.]*\.)/g, "");
+diff --git a/src/ui/kit/internal/attributes.ts b/src/ui/kit/internal/attributes.ts
+index c08caade2a29e2461f3fe3043556d14047183623..a37bdf07b756953dc300653532e5a6e253f813cc 100644
+--- a/src/ui/kit/internal/attributes.ts
++++ b/src/ui/kit/internal/attributes.ts
+@@ -71,7 +71,7 @@ const namedOf = (node: Named): boolean =>
+   node.elementAttrs["aria-label"] !== undefined ||
+   node.elementAttrs["aria-labelledby"] !== undefined
+ 
+-const wordy = /[\p{L}\p{N}]/u
++const wordy = /[A-Za-z0-9]|[^\x00-\x7F]/
+ 
+ // Text with a letter or digit names an element, an icon such as "×" doesn't.
+ // A child component or slot is "unknown", as its output can't be seen here.
+diff --git a/src/ui/kit/internal/combobox.ts b/src/ui/kit/internal/combobox.ts
+index cb7d9e5809ea3df2541dcfd81ccd1eeae25b3772..01cd937ca8185b4cde69856001a11a72783ebe7c 100644
+--- a/src/ui/kit/internal/combobox.ts
++++ b/src/ui/kit/internal/combobox.ts
+@@ -833,7 +833,7 @@ const prefixEnd = (text: string, prefix: string): number | null => {
+   const target = folded(prefix)
+   for (let end = 0; end <= text.length; end++) {
+     const head = folded(text.slice(0, end))
+-    if (head === target && !/^\p{M}/u.test(text.slice(end))) return end
++    if (head === target && !/^[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/.test(text.slice(end))) return end
+     if (head.length > target.length + 1) return null
+   }
+   return null
+diff --git a/src/ui/kit/internal/filter.ts b/src/ui/kit/internal/filter.ts
+index 06b270234ce0f229774a29a9880ddfaf39e60f9b..bb673d4dbf8b0f386fcfd2f539ce558a22db8d66 100644
+--- a/src/ui/kit/internal/filter.ts
++++ b/src/ui/kit/internal/filter.ts
+@@ -14,11 +14,11 @@ const defaults: Intl.CollatorOptions = {
+ 
+ const cache = new Map<string, TextFilter>()
+ 
+-const uneven = /[^\p{L}\p{N}]|\P{ASCII}/u
++const uneven = /[^A-Za-z0-9]/
+ 
+-const marked = /\p{M}/u
++const marked = /[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]/
+ 
+-const cluster = /\P{M}\p{M}*|\p{M}+/gu
++const cluster = /[^\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F][\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]*|[\u0300-\u036F\u0483-\u0489\u1AB0-\u1AFF\u1DC0-\u1DFF\u20D0-\u20FF\uFE20-\uFE2F]+/gu
+ 
+ type Where = (
+   at: (from: number) => boolean,

@@ -258,6 +258,9 @@
     "@tailwindcss/oxide",
     "esbuild",
   ],
+  "patchedDependencies": {
+    "effect@4.2.1": "patches/effect@4.2.1.patch",
+  },
   "catalog": {
     "@effect/platform-bun": "4.2.1",
     "@effect/platform-node": "4.2.1",
