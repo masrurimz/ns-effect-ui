@@ -1,0 +1,37 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c5582b54-feee-40b6-955e-c030b57bcc71",
+  "prevIds": ["b080d120-b505-4755-a45f-033fb6022812"],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": ["column", "public", "tasks", "due_at"],
+      "writes": [
+        "s|col|public.tasks.due_at",
+        "n|col|public.tasks.due_at",
+        "e|col|public.tasks.due_at"
+      ],
+      "reads": ["n|tbl|public.tasks", "n|sch|public"]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "tasks",
+        "name": "due_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

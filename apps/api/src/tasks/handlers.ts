@@ -10,6 +10,7 @@ import {
   TaskSchema,
 } from "@ns-effect-ui/domain";
 import { Effect, Schema } from "effect";
+import type { DateTime } from "effect";
 
 const dieDatabaseError = (error: DatabaseError) => Effect.die(error);
 
@@ -40,6 +41,7 @@ export const listHandler = Effect.fn("tasks.list")(function* listHandler() {
 
 export const createHandler = Effect.fn("tasks.create")(
   function* createHandler(input: {
+    readonly dueAt?: DateTime.Utc | null;
     readonly title: string;
     readonly orgId?: string;
     readonly tag: string;

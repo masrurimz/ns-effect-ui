@@ -107,6 +107,33 @@ layer(TestPostgres.layer, {
 
             expect(toggled.done).toBe(true);
 
+            const due = yield* repo.createTask("owner-1", {
+              dueAt: DateTime.makeUnsafe("2026-12-25T02:05:00Z"),
+              ledgerPath: "ownerone",
+              orgId: "ownerone",
+              priority: "normal",
+              tag: "Core",
+              title: "Due task",
+            });
+
+            expect(due.dueAt?.epochMilliseconds).toBe(
+              DateTime.makeUnsafe("2026-12-25T02:05:00Z").epochMilliseconds
+            );
+
+            const listed = yield* repo.listTasks("owner-1");
+
+            expect(
+              listed.find((task) => task.id === due.id)?.dueAt
+                ?.epochMilliseconds
+            ).toBe(
+              DateTime.makeUnsafe("2026-12-25T02:05:00Z").epochMilliseconds
+            );
+            expect(
+              listed.find((task) => task.id === created.id)?.dueAt ?? null
+            ).toBeNull();
+
+            yield* repo.deleteTask("owner-1", due.id);
+
             const removed = yield* repo.deleteTask("owner-1", created.id);
 
             expect(removed).toBeUndefined();
