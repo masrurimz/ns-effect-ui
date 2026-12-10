@@ -10,45 +10,16 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { Exit, Schema } from "effect";
-import { chromium } from "playwright-core";
-import type { Locator, Page } from "playwright-core";
+
+import { createAndroidDriver } from "./drivers/android.ts";
+import { createWebDriver } from "./drivers/web.ts";
+import { Step } from "./journey.ts";
+import type { Driver, RunPorts, StepValue } from "./journey.ts";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
-const Target = Schema.Struct({
-  id: Schema.optional(Schema.String),
-  label: Schema.optional(Schema.String),
-  text: Schema.optional(Schema.String),
-});
-
-const Step = Schema.Union([
-  Schema.Struct({ do: Schema.Literal("goto"), path: Schema.String }),
-  Schema.Struct({ do: Schema.Literal("reload") }),
-  Schema.Struct({ ...Target.fields, do: Schema.Literal("click") }),
-  Schema.Struct({
-    ...Target.fields,
-    do: Schema.Literal("fill"),
-    value: Schema.String,
-  }),
-  Schema.Struct({
-    ...Target.fields,
-    do: Schema.Literal("expect"),
-    gone: Schema.optional(Schema.Boolean),
-    has: Schema.optional(Schema.String),
-  }),
-  Schema.Struct({
-    do: Schema.Literal("sql"),
-    equals: Schema.String,
-    query: Schema.String,
-  }),
-  Schema.Struct({ do: Schema.Literal("shot"), name: Schema.String }),
-]);
-
-type StepValue = typeof Step.Type;
-
-type TargetValue = typeof Target.Type;
-
 const StateSchema = Schema.Struct({
+  apiPort: Schema.Int,
   container: Schema.String,
   webPort: Schema.Int,
 });
@@ -66,13 +37,31 @@ const fail = (message: string): never => {
   process.exit(1);
 };
 
-const [journeyFile = "", runArg] = process.argv.slice(2);
+const drivers = {
+  android: createAndroidDriver,
+  web: createWebDriver,
+} satisfies Record<string, (ports: RunPorts) => Promise<Driver>>;
+
+const isPlatform = (value: string): value is keyof typeof drivers =>
+  Object.hasOwn(drivers, value);
+
+const [journeyFile = "", runArg, platformArg] = process.argv.slice(2);
 
 const run = runArg ?? process.env.VERIFY_RUN ?? "local";
 
+const platform = platformArg ?? "web";
+
 if (journeyFile === "") {
-  fail("Usage: bun packages/verify/src/drive.ts <journey.json> [run]");
+  fail(
+    "Usage: bun packages/verify/src/drive.ts <journey.json> [run] [platform]"
+  );
 }
+
+const createDriver = isPlatform(platform)
+  ? drivers[platform]
+  : fail(
+      `Unknown platform "${platform}". Usage: bun packages/verify/src/drive.ts <journey.json> [run] [platform]`
+    );
 
 const stateFile = path.join(root, ".verify", run, "state.json");
 
@@ -106,18 +95,6 @@ const log = (line: string): void => {
   appendFileSync(logFile, `${line}\n`);
 };
 
-const locate = (page: Page, target: TargetValue): Locator => {
-  if (target.id !== undefined) {
-    return page.locator(`[id="${target.id}"]`);
-  }
-
-  if (target.label !== undefined) {
-    return page.getByLabel(target.label, { exact: true });
-  }
-
-  return page.getByText(target.text ?? "", { exact: true });
-};
-
 const describe = (step: StepValue): string => JSON.stringify(step);
 
 const sqlValue = (query: string): string =>
@@ -137,80 +114,44 @@ const sqlValue = (query: string): string =>
     { encoding: "utf-8" }
   ).stdout.trim();
 
-const executablePath = process.env.VERIFY_BROWSER;
-
-if (executablePath === undefined && !existsSync(chromium.executablePath())) {
-  fail(
-    "No Playwright Chromium. Set VERIFY_BROWSER=/usr/bin/chromium or run: bunx playwright-core install chromium"
-  );
-}
-
-const browser = await chromium.launch(
-  executablePath === undefined ? {} : { executablePath }
-);
-
-const page = await browser.newPage({ viewport: { height: 900, width: 1280 } });
-
-const consoleErrors: string[] = [];
-
-page.on("console", (message) => {
-  if (message.type() === "error") {
-    consoleErrors.push(message.text());
-  }
-});
-
-page.on("pageerror", (error) => {
-  consoleErrors.push(error.message);
-});
-
 const base = `http://127.0.0.1:${state.webPort}`;
+
+const driver = await createDriver(state);
 
 const perform = async (step: StepValue): Promise<string> => {
   switch (step.do) {
     case "goto": {
-      await page.goto(`${base}${step.path}`);
+      await driver.goto(step.path);
 
       return "ok";
     }
 
     case "reload": {
-      await page.reload();
+      await driver.reload();
 
       return "ok";
     }
 
     case "click": {
-      await locate(page, step).click({ timeout: 10_000 });
+      await driver.click(step);
 
       return "ok";
     }
 
     case "fill": {
-      await locate(page, step).fill(step.value, { timeout: 10_000 });
+      await driver.fill(step, step.value);
 
       return "ok";
     }
 
     case "expect": {
-      const target = locate(page, step);
-
       if (step.gone === true) {
-        await target.waitFor({ state: "detached", timeout: 10_000 });
+        await driver.expectGone(step);
 
         return "gone";
       }
 
-      await target.first().waitFor({ state: "visible", timeout: 10_000 });
-
-      if (step.has !== undefined) {
-        const matched = target.filter({ hasText: step.has }).first();
-
-        await matched.waitFor({ state: "visible", timeout: 10_000 });
-
-        return `text "${(await matched.textContent()) ?? ""}"`;
-      }
-
-      return "visible";
+      return await driver.expect(step, step.has);
     }
 
     case "sql": {
@@ -224,10 +165,7 @@ const perform = async (step: StepValue): Promise<string> => {
     }
 
     case "shot": {
-      await page.screenshot({
-        fullPage: true,
-        path: path.join(evidence, `${step.name}.png`),
-      });
+      await driver.shot(path.join(evidence, `${step.name}.png`));
 
       return `saved ${step.name}.png`;
     }
@@ -252,10 +190,7 @@ const runFrom = async (index: number): Promise<boolean> => {
   } catch (error) {
     log(`FAIL ${number} ${describe(step)} -> ${String(error)}`);
 
-    await page.screenshot({
-      fullPage: true,
-      path: path.join(evidence, `failed-${number}.png`),
-    });
+    await driver.shot(path.join(evidence, `failed-${number}.png`));
 
     return false;
   }
@@ -267,13 +202,15 @@ log(`journey ${journey} run=${run} url=${base}`);
 
 const passed = await runFrom(0);
 
+const consoleErrors = await driver.errors();
+
 log(`console errors: ${consoleErrors.length}`);
 
 for (const message of consoleErrors) {
   log(`  ${message}`);
 }
 
-await browser.close();
+await driver.close();
 
 log(`${passed ? "VERIFIED" : "FAILED"} ${journey}. Evidence: ${evidence}`);
 

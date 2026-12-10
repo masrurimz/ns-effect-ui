@@ -1,0 +1,251 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+
+import { createAgentDeviceClient, formatPinnedRef } from "agent-device";
+import type { CaptureSnapshotResult, SnapshotNode } from "agent-device";
+import { Exit, Schema } from "effect";
+
+import type { Driver, RunPorts, TargetValue } from "../journey.ts";
+
+const devicePort = 43_100;
+
+const app = "org.nativescript.effectui";
+
+const apk = fileURLToPath(
+  new URL("../../../../.verify/android/app.apk", import.meta.url)
+);
+
+const timeoutMs = 10_000;
+
+const displaySize = "1080x2400";
+
+const displayDensity = "420";
+
+const LogPath = Schema.Struct({ path: Schema.String });
+
+const adb = (...args: string[]): string =>
+  execFileSync("adb", args, { encoding: "utf-8" }).trim();
+
+const selector = (target: TargetValue): string =>
+  `${target.label === undefined ? "text" : "label"}=${JSON.stringify(target.label ?? target.text ?? "")}`;
+
+export const createAndroidDriver = async ({
+  apiPort,
+}: RunPorts): Promise<Driver> => {
+  const devices = adb("devices")
+    .split("\n")
+    .slice(1)
+    .filter((line) => /\sdevice$/u.test(line))
+    .map((line) => line.split(/\s+/u)[0] ?? "");
+
+  const serial =
+    process.env.VERIFY_ANDROID_SERIAL ??
+    (devices.length === 1 ? devices[0] : undefined);
+
+  if (serial === undefined) {
+    throw new Error(
+      `Expected one booted Android device, found ${devices.length}; set VERIFY_ANDROID_SERIAL`
+    );
+  }
+
+  const client = createAgentDeviceClient({
+    session: `verify-${process.pid}-${crypto.randomUUID()}`,
+  });
+
+  adb("-s", serial, "shell", "wm", "size", displaySize);
+
+  adb("-s", serial, "shell", "wm", "density", displayDensity);
+  const installer = createAgentDeviceClient();
+
+  await installer.apps.reinstall({
+    app,
+    appPath: process.env.VERIFY_APK ?? apk,
+    platform: "android",
+    serial,
+  });
+
+  adb("-s", serial, "reverse", `tcp:${devicePort}`, `tcp:${apiPort}`);
+
+  let opened = false;
+
+  let logPath: string | undefined;
+
+  const open = async (): Promise<void> => {
+    await client.apps.open({
+      app,
+      platform: "android",
+      relaunch: true,
+      serial,
+    });
+
+    if (!opened) {
+      opened = true;
+
+      const logs = await client.observability.logs({ action: "start" });
+
+      const decoded = Schema.decodeUnknownExit(LogPath)(logs);
+
+      if (Exit.isSuccess(decoded)) {
+        logPath = decoded.value.path;
+      }
+    }
+  };
+
+  const resolve = async (
+    target: TargetValue,
+    action: "click" | "expect" | "fill"
+  ): Promise<{ node: SnapshotNode; ref: string }> => {
+    const name = target.label ?? target.text ?? "";
+
+    const candidatesOf = (nodes: SnapshotNode[]): SnapshotNode[] =>
+      nodes.filter((node) => {
+        if (target.label === undefined) {
+          return (node.label ?? node.value ?? node.identifier) === name;
+        }
+
+        const accessible = node.contentDescription ?? node.label;
+
+        return (
+          accessible !== undefined &&
+          (accessible === name || accessible.startsWith(`${name}. `))
+        );
+      });
+
+    const poll = async (deadline: number): Promise<CaptureSnapshotResult> => {
+      const current = await client.capture.snapshot();
+
+      if (candidatesOf(current.nodes).length > 0 || Date.now() >= deadline) {
+        return current;
+      }
+
+      await delay(250);
+
+      return await poll(deadline);
+    };
+
+    if (target.label === undefined) {
+      await client.command.wait({ selector: selector(target), timeoutMs });
+    }
+
+    const snapshot = await poll(Date.now() + timeoutMs);
+
+    const candidates = candidatesOf(snapshot.nodes);
+
+    const byIndex = new Map(snapshot.nodes.map((node) => [node.index, node]));
+
+    const containsEditable = (node: SnapshotNode): boolean => {
+      let count = 0;
+
+      for (const child of snapshot.nodes) {
+        let parent = child.parentIndex;
+
+        while (parent !== undefined && parent !== node.index) {
+          parent = byIndex.get(parent)?.parentIndex;
+        }
+
+        if (
+          (child.index === node.index || parent === node.index) &&
+          child.editable === true &&
+          child.enabled !== false
+        ) {
+          count += 1;
+        }
+      }
+
+      return count === 1;
+    };
+
+    const fits = {
+      click: (node: SnapshotNode) => node.hittable === true,
+      expect: () => true,
+      fill: containsEditable,
+    } satisfies Record<typeof action, (node: SnapshotNode) => boolean>;
+
+    const suitable = candidates.filter(fits[action]);
+
+    const chosen = suitable.length > 0 ? suitable : candidates;
+
+    if (chosen.length !== 1 && action !== "expect") {
+      throw new Error(
+        `Ambiguous target ${JSON.stringify(target)}: ${JSON.stringify(chosen)}`
+      );
+    }
+
+    const [node] = chosen;
+
+    if (node?.ref === undefined || snapshot.refsGeneration === undefined) {
+      throw new Error(
+        `No exact target ${JSON.stringify(target)}: ${JSON.stringify(candidates)}`
+      );
+    }
+
+    return { node, ref: formatPinnedRef(node.ref, snapshot.refsGeneration) };
+  };
+
+  return {
+    click: async (target) => {
+      const { ref } = await resolve(target, "click");
+
+      await client.interactions.press({ ref, settle: true });
+    },
+    close: async () => {
+      try {
+        if (opened) {
+          await client.sessions.close();
+        }
+      } finally {
+        adb("-s", serial, "reverse", "--remove", `tcp:${devicePort}`);
+
+        adb("-s", serial, "shell", "wm", "size", "reset");
+
+        adb("-s", serial, "shell", "wm", "density", "reset");
+      }
+    },
+    errors: () =>
+      Promise.resolve(
+        logPath !== undefined && existsSync(logPath)
+          ? readFileSync(logPath, "utf-8")
+              .split("\n")
+              .filter((line) => /\bE\/|\sE\s/u.test(line))
+          : []
+      ),
+    expect: async (target, has) => {
+      const { node } = await resolve(target, "expect");
+
+      const value = [node.label, node.value, node.text]
+        .filter((part) => part !== undefined)
+        .join(" ");
+
+      if (has !== undefined && !value.includes(has)) {
+        throw new Error(
+          `Target ${JSON.stringify(target)} has ${JSON.stringify(value)}, expected ${JSON.stringify(has)}`
+        );
+      }
+
+      return has === undefined ? "visible" : `text ${JSON.stringify(value)}`;
+    },
+    expectGone: async (target) => {
+      await client.command.wait({ absent: selector(target), timeoutMs });
+    },
+    fill: async (target, text) => {
+      const { ref } = await resolve(target, "fill");
+
+      const { fill } = client.interactions;
+
+      await fill({ ref, settle: true, text });
+    },
+    goto: async (path) => {
+      if (path !== "/") {
+        throw new Error(`Android does not support path ${path}`);
+      }
+
+      await open();
+    },
+    reload: open,
+    shot: async (path) => {
+      await client.capture.screenshot({ path });
+    },
+  };
+};

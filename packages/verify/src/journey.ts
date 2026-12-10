@@ -1,0 +1,53 @@
+import { Schema } from "effect";
+
+export const Target = Schema.Struct({
+  label: Schema.optional(Schema.String),
+  text: Schema.optional(Schema.String),
+});
+
+export const Step = Schema.Union([
+  Schema.Struct({ do: Schema.Literal("goto"), path: Schema.String }),
+  Schema.Struct({ do: Schema.Literal("reload") }),
+  Schema.Struct({ ...Target.fields, do: Schema.Literal("click") }),
+  Schema.Struct({
+    ...Target.fields,
+    do: Schema.Literal("fill"),
+    value: Schema.String,
+  }),
+  Schema.Struct({
+    ...Target.fields,
+    do: Schema.Literal("expect"),
+    gone: Schema.optional(Schema.Boolean),
+    has: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    do: Schema.Literal("sql"),
+    equals: Schema.String,
+    query: Schema.String,
+  }),
+  Schema.Struct({ do: Schema.Literal("shot"), name: Schema.String }),
+]);
+
+export type TargetValue = typeof Target.Type;
+
+export type StepValue = typeof Step.Type;
+
+export interface RunPorts {
+  readonly apiPort: number;
+  readonly webPort: number;
+}
+
+export interface Driver {
+  readonly goto: (path: string) => Promise<void>;
+  readonly reload: () => Promise<void>;
+  readonly click: (target: TargetValue) => Promise<void>;
+  readonly fill: (target: TargetValue, value: string) => Promise<void>;
+  readonly expect: (
+    target: TargetValue,
+    has: string | undefined
+  ) => Promise<string>;
+  readonly expectGone: (target: TargetValue) => Promise<void>;
+  readonly shot: (file: string) => Promise<void>;
+  readonly errors: () => Promise<readonly string[]>;
+  readonly close: () => Promise<void>;
+}

@@ -12,6 +12,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
+    "agent-device": "0.21.48",
     "everystate": "^0.4.6",
     "playwright-core": "1.65.2"
   }

@@ -78,11 +78,14 @@ export const coverage: readonly Entry[] = [
       "apps/api/src/tasks/**",
       "packages/identity/src/**",
       "packages/db/src/tasks/**",
+      "packages/verify/src/drive.ts",
+      "packages/verify/src/journey.ts",
+      "packages/verify/src/drivers/**",
     ],
     id: "create-task",
     rule: "A new user signs up, creates a task, and the task survives a reload and is stored.",
     sawFail:
-      "With stat-total expected at 2 after the create, the journey failed at that step.",
+      "With Total tasks expected at 2 after the create, the journey failed at that step.",
   },
   {
     check: { kind: "journey", needs: ["create-task"] },
@@ -97,7 +100,7 @@ export const coverage: readonly Entry[] = [
     id: "tenant-isolation",
     rule: "A second user sees none of the first user's tasks.",
     sawFail:
-      "With stat-total expected at 1 for the second user, the journey failed at that step.",
+      "With Total tasks expected at 1 for the second user, the journey failed at that step.",
   },
   {
     check: { kind: "journey", needs: ["create-task"] },

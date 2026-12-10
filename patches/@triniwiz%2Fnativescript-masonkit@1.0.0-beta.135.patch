@@ -1,0 +1,13 @@
+diff --git a/common.js b/common.js
+index dfa057969bd74fd7d1bc7a50eff7310d0befd887..e52979082e1bb4990e93483870b4bdb1549f801e 100644
+--- a/common.js
++++ b/common.js
+@@ -3790,7 +3790,7 @@ export class Event {
+     }
+     get isComposing() {
+         if (__ANDROID__) {
+-            return this[native_]?.getIsComposing();
++            return this[native_]?.getIsComposing?.() ?? this[native_]?.isComposing ?? false;
+         }
+         if (__APPLE__) {
+             return this[native_]?.isComposing;
