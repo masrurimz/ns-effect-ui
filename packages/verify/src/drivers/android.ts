@@ -232,9 +232,13 @@ export const createAndroidDriver = async ({
     fill: async (target, text) => {
       const { ref } = await resolve(target, "fill");
 
+      await client.interactions.press({ ref, settle: true });
+
+      const resolved = await resolve(target, "fill");
+
       const { fill } = client.interactions;
 
-      await fill({ ref, settle: true, text });
+      await fill({ ref: resolved.ref, settle: true, text });
     },
     goto: async (path) => {
       if (path !== "/") {
