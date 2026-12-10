@@ -379,7 +379,29 @@ export const createAndroidDriver = async ({
     return { node, ref: formatPinnedRef(node.ref, snapshot.refsGeneration) };
   };
 
+  const foregroundActivity = (): string => {
+    const dump = adb(
+      "-s",
+      serial,
+      "shell",
+      "dumpsys",
+      "activity",
+      "activities"
+    );
+
+    const line =
+      dump.split("\n").find((entry) => entry.includes("ResumedActivity")) ?? "";
+
+    return line.trim().slice(0, 160);
+  };
+
   return {
+    back: async () => {
+      adb("-s", serial, "shell", "input", "keyevent", "4");
+      await delay(600);
+
+      return foregroundActivity();
+    },
     click: async (target) => {
       const { ref } = await resolve(target, "click");
 
@@ -397,6 +419,12 @@ export const createAndroidDriver = async ({
 
         adb("-s", serial, "shell", "wm", "density", "reset");
       }
+    },
+    dismiss: async () => {
+      adb("-s", serial, "shell", "input", "keyevent", "4");
+      await delay(400);
+
+      return "dismissed";
     },
     errors: () =>
       Promise.resolve(
@@ -626,6 +654,15 @@ export const createAndroidDriver = async ({
       await delay(250);
       await client.interactions.type({ text });
     },
+    foreground: () => {
+      const line = foregroundActivity();
+
+      if (!line.includes(app)) {
+        throw new Error(`App not in foreground: ${line}`);
+      }
+
+      return Promise.resolve(line);
+    },
     goto: async (path) => {
       if (path !== "/") {
         throw new Error(`Android does not support path ${path}`);
@@ -637,5 +674,6 @@ export const createAndroidDriver = async ({
     shot: async (path) => {
       await client.capture.screenshot({ path });
     },
+    url: () => Promise.reject(new Error("url step is web-only")),
   };
 };

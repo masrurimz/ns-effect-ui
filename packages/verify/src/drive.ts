@@ -126,6 +126,22 @@ const perform = async (step: StepValue): Promise<string> => {
       return "ok";
     }
 
+    case "back": {
+      return await driver.back();
+    }
+
+    case "dismiss": {
+      return await driver.dismiss();
+    }
+
+    case "foreground": {
+      return await driver.foreground();
+    }
+
+    case "url": {
+      return await driver.url(step.path);
+    }
+
     case "reload": {
       await driver.reload();
 

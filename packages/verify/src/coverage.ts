@@ -107,7 +107,7 @@ export const coverage: readonly Entry[] = [
       "packages/verify/src/drivers/**",
     ],
     id: "create-task",
-    rule: "A new user signs up, creates a task, and the task survives a reload and is stored.",
+    rule: "A new user signs up, creates a task that survives a reload and is stored, and Back from the composer and from charts returns to the task list without leaving the app.",
     sawFail:
       "With Total tasks expected at 2 after the create, the journey failed at that step.",
   },
@@ -152,5 +152,20 @@ export const coverage: readonly Entry[] = [
     rule: "At phone width the composer is a full screen and its priority and tag pickers are bottom sheets. A signed-in user picks a priority and a tag from those sheets, types a new tag as free entry, sees both selections, picks a due date and time in the date picker, and the created tasks survive a reload and are stored with their tags, priority, and due instant in UTC, shown back in local time.",
     sawFail:
       "Before the free-entry value fix, the journey failed at the seed-tag sql step with General stored instead of PickerTag. With the stored tag expected to be WrongTag after picking PickerTag, the journey failed at that sql step. With the due-date expectation set to -99 before this change, the journey failed at the due-date step. On a reused stack the sheet journey failed at the seed-tag sql step with the tag returned twice for the duplicated seed title, so saw-fail runs use a fresh stack. The web adaptive sweep measured the Priority sheet at 132px wide on a 390px viewport before the sheet width fix.",
+  },
+  {
+    check: { kind: "journey", needs: ["create-task"] },
+    covers: [
+      "packages/shared-app/src/app/**",
+      "apps/web/src/**",
+      "apps/mobile/src/main.ts",
+      "packages/verify/src/drive.ts",
+      "packages/verify/src/journey.ts",
+      "packages/verify/src/drivers/**",
+    ],
+    id: "routing",
+    rule: "Typed routes drive the composer and charts: deep links and reloads restore the screen at /tasks/new and /charts, browser Back returns to /, and creating a task replaces the composer entry so Back does not reopen it.",
+    sawFail:
+      "Before routing the composer shared the / URL, so browser Back from the composer left the app to about:blank (measured on main), and the url steps expecting /tasks/new and / could not pass.",
   },
 ];

@@ -8,6 +8,10 @@ export const Target = Schema.Struct({
 export const Step = Schema.Union([
   Schema.Struct({ do: Schema.Literal("goto"), path: Schema.String }),
   Schema.Struct({ do: Schema.Literal("reload") }),
+  Schema.Struct({ do: Schema.Literal("back") }),
+  Schema.Struct({ do: Schema.Literal("dismiss") }),
+  Schema.Struct({ do: Schema.Literal("foreground") }),
+  Schema.Struct({ do: Schema.Literal("url"), path: Schema.String }),
   Schema.Struct({ ...Target.fields, do: Schema.Literal("click") }),
   Schema.Struct({
     ...Target.fields,
@@ -41,6 +45,10 @@ export interface RunPorts {
 }
 
 export interface Driver {
+  readonly back: () => Promise<string>;
+  readonly dismiss: () => Promise<string>;
+  readonly foreground: () => Promise<string>;
+  readonly url: (path: string) => Promise<string>;
   readonly goto: (path: string) => Promise<void>;
   readonly reload: () => Promise<void>;
   readonly click: (target: TargetValue) => Promise<void>;
