@@ -8,7 +8,7 @@ import { CalendarGrid, CalendarHeader, CalendarRoot } from "./calendar.ts";
 export type RangeCalendarParts = Component.Headless.Parts<typeof RangeCalendar>;
 
 const cellClass =
-  "p-0 text-center has-data-[in-range]:bg-brand-wash first:rounded-s-sm last:rounded-e-sm " +
+  "flex items-center justify-center p-0 text-center has-data-[in-range]:bg-brand-wash first:rounded-s-sm last:rounded-e-sm " +
   "has-data-[range-start]:rounded-s-sm has-data-[range-end]:rounded-e-sm";
 
 const dayClass =

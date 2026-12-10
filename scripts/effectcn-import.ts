@@ -481,6 +481,13 @@ const applyLocalFixes = (name: string, content: string): string => {
       );
   }
 
+  if (name === "range-calendar.ts") {
+    result = result.replaceAll(
+      '"p-0 text-center has-data-[in-range]:bg-brand-wash',
+      '"flex items-center justify-center p-0 text-center has-data-[in-range]:bg-brand-wash'
+    );
+  }
+
   if (name === "tabs.ts") {
     result = result
       .replaceAll(

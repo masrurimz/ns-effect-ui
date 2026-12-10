@@ -216,7 +216,7 @@ export interface PickerDateTimeOptions<Msg> {
 }
 
 const tallDayClass =
-  "inline-grid h-11 min-h-11 w-full place-items-center rounded-sm p-0 text-[13px] text-foreground tabular-nums " +
+  "inline-grid h-11 min-h-11 w-10 place-items-center rounded-sm p-0 text-[13px] text-foreground tabular-nums " +
   "transition-colors duration-150 hover:bg-accent focus-visible:relative focus-visible:outline-offset-1 " +
   "not-data-[selected]:data-[today]:bg-accent data-[today]:font-semibold " +
   "not-data-[selected]:data-[outside-month]:text-muted-foreground not-data-[selected]:data-[outside-month]:opacity-55 " +
@@ -278,7 +278,7 @@ export const PickerDateTime = <Msg>(
 
   const calendarFor = (parts: CalendarParts) =>
     CalendarRoot(h, parts, {
-      class: tall ? "mx-auto" : undefined,
+      class: tall ? "w-full" : undefined,
       variant: "ghost",
     }).children(
       h.div
@@ -289,7 +289,6 @@ export const PickerDateTime = <Msg>(
           CalendarNext(h, parts, { class: navClass })
         ),
       CalendarGrid(h, parts, {
-        cellClass: tall ? "w-10 p-0 text-center" : undefined,
         class: tall ? "mx-auto" : undefined,
         dayClass: tall ? tallDayClass : undefined,
       })
