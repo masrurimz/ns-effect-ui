@@ -59,5 +59,28 @@
     "query": "SELECT tag FROM tasks WHERE title = 'Picker seed task'",
     "equals": "PickerTag"
   },
+  { "do": "click", "text": "+ New Task" },
+  { "do": "expect", "text": "New Milestone" },
+  { "do": "fill", "label": "Milestone Title", "value": "Due date task" },
+  { "do": "click", "label": "Due date" },
+  { "do": "expect", "label": "Due date Done" },
+  { "do": "shot", "name": "07-due-date-picker" },
+  { "do": "expectCalendarColumns" },
+  { "do": "fill", "label": "Due date text", "value": "2026-12-25" },
+  { "do": "click", "label": "Due time" },
+  { "do": "fill", "label": "Due time", "value": "09:05" },
+  { "do": "click", "label": "Due date Done" },
+  { "do": "expect", "text": "Dec 25, 9:05 AM" },
+  { "do": "shot", "name": "08-due-date-set" },
+  { "do": "click", "text": "Create Task" },
+  { "do": "expect", "text": "Due date task" },
+  { "do": "reload" },
+  { "do": "expect", "text": "Due Dec 25, 9:05 AM" },
+  {
+    "do": "sql",
+    "query": "SELECT to_char(due_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS') FROM tasks WHERE title = 'Due date task'",
+    "equals": "2026-12-25 02:05:00"
+  },
+  { "do": "shot", "name": "09-due-date-row" },
   { "do": "shot", "name": "06-after-reload" }
 ]

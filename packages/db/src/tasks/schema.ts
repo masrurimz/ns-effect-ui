@@ -16,6 +16,7 @@ export const tasks = pgTable(
   {
     createdAt: timestamp("created_at").notNull().defaultNow(),
     done: boolean("done").notNull().default(false),
+    dueAt: timestamp("due_at", { withTimezone: true }),
     id: text("id").notNull(),
     ledgerPath: text("ledger_path").notNull(),
     orgId: text("org_id").notNull(),

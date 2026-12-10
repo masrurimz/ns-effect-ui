@@ -2,7 +2,9 @@ import { DateTime } from "effect";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Calendar } from "effect/ui/kit";
+import { ChevronLeft, ChevronRight } from "lucide";
 
+import { LucideIcon } from "../lucide-icon.ts";
 import { cn } from "./cn.ts";
 
 export type CalendarParts = Pick<
@@ -22,7 +24,7 @@ const navClass =
   "text-foreground transition-colors duration-150 hover:bg-accent data-[disabled]:cursor-not-allowed " +
   "data-[disabled]:opacity-40 data-[disabled]:hover:bg-background [&_svg]:size-3.5 rtl:[&_svg]:rotate-180";
 
-const cellClass = "p-0 text-center";
+const cellClass = "flex items-center justify-center p-0";
 
 const dayClass =
   "inline-grid size-8 place-items-center rounded-sm p-0 text-[13px] text-foreground tabular-nums " +
@@ -34,18 +36,6 @@ const dayClass =
   "data-[unavailable]:hover:bg-transparent " +
   "data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground data-[disabled]:opacity-35! " +
   "data-[disabled]:hover:bg-transparent";
-
-const Chevron = <Msg>(h: Html.H<Msg>, d: string) =>
-  h
-    .el("svg")
-    .attrs({
-      "aria-hidden": "true",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2",
-      viewBox: "0 0 24 24",
-    })
-    .children(h.el("path").attr("d", d));
 
 export const CalendarRoot = <Msg>(
   h: Html.H<Msg>,
@@ -91,7 +81,7 @@ export const CalendarPrevious = <Msg>(
 ) =>
   calendar
     .previous(h.button.class(cn(navClass, options.class)))
-    .children(Chevron(h, "M15 6l-6 6 6 6"));
+    .children(LucideIcon(h, ChevronLeft));
 
 export const CalendarNext = <Msg>(
   h: Html.H<Msg>,
@@ -100,7 +90,7 @@ export const CalendarNext = <Msg>(
 ) =>
   calendar
     .next(h.button.class(cn(navClass, options.class)))
-    .children(Chevron(h, "M9 6l6 6-6 6"));
+    .children(LucideIcon(h, ChevronRight));
 
 export const CalendarHeader = <Msg>(
   h: Html.H<Msg>,
@@ -132,51 +122,56 @@ export const CalendarGrid = <Msg>(
 ) => {
   const month = options.month ?? calendar.months[0];
 
-  return month
-    .grid(
-      h.table.class(
-        cn(
-          "border-separate border-spacing-x-0 border-spacing-y-0.5",
-          options.class
-        )
-      )
-    )
-    .children(
-      h.thead(
-        h.tr(
-          ...calendar.weekdays.map((weekday, index) =>
-            calendar
-              .weekday({
-                element: h.th.class(
-                  "h-6 w-8 p-0 text-xs font-normal text-muted-foreground"
-                ),
-                index,
-              })
-              .children(weekday.short)
-          )
-        )
-      ),
-      h.tbody(
-        ...month.weeks.map((week) =>
-          h.tr(
-            ...week.map((date) =>
-              month
-                .cell({
-                  date,
-                  element: h.td.class(options.cellClass ?? cellClass),
+  return month.grid(h.table.class(cn("block w-full", options.class))).children(
+    h.thead
+      .class("block")
+      .attr("role", "rowgroup")
+      .children(
+        h.tr
+          .class("grid grid-cols-7")
+          .attr("role", "row")
+          .children(
+            ...calendar.weekdays.map((weekday, index) =>
+              calendar
+                .weekday({
+                  element: h.th
+                    .class(
+                      "h-6 p-0 text-center text-xs font-normal text-muted-foreground"
+                    )
+                    .attr("role", "columnheader"),
+                  index,
                 })
-                .children(
-                  month
-                    .day({
-                      date,
-                      element: h.button.class(options.dayClass ?? dayClass),
-                      unavailable: options.unavailable?.(date),
-                    })
-                    .children(String(DateTime.getPartUtc(date, "day")))
-                )
+                .children(weekday.short)
             )
           )
+      ),
+    h.tbody
+      .class("block")
+      .attr("role", "rowgroup")
+      .children(
+        ...month.weeks.map((week) =>
+          h.tr
+            .class("grid grid-cols-7")
+            .attr("role", "row")
+            .children(
+              ...week.map((date) =>
+                month
+                  .cell({
+                    date,
+                    element: h.td.class(options.cellClass ?? cellClass),
+                  })
+                  .children(
+                    month
+                      .day({
+                        date,
+                        element: h.button.class(options.dayClass ?? dayClass),
+                        unavailable: options.unavailable?.(date),
+                      })
+                      .children(String(DateTime.getPartUtc(date, "day")))
+                  )
+              )
+            )
         )
       )
-    );
+  );
 };

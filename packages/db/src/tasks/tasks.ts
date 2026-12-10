@@ -1,7 +1,7 @@
 import { DatabaseError, TaskNotFound, TaskSchema } from "@ns-effect-ui/domain";
 import type { Priority, ScopeFilter, Task } from "@ns-effect-ui/domain";
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
-import { Context, Effect, Layer, Schema } from "effect";
+import { Context, DateTime, Effect, Layer, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
 
 import { scopeWhere } from "../access/scope-where.ts";
@@ -14,6 +14,7 @@ export interface TasksRepoService {
   readonly createTask: (
     ownerId: string,
     input: {
+      readonly dueAt?: DateTime.Utc | null;
       readonly title: string;
       readonly tag: string;
       readonly priority: Priority;
@@ -54,15 +55,27 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
       const db = yield* Database;
       const random = yield* SecureRandom.SecureRandom;
 
-      const decodeTasks = Schema.decodeUnknownEffect(Schema.Array(TaskSchema));
-
       const taskColumns = {
         done: tasks.done,
+        dueAt: tasks.dueAt,
         id: tasks.id,
         priority: tasks.priority,
         tag: tasks.tag,
         title: tasks.title,
       };
+
+      type TaskRow = Pick<
+        typeof tasks.$inferSelect,
+        "done" | "dueAt" | "id" | "priority" | "tag" | "title"
+      >;
+
+      const decodeTasks = (rows: readonly TaskRow[]) =>
+        Schema.decodeUnknownEffect(Schema.Array(TaskSchema))(
+          rows.map((row) => ({
+            ...row,
+            dueAt: row.dueAt === null ? null : DateTime.makeUnsafe(row.dueAt),
+          }))
+        );
 
       const listTasks = Effect.fn("db.listTasks")(function* listTasks(
         ownerId: string
@@ -91,6 +104,7 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
       const createTask = Effect.fn("db.createTask")(function* createTask(
         ownerId: string,
         input: {
+          readonly dueAt?: DateTime.Utc | null;
           readonly title: string;
           readonly tag: string;
           readonly priority: Priority;
@@ -110,6 +124,7 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
 
         const task: Task = {
           done: false,
+          dueAt: input.dueAt ?? null,
           id: yield* random.uuidV7(),
           priority: input.priority,
           tag: input.tag,
@@ -120,6 +135,10 @@ export class TasksRepo extends Context.Service<TasksRepo, TasksRepoService>()(
           .insert(tasks)
           .values({
             done: task.done,
+            dueAt:
+              task.dueAt === null || task.dueAt === undefined
+                ? null
+                : DateTime.toDateUtc(task.dueAt),
             id: task.id,
             ledgerPath: input.ledgerPath,
             orgId: input.orgId,

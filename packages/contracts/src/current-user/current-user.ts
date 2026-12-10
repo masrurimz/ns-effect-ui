@@ -8,6 +8,7 @@ export { CurrentUserProvider } from "./current-user-provider.ts";
 export { CurrentUserRpc, CurrentUserRpcLive } from "./current-user-rpc.ts";
 
 export const CreateTask = Schema.Struct({
+  dueAt: Schema.optionalKey(Schema.NullOr(Schema.DateTimeUtc)),
   orgId: Schema.optionalKey(Schema.String),
   priority: PrioritySchema,
   tag: Schema.String,

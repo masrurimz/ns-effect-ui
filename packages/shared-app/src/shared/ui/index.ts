@@ -35,4 +35,15 @@ export { PickerSelect } from "./picker-select.ts";
 
 export type { PickerSelectItem, PickerSelectOptions } from "./picker-select.ts";
 
+export {
+  DueRowSpan,
+  PickerDateTime,
+  commitDueDraft,
+  dueDraftForValue,
+  dueRowText,
+  formatDueAt,
+} from "./picker-date-time.ts";
+
+export type { DueDraft, PickerDateTimeOptions } from "./picker-date-time.ts";
+
 export { LucideIcon } from "./lucide-icon.ts";

@@ -69,7 +69,7 @@ describe("apps/mobile Mason PostCSS pipeline", () => {
     const file = path.resolve(appDir, "src/app.css");
 
     const result = await postcss(nativeCssPlugins(appDir)).process(
-      readFileSync(file, "utf-8"),
+      `${readFileSync(file, "utf-8")}\n.opacity-probe { opacity: 55%; }`,
       { from: file }
     );
 
@@ -94,5 +94,7 @@ describe("apps/mobile Mason PostCSS pipeline", () => {
     expect(
       parseCss(result.css, { silent: true }).stylesheet.parsingErrors
     ).toEqual([]);
+    expect(result.css).toMatch(/\.opacity-probe\s*\{[^}]*opacity:\s*0\.55\b/u);
+    expect(result.css).not.toMatch(/(?:^|[;{])\s*opacity:\s*[\d.]+%/u);
   });
 });

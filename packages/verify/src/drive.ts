@@ -162,6 +162,10 @@ const perform = async (step: StepValue): Promise<string> => {
       return await driver.expectCentered(step);
     }
 
+    case "expectCalendarColumns": {
+      return await driver.expectCalendarColumns();
+    }
+
     case "sql": {
       const value = sqlValue(step.query);
 

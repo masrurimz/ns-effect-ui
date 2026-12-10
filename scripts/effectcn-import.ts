@@ -441,6 +441,53 @@ const applyLocalFixes = (name: string, content: string): string => {
       );
   }
 
+  if (name === "calendar.ts") {
+    result = result
+      .replace(
+        /import type \{ Calendar \} from "effect\/ui\/kit";?/u,
+        'import type { Calendar } from "effect/ui/kit";\nimport { ChevronLeft, ChevronRight } from "lucide";'
+      )
+      .replace(
+        /import \{ cn \} from "\.\/cn\.ts";?/u,
+        'import { cn } from "./cn.ts";\nimport { LucideIcon } from "../lucide-icon.ts";'
+      )
+      .replace(
+        /const Chevron =[\s\S]*?\.children\(h\.el\("path"\)\.attr\("d", d\)\);?/u,
+        ""
+      )
+      .replaceAll('Chevron(h, "M15 6l-6 6 6 6")', "LucideIcon(h, ChevronLeft)")
+      .replaceAll('Chevron(h, "M9 6l6 6-6 6")', "LucideIcon(h, ChevronRight)")
+      .replaceAll(
+        "border-separate border-spacing-x-0 border-spacing-y-0.5",
+        "block w-full"
+      )
+      .replaceAll('"p-0 text-center"', '"flex items-center justify-center p-0"')
+      .replaceAll(
+        "h-6 w-8 p-0 text-xs font-normal text-muted-foreground",
+        "h-6 p-0 text-center text-xs font-normal text-muted-foreground"
+      )
+      .replaceAll("h.th.class(", 'h.th.attr("role", "columnheader").class(')
+      .replaceAll(
+        "h.thead(",
+        'h.thead.class("block").attr("role", "rowgroup").children('
+      )
+      .replaceAll(
+        "h.tbody(",
+        'h.tbody.class("block").attr("role", "rowgroup").children('
+      )
+      .replaceAll(
+        "h.tr(",
+        'h.tr.class("grid grid-cols-7").attr("role", "row").children('
+      );
+  }
+
+  if (name === "range-calendar.ts") {
+    result = result.replaceAll(
+      '"p-0 text-center has-data-[in-range]:bg-brand-wash',
+      '"flex items-center justify-center p-0 text-center has-data-[in-range]:bg-brand-wash'
+    );
+  }
+
   if (name === "tabs.ts") {
     result = result
       .replaceAll(

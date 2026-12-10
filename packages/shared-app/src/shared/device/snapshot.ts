@@ -19,10 +19,12 @@ const SnapshotSchema = Schema.Struct({
   hostLabel: Schema.String,
   isNative: Schema.Boolean,
   latencyMs: Schema.Finite,
+  locale: Schema.String,
   pointerCoarse: Schema.Boolean,
   revision: Schema.Finite,
   runtimeLabel: Schema.String,
   status: Schema.String,
+  timeZone: Schema.String,
   tracksScroll: Schema.Boolean,
   width: Schema.Finite,
 });
@@ -41,6 +43,11 @@ export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
   static readonly layer = this.toLayer(
     Effect.gen(function* build() {
       const { info } = yield* DeviceInfo;
+
+      const { locale, timeZone: zoneName } =
+        new Intl.DateTimeFormat().resolvedOptions();
+
+      const timeZone = zoneName ?? "UTC";
       const syncCounter = yield* Ref.make(0);
 
       return ({ cycle }) =>
@@ -52,6 +59,7 @@ export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
             hostLabel: info.model,
             isNative: info.isNative,
             latencyMs: info.isNative ? 14 : 22,
+            locale,
             pointerCoarse: info.isNative
               ? false
               : globalThis.matchMedia("(pointer: coarse)").matches,
@@ -60,6 +68,7 @@ export class FetchSnapshot extends Query.Service<FetchSnapshot>()(
             status: info.isNative
               ? "Native UI Thread Healthy"
               : "Browser DOM Healthy",
+            timeZone,
             tracksScroll: tracksScrollOn[info.platform],
             width: info.isNative ? 0 : globalThis.innerWidth || 0,
           };
