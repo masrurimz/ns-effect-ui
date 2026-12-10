@@ -289,6 +289,24 @@ const composerPresentation = async (page: Page): Promise<string> => {
   return section > 0 ? "page" : "none";
 };
 
+const assertPageComposerWidth = async (
+  page: Page,
+  sink: string[],
+  label: string
+): Promise<void> => {
+  const box = await page.locator("#task-composer form").boundingBox();
+
+  check(sink, box !== null, `${label}: composer form has no bounds`);
+
+  if (box !== null) {
+    check(
+      sink,
+      box.width <= 672 + tolerance,
+      `${label}: composer form width ${box.width}, want at most 672`
+    );
+  }
+};
+
 const sheetLocator = (page: Page): Locator =>
   page.locator('dialog[data-presentation="sheet"][open]');
 
@@ -458,6 +476,10 @@ const runWidth = async (
       `${width}: composer presentation ${presentation}, want ${wantPresentation}`
     );
 
+    if (presentation === "page") {
+      await assertPageComposerWidth(page, sink, String(width));
+    }
+
     await captureState(page, sink, states, width, "composer", screenshot);
 
     await page.getByLabel("Priority", { exact: true }).click();
@@ -615,6 +637,10 @@ const runCoarseCell = async (
       presentation === "page",
       `1024 coarse: composer presentation ${presentation}, want page`
     );
+
+    if (presentation === "page") {
+      await assertPageComposerWidth(page, sink, "1024 coarse");
+    }
 
     await captureState(page, sink, states, 1024, "coarse-composer", false);
 
