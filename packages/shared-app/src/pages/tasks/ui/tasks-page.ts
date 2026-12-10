@@ -632,7 +632,7 @@ export const TasksPageNoDeps = Html.component({
                 )
                 .children(
                   h.div
-                    .class("flex flex-row flex-wrap items-center gap-2")
+                    .class("flex min-w-0 flex-row flex-wrap items-center gap-2")
                     .children(
                       ...filterLabels.map(([key, label]) =>
                         h.button
@@ -656,9 +656,8 @@ export const TasksPageNoDeps = Html.component({
                     .id("new-task-btn")
                     .attr("type", "button")
                     .class(
-                      "min-w-[112px] shrink-0 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                      "basis-full min-[360px]:basis-auto shrink-0 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
                     )
-                    .style({ minWidth: "112px" })
                     .on("click", TasksPageMessageSchema.ClickedOpenComposer())
                     .children("+ New Task")
                 ),
@@ -675,7 +674,7 @@ export const TasksPageNoDeps = Html.component({
                     .children(
                       h.h2
                         .class(
-                          "min-w-0 flex-1 text-base font-bold text-foreground"
+                          "min-w-0 flex-1 truncate text-base font-bold text-foreground"
                         )
                         .children("Active Milestones"),
                       h.span

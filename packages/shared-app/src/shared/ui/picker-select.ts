@@ -62,17 +62,15 @@ export const PickerSelect = <Msg>(
       .attr("data-corner-radius", "28")
       .modal(options.open)
       .class(
-        "ep-sheet w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
+        "ep-sheet rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
       )
       .style(
         options.edgeToEdge === true
           ? {
-              marginBottom: "-32px",
+              marginBottom: "-16px",
               marginLeft: "-16px",
               marginRight: "-16px",
-              marginTop: "-16px",
               paddingBottom: `${32 + (options.keyboardHeight ?? 0)}px`,
-              width: "calc(100% + 32px)",
             }
           : {
               paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,
@@ -80,55 +78,61 @@ export const PickerSelect = <Msg>(
       )
       .on("cancel", options.onOpenChange(false))
       .children(
-        h.div
-          .class("flex justify-center")
-          .children(
-            h.span
-              .class("bg-border h-1 w-8 shrink-0 rounded-full")
-              .attr("aria-hidden", "true")
-          ),
-        h.div.class("flex h-12 flex-row items-center justify-between").children(
-          h.h2.class("text-base font-semibold").children(options.label),
-          h.button
-            .attr("type", "button")
-            .attr("aria-label", "Close")
-            .class(
-              "flex size-11 items-center justify-center text-muted-foreground"
-            )
-            .on("click", options.onOpenChange(false))
-            .children(LucideIcon(h, X, "text-muted-foreground size-4 shrink-0"))
-        ),
-        h.div.class("flex flex-col gap-1").children(
-          options.items.map((item) => {
-            let rowClass =
-              "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-accent";
+        h.div.class("mx-auto w-full max-w-[640px]").children(
+          h.div
+            .class("flex justify-center")
+            .children(
+              h.span
+                .class("bg-border h-1 w-8 shrink-0 rounded-full")
+                .attr("aria-hidden", "true")
+            ),
+          h.div
+            .class("flex h-12 flex-row items-center justify-between")
+            .children(
+              h.h2.class("text-base font-semibold").children(options.label),
+              h.button
+                .attr("type", "button")
+                .attr("aria-label", "Close")
+                .class(
+                  "flex size-11 items-center justify-center text-muted-foreground"
+                )
+                .on("click", options.onOpenChange(false))
+                .children(
+                  LucideIcon(h, X, "text-muted-foreground size-4 shrink-0")
+                )
+            ),
+          h.div.class("flex flex-col gap-1").children(
+            options.items.map((item) => {
+              let rowClass =
+                "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm hover:bg-accent";
 
-            if (item.disabled === true) {
-              rowClass =
-                "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm opacity-50";
-            } else if (item.value === options.value) {
-              rowClass =
-                "flex h-12 w-full flex-row items-center justify-between rounded-lg bg-accent px-3 text-left text-sm font-semibold hover:bg-accent";
-            }
+              if (item.disabled === true) {
+                rowClass =
+                  "flex h-12 w-full flex-row items-center justify-between rounded-lg px-3 text-left text-sm opacity-50";
+              } else if (item.value === options.value) {
+                rowClass =
+                  "flex h-12 w-full flex-row items-center justify-between rounded-lg bg-accent px-3 text-left text-sm font-semibold hover:bg-accent";
+              }
 
-            const row = h.button.attr("type", "button").class(rowClass);
+              const row = h.button.attr("type", "button").class(rowClass);
 
-            const picked =
-              item.disabled === true
-                ? row
-                : row.on("click", options.onPicked(item.value));
+              const picked =
+                item.disabled === true
+                  ? row
+                  : row.on("click", options.onPicked(item.value));
 
-            return (
-              options.id === undefined
-                ? picked
-                : picked.id(`${options.id}-option-${item.value}`)
-            ).children(
-              h.span.children(item.label),
-              item.value === options.value
-                ? LucideIcon(h, Check, "text-foreground size-4 shrink-0")
-                : h.span.class("size-4 shrink-0")
-            );
-          })
+              return (
+                options.id === undefined
+                  ? picked
+                  : picked.id(`${options.id}-option-${item.value}`)
+              ).children(
+                h.span.children(item.label),
+                item.value === options.value
+                  ? LucideIcon(h, Check, "text-foreground size-4 shrink-0")
+                  : h.span.class("size-4 shrink-0")
+              );
+            })
+          )
         )
       );
 
