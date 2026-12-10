@@ -67,7 +67,7 @@ The shared app's Play tests run in Node and do not need a device. They exercise 
 
 ## Native builds and benchmarks
 
-GitHub Actions builds an Android APK and an iOS simulator app. See [CI builds](docs/ci.md) for artifacts and the workflow. The Android benchmark can use the CI APK with an emulator or device and `adb`, without a local JDK. See [the benchmark guide](docs/bench.md) for setup and metrics.
+GitHub Actions builds an Android APK and an iOS simulator app when you start the `Native builds` workflow by hand. Pull requests do not build them. See [CI builds](docs/ci.md) for artifacts and the workflow. The Android benchmark can use that APK with an emulator or device and `adb`, without a local JDK. See [the benchmark guide](docs/bench.md) for setup and metrics.
 
 ## Layout
 

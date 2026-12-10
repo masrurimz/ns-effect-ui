@@ -4,7 +4,7 @@ This guide covers the GitHub Actions builds and the Android benchmark. Use it wh
 
 ## CI jobs
 
-`ci.yml` runs on pushes and pull requests that target `main`.
+`ci.yml` runs on pushes and pull requests that target `main`. It holds the fast checks and the web journeys.
 
 | Job | What it does | Artifact |
 | --- | --- | --- |
@@ -14,10 +14,21 @@ This guide covers the GitHub Actions builds and the Android benchmark. Use it wh
 | `test` | Installs with `bun install --frozen-lockfile`, then runs `bun run test`. | None |
 | `journeys` | Installs with `bun install --frozen-lockfile`, then runs `bun run proof --journeys --run ci` with the runner's Chrome and Docker. It starts an isolated web, API and Postgres stack and drives every browser journey. | `journeys`, the `artifacts/verify/ci/` folder with `report.md`, screenshots and step logs |
 | `web` | Installs with `bun install --frozen-lockfile`, then runs `bun run build:web`. | None |
-| `android` | Sets up JDK 21, Node 26 LTS, and the Bun workspace. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
-| `ios` | Sets up Node 26 LTS and the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
 
-Bun installs dependencies and runs every script. Node is only the runtime for the NativeScript CLI. Under the Bun runtime (`bun --bun ns`) the CLI 9.1.2 prints nothing, exits 0, and builds nothing. The artifact upload catches that false pass because it fails when the file is missing.
+## Native builds
+
+`native.yml` builds the native apps. It runs only when you start it by hand, because each build takes about three minutes and the iOS build needs a macOS runner. Pull requests and pushes never start it.
+
+```sh
+gh workflow run native.yml --ref main
+```
+
+| Job | What it does | Artifact |
+| --- | --- | --- |
+| `android` | Sets up JDK 21 and the Bun workspace. It runs the pinned workspace NativeScript CLI on Bun with `bun --bun run ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
+| `ios` | Sets up the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI on Bun with `bun --bun run ns`, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
+
+Bun installs dependencies and runs every script, the NativeScript CLI included. No job installs Node. The CLI 9.1.2 loads `nativescript.config.ts` through a private Node module API that Bun lacks, so under Bun it printed nothing, exited 0, and built nothing. `patches/nativescript@9.1.2.patch` loads the config through `createRequire` instead, which works on both runtimes. Run the CLI with `bun --bun`, because its `#!/usr/bin/env node` line otherwise starts Node. The artifact upload still fails when the file is missing, so a silent false pass cannot go green.
 
 Every job checks out the repo, then runs `.github/actions/setup-bun`. That composite action pins Bun 1.4.4 and runs `bun install --frozen-lockfile`.
 
@@ -44,10 +55,7 @@ The testing method itself lives in `.agents/skills/verify/SKILL.md`. This sectio
 
 ## Android benchmark
 
-`bench.yml` runs in two ways.
-
-1. After a successful `ci.yml` run on `main`.
-2. When you start it manually. A manual run selects the latest successful `ci.yml` run on `main`.
+`bench.yml` runs only when you start it by hand. It selects the latest successful `native.yml` run on `main`, so start `Native builds` on `main` first.
 
 The benchmark checks out the selected CI commit, downloads its `android-apk` artifact, enables KVM, starts an API 35 x86_64 emulator, and runs:
 
@@ -61,10 +69,10 @@ The workflow uploads `bench.json` as the `bench-results` artifact.
 
 Start an Android emulator before you run the next command. The benchmark script installs the APK through `adb`. It does not build an APK, so you do not need a local JDK for this step.
 
-1. Find the latest successful CI run on `main`:
+1. Find the latest successful native build on `main`:
 
    ```sh
-   run_id=$(gh run list --workflow ci.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+   run_id=$(gh run list --workflow native.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')
    ```
 
 2. Download `android-apk` from that run:

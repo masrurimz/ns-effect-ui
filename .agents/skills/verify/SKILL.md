@@ -25,7 +25,7 @@ The repo follows the Testing Trophy. Static checks run on everything. Integratio
 | Oracle, inside integration | Two implementations of one rule that disagree on generated inputs | `*.oracle.test.ts` | `check`, CI `test` |
 | End to end | A user flow broken across the web app, the API and the database | `packages/verify/journeys/` | `proof`, CI `journeys` |
 
-CI builds the Android and iOS apps. It launches only the Android bench, never the journeys. Android journeys run locally by command. iOS and desktop hosts have no driver. A proof says nothing about native or desktop behavior.
+Pull request CI never builds the native apps. The `Native builds` workflow builds Android and iOS when started by hand, and the Android bench launches its APK. Android journeys run locally by command. iOS and desktop hosts have no driver. A proof says nothing about native or desktop behavior.
 
 ## Pick the test for a change
 
@@ -171,8 +171,8 @@ bun packages/verify/src/stack.ts down <run>
 On Android, add `android` after the run. Build the journey APK once per app change, boot one emulator, then run the journeys against a stack as above.
 
 ```sh
-cd apps/mobile && bun run ns package-manager set bun
-JAVA_HOME=$HOME/.local/share/mise/installs/java/zulu-21 PATH=$JAVA_HOME/bin:$PATH API_BASE_URL=http://127.0.0.1:43100 bun run ns build android --copy-to ../../.verify/android/app.apk
+cd apps/mobile && bun --bun run ns package-manager set bun
+JAVA_HOME=$HOME/.local/share/mise/installs/java/zulu-21 PATH=$JAVA_HOME/bin:$PATH API_BASE_URL=http://127.0.0.1:43100 bun --bun run ns build android --copy-to ../../.verify/android/app.apk
 $ANDROID_HOME/emulator/emulator -avd <avd> -gpu angle_indirect -no-snapshot-save -read-only -no-audio -no-window -no-boot-anim
 bun packages/verify/src/drive.ts packages/verify/journeys/create-task.json <run> android
 ```
