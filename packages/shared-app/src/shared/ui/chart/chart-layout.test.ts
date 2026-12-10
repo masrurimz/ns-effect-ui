@@ -4,9 +4,13 @@ import type { Canvas } from "effect/ui/html";
 
 import type { ChartConfig } from "./chart-config.ts";
 import { layoutChart } from "./chart-layout.ts";
-import { chartPalette } from "./chart-palette.ts";
+import { chartPalette, withAlpha } from "./chart-palette.ts";
 import { ChartSpec } from "./chart-spec.ts";
 import type { ChartRow } from "./chart-spec.ts";
+
+const one = chartPalette("light").series["chart-1"];
+
+const two = chartPalette("light").series["chart-2"];
 
 // oxlint-disable-next-line anti-slop/no-shape-in-symbol-names -- upstream Canvas contract names this type Shape
 type CanvasDrawItem = Canvas.Shape;
@@ -176,8 +180,8 @@ describe("layoutChart bar", () => {
 
     const bars = filledItems(layout.shapes);
 
-    expect(bars[0]?.fill).toBe("#0090ff");
-    expect(bars[2]?.fill).toBe("rgba(0,144,255,0.35)");
+    expect(bars[0]?.fill).toBe(one);
+    expect(bars[2]?.fill).toBe(withAlpha(one, 0.35));
   });
 
   it("groups bars side by side when not stacked", () => {
@@ -249,7 +253,7 @@ describe("layoutChart line and area", () => {
       ["open"]
     );
 
-    const line = strokePath(layout.shapes, "#0090ff");
+    const line = strokePath(layout.shapes, one);
 
     const points = line === undefined ? [] : pointsOf(line);
 
@@ -279,7 +283,7 @@ describe("layoutChart line and area", () => {
       ["open"]
     );
 
-    const line = strokePath(layout.shapes, "#0090ff");
+    const line = strokePath(layout.shapes, one);
 
     expect(line).toBeDefined();
 
@@ -342,9 +346,9 @@ describe("layoutChart line and area", () => {
       (item): item is Canvas.Path => Predicate.isTagged("Path")(item)
     );
 
-    const openArea = fills.find((item) => item.fill === "rgba(0,144,255,0.3)");
+    const openArea = fills.find((item) => item.fill === withAlpha(one, 0.3));
 
-    const doneArea = fills.find((item) => item.fill === "rgba(48,164,108,0.3)");
+    const doneArea = fills.find((item) => item.fill === withAlpha(two, 0.3));
 
     expect(openArea).toBeDefined();
     expect(doneArea).toBeDefined();
@@ -465,7 +469,7 @@ describe("layoutChart radar", () => {
 
     const polygon = layout.shapes.find(
       (item): item is Canvas.Path =>
-        Predicate.isTagged("Path")(item) && item.fill === "rgba(0,144,255,0.22)"
+        Predicate.isTagged("Path")(item) && item.fill === withAlpha(one, 0.22)
     );
 
     expect(polygon).toBeDefined();

@@ -12,11 +12,11 @@ const lightPalette: ChartPalette = {
   axis: "#646464",
   grid: "#e0e0e0",
   series: {
-    "chart-1": "#0090ff",
-    "chart-2": "#30a46c",
-    "chart-3": "#ab6400",
-    "chart-4": "#e93d82",
-    "chart-5": "#171717",
+    "chart-1": "#4f46e5",
+    "chart-2": "#d97706",
+    "chart-3": "#0d9488",
+    "chart-4": "#be123c",
+    "chart-5": "#0284c7",
   },
 };
 
@@ -24,11 +24,11 @@ const darkPalette: ChartPalette = {
   axis: "#b4b4b4",
   grid: "#313131",
   series: {
-    "chart-1": "#3b9eff",
-    "chart-2": "#33b074",
-    "chart-3": "#ffca16",
-    "chart-4": "#ee518a",
-    "chart-5": "#e5e5e5",
+    "chart-1": "#6366f1",
+    "chart-2": "#fcd34d",
+    "chart-3": "#5eead4",
+    "chart-4": "#f43f5e",
+    "chart-5": "#38bdf8",
   },
 };
 
