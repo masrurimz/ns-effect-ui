@@ -254,32 +254,33 @@ const copyToNativeClipboard = (text: string) => {
   );
 };
 
-const setOverflowEdge = (view: NSView): void => {
-  Object.assign(view, { androidOverflowEdge: "top,bottom" });
+const applyImmersiveToPage = (page: Page): void => {
+  Object.assign(page, { androidOverflowEdge: "top,bottom" });
+  // oxlint-disable-next-line typescript/no-unsafe-call, typescript/no-unsafe-member-access -- android.view.View.requestApplyInsets exists on the Android runtime view; core types expose nativeViewProtected as any and no typed wrapper exists
+  page.nativeViewProtected?.requestApplyInsets();
+};
+
+const walkViews = (view: NSView): void => {
+  if (view instanceof Page) {
+    applyImmersiveToPage(view);
+    view.on("loaded", () => {
+      applyImmersiveToPage(view);
+    });
+  }
+
+  view.eachChild((child) => {
+    walkViews(child);
+
+    return true;
+  });
 };
 
 const applyImmersiveOverflow = (): void => {
   const root = Application.getRootView();
 
-  if (root === undefined || root === null) {
-    return;
+  if (root !== undefined && root !== null) {
+    walkViews(root);
   }
-
-  setOverflowEdge(root);
-
-  const walk = (view: NSView): void => {
-    if (view instanceof Page || view instanceof Frame) {
-      setOverflowEdge(view);
-    }
-
-    view.eachChild((child) => {
-      walk(child);
-
-      return true;
-    });
-  };
-
-  walk(root);
 };
 
 const armImmersiveOverflow = (): void => {
