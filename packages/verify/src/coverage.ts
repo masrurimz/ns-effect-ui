@@ -166,6 +166,6 @@ export const coverage: readonly Entry[] = [
     id: "routing",
     rule: "Typed routes drive the composer and charts: deep links and reloads restore the screen at /tasks/new and /charts, browser Back returns to /, and creating a task replaces the composer entry so Back does not reopen it.",
     sawFail:
-      "Before routing the composer shared the / URL, so browser Back from the composer left the app to about:blank (measured on main), and the url steps expecting /tasks/new and / could not pass.",
+      "Before routing the composer shared the / URL, so browser Back from the composer left the app to about:blank (measured on main), and the url steps expecting /tasks/new and / could not pass. The expectComposerDialog step failed at 1440px wide after opening from the task list: the composer rendered as a full page with no open dialog and no task list behind it while the snapshot query was pending, because presentation read width 0 before the snapshot arrived. A timed probe measured the same page presentation for about 150ms after reload at /tasks/new before the snapshot landed and flipped it to the dialog.",
   },
 ];

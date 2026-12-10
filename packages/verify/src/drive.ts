@@ -138,6 +138,10 @@ const perform = async (step: StepValue): Promise<string> => {
       return await driver.foreground();
     }
 
+    case "expectComposerDialog": {
+      return await driver.expectComposerDialog();
+    }
+
     case "url": {
       return await driver.url(step.path);
     }

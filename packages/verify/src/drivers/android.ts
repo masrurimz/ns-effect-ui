@@ -597,6 +597,8 @@ export const createAndroidDriver = async ({
 
       return `centred offset ${offsetDp.toFixed(1)}dp`;
     },
+    expectComposerDialog: () =>
+      Promise.reject(new Error("expectComposerDialog step is web-only")),
     expectFullWidth: async (target) => {
       const { node } = await resolve(target, "expect");
 

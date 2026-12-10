@@ -182,6 +182,24 @@ export const createWebDriver = async ({
 
       return `centred offset ${offset.toFixed(1)}px`;
     },
+    expectComposerDialog: async () => {
+      const state = await page.evaluate(() => {
+        const dialog = document.querySelector("dialog#task-composer-dialog");
+
+        return {
+          behind: (document.body.textContent ?? "").includes("+ New Task"),
+          open: dialog?.hasAttribute("open") ?? false,
+        };
+      });
+
+      if (!state.open || !state.behind) {
+        throw new Error(
+          `Composer is not a dialog over the task list: ${JSON.stringify(state)}`
+        );
+      }
+
+      return "dialog open over tasks";
+    },
     expectFullWidth: async (target) => {
       await locate(target)
         .first()
