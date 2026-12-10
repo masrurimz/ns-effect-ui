@@ -25,10 +25,10 @@ gh workflow run native.yml --ref main
 
 | Job | What it does | Artifact |
 | --- | --- | --- |
-| `android` | Sets up JDK 21, Node 26 LTS, and the Bun workspace. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
-| `ios` | Sets up Node 26 LTS and the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI with `bun run ns`, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
+| `android` | Sets up JDK 21 and the Bun workspace. It runs the pinned workspace NativeScript CLI on Bun with `bun --bun run ns`, selects Bun as its package manager, and runs `ns build android` from `apps/mobile`. | `android-apk`, with `app.apk` at the artifact root |
+| `ios` | Sets up the Bun workspace on a macOS runner. It runs the pinned workspace NativeScript CLI on Bun with `bun --bun run ns`, selects Bun as its package manager, and runs `ns build ios` from `apps/mobile`. The default build targets the simulator. | `ios-simulator-app`, a gzipped tarball that contains the simulator `.app` bundle |
 
-Bun installs dependencies and runs every script. Node is only the runtime for the NativeScript CLI. Under the Bun runtime (`bun --bun ns`) the CLI 9.1.2 prints nothing, exits 0, and builds nothing. The artifact upload catches that false pass because it fails when the file is missing.
+Bun installs dependencies and runs every script, the NativeScript CLI included. No job installs Node. The CLI 9.1.2 loads `nativescript.config.ts` through a private Node module API that Bun lacks, so under Bun it printed nothing, exited 0, and built nothing. `patches/nativescript@9.1.2.patch` loads the config through `createRequire` instead, which works on both runtimes. Run the CLI with `bun --bun`, because its `#!/usr/bin/env node` line otherwise starts Node. The artifact upload still fails when the file is missing, so a silent false pass cannot go green.
 
 Every job checks out the repo, then runs `.github/actions/setup-bun`. That composite action pins Bun 1.4.4 and runs `bun install --frozen-lockfile`.
 

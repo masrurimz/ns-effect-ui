@@ -260,6 +260,7 @@
   ],
   "patchedDependencies": {
     "@triniwiz/nativescript-masonkit@1.0.0-beta.135": "patches/@triniwiz%2Fnativescript-masonkit@1.0.0-beta.135.patch",
+    "nativescript@9.1.2": "patches/nativescript@9.1.2.patch",
     "@nativescript/core@9.1.4": "patches/@nativescript%2Fcore@9.1.4.patch",
   },
   "catalog": {

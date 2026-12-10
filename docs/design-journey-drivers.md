@@ -111,7 +111,7 @@ Leverage. `journey.ts`: nothing in the repo shares types between the runner and 
  .agents/skills/verify/SKILL.md    extended: Android journeys
 ```
 
-The registry is a two-entry object in `drive.ts`. The APK build is one command in the verify skill: `cd apps/mobile && API_BASE_URL=http://127.0.0.1:43100 bunx ns build android`.
+The registry is a two-entry object in `drive.ts`. The APK build is one command in the verify skill: `cd apps/mobile && API_BASE_URL=http://127.0.0.1:43100 bun --bun run ns build android`.
 
 ### Held
 

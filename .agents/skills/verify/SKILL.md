@@ -171,8 +171,8 @@ bun packages/verify/src/stack.ts down <run>
 On Android, add `android` after the run. Build the journey APK once per app change, boot one emulator, then run the journeys against a stack as above.
 
 ```sh
-cd apps/mobile && bun run ns package-manager set bun
-JAVA_HOME=$HOME/.local/share/mise/installs/java/zulu-21 PATH=$JAVA_HOME/bin:$PATH API_BASE_URL=http://127.0.0.1:43100 bun run ns build android --copy-to ../../.verify/android/app.apk
+cd apps/mobile && bun --bun run ns package-manager set bun
+JAVA_HOME=$HOME/.local/share/mise/installs/java/zulu-21 PATH=$JAVA_HOME/bin:$PATH API_BASE_URL=http://127.0.0.1:43100 bun --bun run ns build android --copy-to ../../.verify/android/app.apk
 $ANDROID_HOME/emulator/emulator -avd <avd> -gpu angle_indirect -no-snapshot-save -read-only -no-audio -no-window -no-boot-anim
 bun packages/verify/src/drive.ts packages/verify/journeys/create-task.json <run> android
 ```
