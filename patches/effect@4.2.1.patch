@@ -25,7 +25,7 @@ index 31617dde11f2e90d5a51c4a18259eed04fbadc61..4449bf89b801af7f5ebe191d374f007e
    }
    return null;
 diff --git a/dist/ui/kit/internal/filter.js b/dist/ui/kit/internal/filter.js
-index 6896273f12c0de0e830bfba1c76cd3e0ab7e9f3a..06f8973f86e5c5bc9c3c14e1220e8042e717e133 100644
+index 6896273f12c0de0e830bfba1c76cd3e0ab7e9f3a..74690300e0f971134a44dbd5a3cce0bf87774c30 100644
 --- a/dist/ui/kit/internal/filter.js
 +++ b/dist/ui/kit/internal/filter.js
 @@ -4,9 +4,9 @@ const defaults = {
@@ -41,6 +41,55 @@ index 6896273f12c0de0e830bfba1c76cd3e0ab7e9f3a..06f8973f86e5c5bc9c3c14e1220e8042
  const anywhere = (at, text, query) => {
    for (let i = 0; i <= text - query; i++) {
      if (at(i)) return true;
+@@ -16,8 +16,26 @@ const anywhere = (at, text, query) => {
+ const atStart = at => at(0);
+ const atEnd = (at, text, query) => text >= query && at(text - query);
+ const make = (locale, options) => {
+-  const collator = new Intl.Collator(locale, options);
+-  const same = (a, b) => collator.compare(a, b) === 0;
++  const stripPunctuation = (value) => value.replace(/[^A-Za-z0-9]/g, "");
++  const fallbackCompare = (a, b) => {
++    const left = stripPunctuation(a);
++    const right = stripPunctuation(b);
++    return left < right ? -1 : left > right ? 1 : 0;
++  };
++  let compare = fallbackCompare;
++  try {
++    compare = new Intl.Collator(locale, options).compare;
++  } catch {
++    compare = fallbackCompare;
++  }
++  const normalize = (value) => {
++    try {
++      return value.normalize("NFC");
++    } catch {
++      return value;
++    }
++  };
++  const same = (a, b) => compare(a, b) === 0;
+   // Ignored punctuation and marks make a match's length differ from the
+   // query's, so such text is compared again by cluster: a letter with its
+   // marks, as in Swedish "ö" is a different letter from "o".
+@@ -25,7 +43,7 @@ const make = (locale, options) => {
+   const clusters = text => (text.match(cluster) ?? []).filter(part => {
+     let skip = ignored.get(part);
+     if (skip === undefined) {
+-      ignored.set(part, skip = collator.compare(part, "") === 0);
++      ignored.set(part, skip = compare(part, "") === 0);
+     }
+     return !skip;
+   });
+@@ -33,8 +51,8 @@ const make = (locale, options) => {
+   // split a letter from its mark, so it only runs on text without marks.
+   const match = where => (text, query) => {
+     if (query === "") return true;
+-    const composed = text.normalize("NFC");
+-    const composedQuery = query.normalize("NFC");
++    const composed = normalize(text);
++    const composedQuery = normalize(query);
+     if (!marked.test(composed) && where(from => same(composed.slice(from, from + composedQuery.length), composedQuery), composed.length, composedQuery.length)) return true;
+     if (!uneven.test(composed) && !uneven.test(composedQuery)) return false;
+     const parts = clusters(composedQuery);
 diff --git a/dist/ui/kit/internal/number.js b/dist/ui/kit/internal/number.js
 index e35fb09478105398e97cf1c30addb3b86e25b850..32fb7b71fb3de8ad34bdb072eef264cdd0fae9d4 100644
 --- a/dist/ui/kit/internal/number.js
@@ -111,7 +160,7 @@ index cb7d9e5809ea3df2541dcfd81ccd1eeae25b3772..01cd937ca8185b4cde69856001a11a72
    }
    return null
 diff --git a/src/ui/kit/internal/filter.ts b/src/ui/kit/internal/filter.ts
-index 06b270234ce0f229774a29a9880ddfaf39e60f9b..bb673d4dbf8b0f386fcfd2f539ce558a22db8d66 100644
+index 06b270234ce0f229774a29a9880ddfaf39e60f9b..90c39d93b01699e5686c43612a52a2aa8d945937 100644
 --- a/src/ui/kit/internal/filter.ts
 +++ b/src/ui/kit/internal/filter.ts
 @@ -14,11 +14,11 @@ const defaults: Intl.CollatorOptions = {
@@ -129,3 +178,59 @@ index 06b270234ce0f229774a29a9880ddfaf39e60f9b..bb673d4dbf8b0f386fcfd2f539ce558a
  
  type Where = (
    at: (from: number) => boolean,
+@@ -38,11 +38,30 @@ const atStart: Where = (at) => at(0)
+ const atEnd: Where = (at, text, query) => text >= query && at(text - query)
+ 
+ const make = (locale: Locale, options: Intl.CollatorOptions): TextFilter => {
+-  const collator = new Intl.Collator(
+-    locale as Array<string> | string | undefined,
+-    options
+-  )
+-  const same = (a: string, b: string) => collator.compare(a, b) === 0
++  const stripPunctuation = (value: string): string =>
++    value.replace(/[^A-Za-z0-9]/g, "")
++  const fallbackCompare = (a: string, b: string): number => {
++    const left = stripPunctuation(a)
++    const right = stripPunctuation(b)
++    return left < right ? -1 : left > right ? 1 : 0
++  }
++  let compare = fallbackCompare
++  try {
++    compare = new Intl.Collator(
++      locale as Array<string> | string | undefined,
++      options
++    ).compare
++  } catch {
++    compare = fallbackCompare
++  }
++  const normalize = (value: string): string => {
++    try {
++      return value.normalize("NFC")
++    } catch {
++      return value
++    }
++  }
++  const same = (a: string, b: string) => compare(a, b) === 0
+   // Ignored punctuation and marks make a match's length differ from the
+   // query's, so such text is compared again by cluster: a letter with its
+   // marks, as in Swedish "ö" is a different letter from "o".
+@@ -51,7 +70,7 @@ const make = (locale: Locale, options: Intl.CollatorOptions): TextFilter => {
+     (text.match(cluster) ?? []).filter((part) => {
+       let skip = ignored.get(part)
+       if (skip === undefined) {
+-        ignored.set(part, skip = collator.compare(part, "") === 0)
++        ignored.set(part, skip = compare(part, "") === 0)
+       }
+       return !skip
+     })
+@@ -59,8 +78,8 @@ const make = (locale: Locale, options: Intl.CollatorOptions): TextFilter => {
+   // split a letter from its mark, so it only runs on text without marks.
+   const match = (where: Where) => (text: string, query: string): boolean => {
+     if (query === "") return true
+-    const composed = text.normalize("NFC")
+-    const composedQuery = query.normalize("NFC")
++    const composed = normalize(text)
++    const composedQuery = normalize(query)
+     if (
+       !marked.test(composed) &&
+       where(
