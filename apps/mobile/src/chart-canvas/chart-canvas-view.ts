@@ -188,6 +188,23 @@ export class ChartCanvasView extends CanvasView {
     this.context.replayNative(canvas);
   }
 
+  override onSizeChanged(
+    width: number,
+    height: number,
+    oldWidth: number,
+    oldHeight: number
+  ): void {
+    super.onSizeChanged(width, height, oldWidth, oldHeight);
+
+    if (
+      width > 0 &&
+      height > 0 &&
+      (width !== oldWidth || height !== oldHeight)
+    ) {
+      this.invalidate();
+    }
+  }
+
   private addPointerListener(
     type: ChartPointerType,
     listener: ChartPointerListener,

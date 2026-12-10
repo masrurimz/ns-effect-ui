@@ -111,6 +111,9 @@ export const MeasureChartWidth = Mount.makeStream(
 
           node.addEventListener("layoutChanged", send);
         });
+        yield* Effect.forkScoped(
+          Stream.runForEach(Stream.tick("300 millis"), () => Effect.sync(send))
+        );
         yield* Stream.runForEach(changes, () => Effect.void);
       })
     )
