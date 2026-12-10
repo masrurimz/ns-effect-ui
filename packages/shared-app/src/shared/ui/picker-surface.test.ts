@@ -3,11 +3,11 @@ import { describe, expect, it } from "@effect/vitest";
 import { pickerSurface } from "./picker-surface.ts";
 
 describe("pickerSurface", () => {
-  it("unfolds inline inside an open dialog on every host", () => {
+  it("unfolds inline when an overlay is already open, on every host", () => {
     expect(
       pickerSurface({
         host: "device",
-        insideDialog: true,
+        overlayOpen: true,
         pointer: "coarse",
         width: 390,
       })
@@ -15,7 +15,7 @@ describe("pickerSurface", () => {
     expect(
       pickerSurface({
         host: "web",
-        insideDialog: true,
+        overlayOpen: true,
         pointer: "fine",
         width: 1440,
       })
@@ -26,7 +26,7 @@ describe("pickerSurface", () => {
     expect(
       pickerSurface({
         host: "device",
-        insideDialog: false,
+        overlayOpen: false,
         pointer: "fine",
         width: 1440,
       })
@@ -34,7 +34,7 @@ describe("pickerSurface", () => {
     expect(
       pickerSurface({
         host: "web",
-        insideDialog: false,
+        overlayOpen: false,
         pointer: "coarse",
         width: 1440,
       })
@@ -45,7 +45,7 @@ describe("pickerSurface", () => {
     expect(
       pickerSurface({
         host: "web",
-        insideDialog: false,
+        overlayOpen: false,
         pointer: "fine",
         width: 767,
       })
@@ -53,7 +53,7 @@ describe("pickerSurface", () => {
     expect(
       pickerSurface({
         host: "web",
-        insideDialog: false,
+        overlayOpen: false,
         pointer: "fine",
         width: 768,
       })

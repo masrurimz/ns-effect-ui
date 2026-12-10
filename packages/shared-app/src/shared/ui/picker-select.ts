@@ -38,8 +38,62 @@ export interface PickerSelectOptions<Msg> {
 export const PickerSelect = <Msg>(
   h: Html.H<Msg>,
   options: PickerSelectOptions<Msg>
-) =>
-  Select(h, {
+) => {
+  if (options.surface === "sheet") {
+    const current = options.items.find((item) => item.value === options.value);
+
+    const trigger = h.button
+      .attr("type", "button")
+      .class(
+        "border-input bg-background inline-flex h-11 w-full items-center justify-between gap-2 rounded-md border px-3 text-start text-sm text-foreground shadow-sm"
+      )
+      .on("click", options.onOpenChange(true))
+      .children(current?.label ?? options.placeholder ?? "");
+    const sheet = h.dialog
+      .attr("data-presentation", "sheet")
+      .modal(options.open)
+      .class(
+        "ep-sheet w-full max-w-md rounded-t-2xl bg-popover p-2 text-popover-foreground"
+      )
+      .on("cancel", options.onOpenChange(false))
+      .children(
+        h.div.class("flex flex-col gap-1").children(
+          options.items.map((item) => {
+            const row = h.button
+              .attr("type", "button")
+              .class(
+                item.disabled === true
+                  ? "rounded-lg px-3 py-3 text-left text-sm opacity-50"
+                  : "rounded-lg px-3 py-3 text-left text-sm hover:bg-accent"
+              );
+            const picked =
+              item.disabled === true
+                ? row
+                : row.on("click", options.onPicked(item.value));
+
+            return (
+              options.id === undefined
+                ? picked
+                : picked.id(`${options.id}-option-${item.value}`)
+            ).children(
+              item.value === options.value ? `${item.label} ✓` : item.label
+            );
+          })
+        )
+      );
+
+    return h.div
+      .class("flex flex-col")
+      .children(
+        h.label
+          .class("mb-1.5 cursor-default text-[13px] leading-snug font-medium")
+          .children(options.label),
+        options.id === undefined ? trigger : trigger.id(options.id),
+        sheet
+      );
+  }
+
+  return Select(h, {
     onEmit: {
       Picked: ({ value }) => options.onPicked(String(value)),
       RequestedClose: () => options.onOpenChange(false),
@@ -69,15 +123,6 @@ export const PickerSelect = <Msg>(
 
       const positioned = SelectPositioner(h, select).children(popup);
 
-      const popupNode =
-        options.surface === "sheet"
-          ? h.dialog
-              .attr("data-presentation", "sheet")
-              .modal(options.open)
-              .class("w-full max-w-md rounded-t-2xl bg-popover p-2")
-              .children(positioned)
-          : positioned;
-
       return h.div
         .class("flex flex-col")
         .children(
@@ -86,7 +131,8 @@ export const PickerSelect = <Msg>(
             SelectValue(h, select),
             SelectIcon(h, select)
           ),
-          popupNode
+          positioned
         );
     },
   });
+};
