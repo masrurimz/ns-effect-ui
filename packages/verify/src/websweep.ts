@@ -1,0 +1,646 @@
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { Exit, Schema } from "effect";
+import { chromium } from "playwright-core";
+import type { Locator, Page } from "playwright-core";
+
+const root = fileURLToPath(new URL("../../../", import.meta.url));
+
+const run = process.argv[2] ?? "websweep";
+
+const stateFile = path.join(root, ".verify", run, "state.json");
+
+const outputDir = path.join(root, "artifacts", "verify", "websweep");
+
+const requiredWidths = [320, 360, 390, 430, 600, 768, 1024, 1280, 1440, 1920];
+
+const probeWidths = [639, 640, 641, 767];
+
+const tolerance = 1;
+
+const StateSchema = Schema.Struct({ webPort: Schema.Int });
+
+interface RectInfo {
+  readonly bottom: number;
+  readonly height: number;
+  readonly label: string;
+  readonly left: number;
+  readonly right: number;
+  readonly tag: string;
+  readonly top: number;
+  readonly width: number;
+}
+
+interface StateMetrics {
+  readonly offenders: readonly RectInfo[];
+  readonly overflow: readonly RectInfo[];
+  readonly scrollWidth: number;
+  readonly smallTargets: readonly RectInfo[];
+  readonly viewportWidth: number;
+}
+
+interface WidthResult {
+  readonly failures: readonly string[];
+  readonly height: number;
+  readonly presentation: string;
+  readonly states: Readonly<Record<string, StateMetrics>>;
+  readonly width: number;
+}
+
+const failures: string[] = [];
+
+const results: WidthResult[] = [];
+
+const heightFor = (width: number): number => (width < 768 ? 844 : 900);
+
+const check = (sink: string[], condition: boolean, message: string): void => {
+  if (!condition) {
+    sink.push(message);
+  }
+};
+
+const describeRect = (rect: RectInfo): string =>
+  `${rect.tag} "${rect.label}" [${Math.round(rect.left)},${Math.round(rect.right)}]x${Math.round(rect.width)}@${Math.round(rect.height)}h`;
+
+const metricsFor = async (page: Page): Promise<StateMetrics> =>
+  await page.evaluate(() => {
+    const viewportWidth = innerWidth;
+
+    const fullBleed = {
+      body: true,
+      dialog: true,
+      html: true,
+      main: true,
+    } satisfies Record<string, true>;
+
+    const interactive = {
+      a: true,
+      button: true,
+      input: true,
+      select: true,
+      textarea: true,
+    } satisfies Record<string, true>;
+
+    const offenders: RectInfo[] = [];
+
+    const overflow: RectInfo[] = [];
+
+    const smallTargets: RectInfo[] = [];
+
+    for (const element of document.querySelectorAll("*")) {
+      const rect = element.getBoundingClientRect();
+
+      if (rect.width === 0 || rect.height === 0 || !element.checkVisibility()) {
+        continue;
+      }
+
+      const tag = element.tagName.toLowerCase();
+
+      const info: RectInfo = {
+        bottom: rect.bottom,
+        height: rect.height,
+        label:
+          element.getAttribute("aria-label") ??
+          element.getAttribute("id") ??
+          (element.textContent ?? "").trim().slice(0, 48),
+        left: rect.left,
+        right: rect.right,
+        tag,
+        top: rect.top,
+        width: rect.width,
+      };
+
+      if (
+        (rect.left < -0.5 || rect.right > viewportWidth + 0.5) &&
+        overflow.length < 12
+      ) {
+        overflow.push(info);
+      }
+
+      if (
+        !Object.hasOwn(fullBleed, tag) &&
+        !(rect.left <= 0.5 && rect.right >= viewportWidth - 0.5) &&
+        rect.right > viewportWidth - 16 + 0.5 &&
+        offenders.length < 12
+      ) {
+        offenders.push(info);
+      }
+
+      if (
+        (Object.hasOwn(interactive, tag) ||
+          element.getAttribute("role") === "button") &&
+        rect.height < 44 &&
+        smallTargets.length < 20
+      ) {
+        smallTargets.push(info);
+      }
+    }
+
+    return {
+      offenders,
+      overflow,
+      scrollWidth: document.documentElement.scrollWidth,
+      smallTargets,
+      viewportWidth,
+    };
+  });
+
+const assertState = (
+  sink: string[],
+  width: number,
+  state: string,
+  metrics: StateMetrics
+): void => {
+  check(
+    sink,
+    metrics.scrollWidth <= metrics.viewportWidth,
+    `${width} ${state}: scrollWidth ${metrics.scrollWidth} exceeds ${metrics.viewportWidth}`
+  );
+
+  for (const rect of metrics.overflow) {
+    sink.push(`${width} ${state}: past viewport ${describeRect(rect)}`);
+  }
+
+  for (const rect of metrics.offenders) {
+    sink.push(`${width} ${state}: past viewport-16 ${describeRect(rect)}`);
+  }
+
+  if (width < 768) {
+    for (const rect of metrics.smallTargets) {
+      sink.push(`${width} ${state}: target under 44px ${describeRect(rect)}`);
+    }
+  }
+};
+
+const shot = async (page: Page, width: number, name: string): Promise<void> => {
+  await page.screenshot({
+    fullPage: false,
+    path: path.join(outputDir, `${width}-${name}.png`),
+  });
+};
+
+const openComposer = async (page: Page): Promise<void> => {
+  await page.locator("#new-task-btn").click();
+
+  await page.getByText("New Milestone", { exact: true }).waitFor();
+};
+
+const composerPresentation = async (page: Page): Promise<string> => {
+  const dialogOpen = await page.locator("#task-composer-dialog[open]").count();
+
+  const section = await page.locator("#task-composer").count();
+
+  if (dialogOpen > 0) {
+    return "dialog";
+  }
+
+  return section > 0 ? "page" : "none";
+};
+
+const sheetLocator = (page: Page): Locator =>
+  page.locator('dialog[data-presentation="sheet"][open]');
+
+const assertSheetBounds = async (
+  page: Page,
+  sink: string[],
+  width: number,
+  label: string
+): Promise<void> => {
+  const box = await sheetLocator(page).boundingBox();
+
+  const viewport = page.viewportSize();
+
+  const expected = Math.min(width, 640);
+
+  check(sink, box !== null, `${width} ${label}: sheet has no bounds`);
+
+  check(sink, viewport !== null, `${width} ${label}: no viewport`);
+
+  if (box !== null && viewport !== null) {
+    check(
+      sink,
+      Math.abs(box.width - expected) <= tolerance,
+      `${width} ${label}: sheet width ${box.width}, want ${expected}`
+    );
+
+    check(
+      sink,
+      Math.abs(box.x - (width - expected) / 2) <= tolerance,
+      `${width} ${label}: sheet left ${box.x}, want ${(width - expected) / 2}`
+    );
+
+    check(
+      sink,
+      Math.abs(box.y + box.height - viewport.height) <= tolerance,
+      `${width} ${label}: sheet not docked to bottom`
+    );
+  }
+};
+
+const assertInsideDialog = async (
+  page: Page,
+  sink: string[],
+  width: number,
+  selector: string,
+  target: Locator
+): Promise<void> => {
+  await target.scrollIntoViewIfNeeded();
+
+  const inside = await page.evaluate((selected) => {
+    const dialog = document.querySelector("#task-composer-dialog");
+
+    const element = document.querySelector(selected);
+
+    if (dialog === null || element === null) {
+      return false;
+    }
+
+    const d = dialog.getBoundingClientRect();
+
+    const r = element.getBoundingClientRect();
+
+    return (
+      r.left >= d.left - 1 &&
+      r.right <= d.right + 1 &&
+      r.top >= d.top - 1 &&
+      r.bottom <= d.bottom + 1
+    );
+  }, selector);
+
+  check(sink, inside, `${width} ${selector}: outside composer dialog`);
+};
+
+const cancelComposer = async (page: Page): Promise<void> => {
+  const back = page.locator("#back-composer-btn");
+
+  const useBack = (await back.count()) > 0 && (await back.isVisible());
+
+  await (useBack
+    ? back.click()
+    : page.getByRole("button", { exact: true, name: "Cancel" }).click());
+
+  await page.getByText("New Milestone", { exact: true }).waitFor({
+    state: "hidden",
+  });
+};
+
+const seedTasks = async (page: Page, n: number): Promise<void> => {
+  if (n > 3) {
+    return;
+  }
+
+  await openComposer(page);
+
+  await page.getByLabel("Milestone Title").fill(`Sweep task ${n}`);
+
+  await page.locator("#task-composer #submit-task-btn").click();
+
+  await page.getByText(`Sweep task ${n}`, { exact: true }).waitFor();
+
+  await seedTasks(page, n + 1);
+};
+
+const captureState = async (
+  page: Page,
+  sink: string[],
+  states: Record<string, StateMetrics>,
+  width: number,
+  name: string,
+  screenshot: boolean
+): Promise<StateMetrics> => {
+  const metrics = await metricsFor(page);
+
+  states[name] = metrics;
+
+  assertState(sink, width, name, metrics);
+
+  if (screenshot) {
+    await shot(page, width, name);
+  }
+
+  return metrics;
+};
+
+const runWidth = async (
+  page: Page,
+  base: string,
+  width: number,
+  screenshot: boolean
+): Promise<WidthResult> => {
+  const sink: string[] = [];
+
+  const states: Record<string, StateMetrics> = {};
+
+  let presentation = "none";
+
+  try {
+    await page.setViewportSize({ height: heightFor(width), width });
+
+    await page.goto(base);
+
+    await page.locator("#new-task-btn").waitFor();
+
+    await page.getByText(/Rev #/u).first().waitFor();
+
+    await captureState(page, sink, states, width, "dashboard", screenshot);
+
+    await page.locator("#open-charts-btn").click();
+
+    await page.locator("#back-to-tasks-btn").waitFor();
+
+    await captureState(page, sink, states, width, "charts", screenshot);
+
+    await page.locator("#back-to-tasks-btn").click();
+
+    await page.locator("#open-charts-btn").waitFor();
+
+    await openComposer(page);
+
+    presentation = await composerPresentation(page);
+
+    const wantPresentation = width < 768 ? "page" : "dialog";
+
+    check(
+      sink,
+      presentation === wantPresentation,
+      `${width}: composer presentation ${presentation}, want ${wantPresentation}`
+    );
+
+    await captureState(page, sink, states, width, "composer", screenshot);
+
+    await page.getByLabel("Priority", { exact: true }).click();
+
+    await page.getByLabel("Priority High", { exact: true }).waitFor();
+
+    if (width < 768) {
+      check(
+        sink,
+        (await sheetLocator(page).count()) === 1,
+        `${width}: priority sheet not open`
+      );
+
+      await assertSheetBounds(page, sink, width, "priority");
+    } else {
+      check(
+        sink,
+        (await sheetLocator(page).count()) === 0,
+        `${width}: priority unexpectedly uses a sheet`
+      );
+
+      await assertInsideDialog(
+        page,
+        sink,
+        width,
+        "#task-composer-dialog [aria-label='Priority High']",
+        page.getByLabel("Priority High", { exact: true })
+      );
+
+      await assertInsideDialog(
+        page,
+        sink,
+        width,
+        "#task-composer-dialog #submit-task-btn",
+        page.locator("#task-composer-dialog #submit-task-btn")
+      );
+    }
+
+    await captureState(page, sink, states, width, "priority", screenshot);
+
+    await page.getByLabel("Priority High", { exact: true }).click();
+
+    await page
+      .getByLabel("Priority High", { exact: true })
+      .waitFor({ state: "hidden" });
+
+    const tagTrigger = page.getByLabel("Category Tag search", {
+      exact: true,
+    });
+
+    await tagTrigger.click();
+
+    await page
+      .getByLabel("Category Tag search", { exact: true })
+      .last()
+      .fill("NewSweepTag");
+
+    await page.getByLabel("+ Use “NewSweepTag”", { exact: true }).waitFor();
+
+    if (width < 768) {
+      check(
+        sink,
+        (await sheetLocator(page).count()) === 1,
+        `${width}: tag sheet not open`
+      );
+
+      await assertSheetBounds(page, sink, width, "tag");
+    } else {
+      check(
+        sink,
+        (await sheetLocator(page).count()) === 0,
+        `${width}: tag unexpectedly uses a sheet`
+      );
+
+      await assertInsideDialog(
+        page,
+        sink,
+        width,
+        "#task-composer-dialog [aria-label='+ Use “NewSweepTag”']",
+        page.getByLabel("+ Use “NewSweepTag”", { exact: true })
+      );
+
+      await assertInsideDialog(
+        page,
+        sink,
+        width,
+        "#task-composer-dialog #submit-task-btn",
+        page.locator("#task-composer-dialog #submit-task-btn")
+      );
+    }
+
+    await captureState(page, sink, states, width, "tag", screenshot);
+
+    const useRow = page.getByLabel("+ Use “NewSweepTag”", { exact: true });
+
+    await useRow.scrollIntoViewIfNeeded();
+
+    await useRow.click();
+
+    await cancelComposer(page);
+  } catch (error) {
+    sink.push(`${width}: ${String(error)}`);
+
+    try {
+      await page.screenshot({
+        path: path.join(outputDir, `${width}-failed.png`),
+      });
+    } catch {
+      sink.push(`${width}: failure screenshot failed`);
+    }
+  }
+
+  return {
+    failures: sink,
+    height: heightFor(width),
+    presentation,
+    states,
+    width,
+  };
+};
+
+const runWidths = async (
+  page: Page,
+  base: string,
+  widths: readonly number[],
+  index: number,
+  screenshot: boolean,
+  label: string
+): Promise<void> => {
+  if (index >= widths.length) {
+    return;
+  }
+
+  const width = widths[index] ?? 0;
+
+  const result = await runWidth(page, base, width, screenshot);
+
+  results.push(result);
+
+  failures.push(...result.failures);
+
+  console.log(
+    `${label} ${width}: ${result.presentation} ${result.failures.length} failure(s)`
+  );
+
+  await runWidths(page, base, widths, index + 1, screenshot, label);
+};
+
+rmSync(outputDir, { force: true, recursive: true });
+
+mkdirSync(outputDir, { recursive: true });
+
+const startedStack = !existsSync(stateFile);
+
+if (startedStack) {
+  const up = spawnSync(
+    "bun",
+    [path.join(root, "packages/verify/src/stack.ts"), "up", run],
+    { cwd: root, encoding: "utf-8" }
+  );
+
+  if (!up.stdout.includes("READY")) {
+    console.error(up.stdout);
+
+    console.error(up.stderr);
+
+    process.exit(1);
+  }
+}
+
+const stateExit = Schema.decodeUnknownExit(Schema.fromJsonString(StateSchema))(
+  readFileSync(stateFile, "utf-8")
+);
+
+if (!Exit.isSuccess(stateExit)) {
+  console.error(`Invalid state for run "${run}"`);
+
+  process.exit(1);
+}
+
+const state = stateExit.value;
+
+const base = `http://127.0.0.1:${state.webPort}`;
+
+const executablePath = process.env.VERIFY_BROWSER;
+
+const browser = await chromium.launch(
+  executablePath === undefined ? {} : { executablePath }
+);
+
+const page = await browser.newPage({
+  viewport: { height: 844, width: 390 },
+});
+
+page.on("pageerror", (error) => {
+  failures.push(`page error: ${error.message}`);
+});
+
+try {
+  await page.goto(base);
+
+  await page.getByText("Sign up", { exact: true }).click({ force: true });
+
+  await page.getByLabel("Email").fill("websweep@example.com");
+
+  await page.getByLabel("Password").fill("verify-password-123");
+
+  await page.getByText("Continue", { exact: true }).click({ force: true });
+
+  await page.locator("#new-task-btn").waitFor();
+
+  await page.getByText(/Rev #/u).first().waitFor();
+
+  await seedTasks(page, 1);
+
+  await runWidths(page, base, requiredWidths, 0, true, "width");
+
+  await runWidths(page, base, probeWidths, 0, false, "probe");
+} finally {
+  await browser.close();
+
+  if (startedStack) {
+    spawnSync(
+      "bun",
+      [path.join(root, "packages/verify/src/stack.ts"), "down", run],
+      { cwd: root, encoding: "utf-8" }
+    );
+  }
+}
+
+const dialogFlip =
+  results.find((r) => r.presentation === "dialog")?.width ?? -1;
+
+const report = [
+  "# Web adaptive sweep",
+  "",
+  `Result: ${failures.length === 0 ? "PASS" : "FAIL"} (${failures.length} failure(s))`,
+  "",
+  "## Flips",
+  "",
+  `- Composer page to dialog: ${dialogFlip}px`,
+  "- Picker sheet to inline inside the dialog: 768px (same flip)",
+  "- Sheet full width to capped: 640px (at 640px the cap equals the viewport)",
+  "",
+  "## Widths",
+  "",
+  "| Width | Height | Composer | Failures |",
+  "| --- | --- | --- | --- |",
+  ...results.map(
+    (r) =>
+      `| ${r.width} | ${r.height} | ${r.presentation} | ${r.failures.length} |`
+  ),
+  "",
+  "## Failures",
+  "",
+  ...(failures.length === 0 ? ["None."] : failures.map((f) => `- ${f}`)),
+  "",
+].join("\n");
+
+writeFileSync(path.join(outputDir, "report.md"), report);
+
+writeFileSync(
+  path.join(outputDir, "results.json"),
+  JSON.stringify({ failures, results }, null, 2)
+);
+
+console.log(report);
+
+process.exit(failures.length === 0 ? 0 : 1);

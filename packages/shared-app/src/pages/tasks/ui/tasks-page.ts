@@ -543,7 +543,7 @@ export const TasksPageNoDeps = Html.component({
                   .id("open-charts-btn")
                   .attr("type", "button")
                   .class(
-                    "ep-hero-pill px-3 py-2 rounded-lg text-sm font-semibold"
+                    "ep-hero-pill px-3 py-2 rounded-lg text-sm font-semibold max-md:min-h-11"
                   )
                   .on("click", TasksPageMessageSchema.ClickedOpenCharts())
                   .children("Charts")
@@ -620,7 +620,7 @@ export const TasksPageNoDeps = Html.component({
                           .attr("type", "button")
                           .attr("data-active", String(h.props.filter === key))
                           .class(
-                            "ep-filter-btn shrink-0 whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold"
+                            "ep-filter-btn shrink-0 whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold max-md:min-h-11"
                           )
                           .on(
                             "click",
@@ -641,7 +641,7 @@ export const TasksPageNoDeps = Html.component({
                         .attr("type", "button")
                         .attr("aria-label", "New task")
                         .class(
-                          "flex size-11 items-center justify-center min-[360px]:size-auto min-[360px]:px-4 min-[360px]:py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                          "flex size-11 items-center justify-center min-[360px]:size-auto min-[360px]:px-4 min-[360px]:py-2 max-md:min-h-11 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
                         )
                         .on(
                           "click",
@@ -741,7 +741,7 @@ export const TasksPageNoDeps = Html.component({
                                 .attr("type", "button")
                                 .attr("aria-label", `Delete ${task.title}`)
                                 .class(
-                                  "shrink-0 px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
+                                  "shrink-0 px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold max-md:min-h-11"
                                 )
                                 .on(
                                   "click",
@@ -821,7 +821,7 @@ export const TasksPageNoDeps = Html.component({
                                   .id("switch-haptics")
                                   .attr("aria-label", "Native Haptics Layer")
                                   .class(
-                                    "ep-switch-track w-12 h-7 p-1 rounded-full"
+                                    "ep-switch-track w-12 h-7 p-1 rounded-full max-md:min-h-11"
                                   )
                               )
                               .children(
@@ -864,7 +864,7 @@ export const TasksPageNoDeps = Html.component({
                                   .id("switch-compact")
                                   .attr("aria-label", "Compact Density")
                                   .class(
-                                    "ep-switch-track w-12 h-7 p-1 rounded-full"
+                                    "ep-switch-track w-12 h-7 p-1 rounded-full max-md:min-h-11"
                                   )
                               )
                               .children(
@@ -900,7 +900,7 @@ export const TasksPageNoDeps = Html.component({
                           .id("sync-feed-btn")
                           .attr("type", "button")
                           .class(
-                            "px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold"
+                            "px-3 py-1.5 rounded-lg bg-secondary text-secondary-foreground text-xs font-semibold max-md:min-h-11"
                           )
                           .on("click", TasksPageMessageSchema.ClickedSyncFeed())
                           .children(syncing ? "Syncing..." : "Refresh")

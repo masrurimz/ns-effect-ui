@@ -120,12 +120,13 @@ export const coverage: readonly Entry[] = [
       "packages/shared-app/src/shared/ui/picker-*.ts",
       "packages/shared-app/src/shared/ui/effectcn/**",
       "packages/shared-app/src/pages/tasks/**",
+      "packages/shared-app/src/pages/charts/**",
       "packages/shared-app/src/app/app.ts",
       "packages/shared-app/src/app/styles/tokens.css",
     ],
     id: "pickers",
     rule: "At phone width the composer is a full screen and its priority and tag pickers are bottom sheets. A signed-in user picks a priority and a tag from those sheets, types a new tag as free entry, sees both selections, and the created tasks survive a reload and are stored with their tags and priority.",
     sawFail:
-      "Before the free-entry value fix, the journey failed at the seed-tag sql step with General stored instead of PickerTag. With the stored tag expected to be WrongTag after picking PickerTag, the journey failed at that sql step. With the due-date expectation set to -99 before this change, the journey failed at the due-date step. On a reused stack the sheet journey failed at the seed-tag sql step with the tag returned twice for the duplicated seed title, so saw-fail runs use a fresh stack.",
+      "Before the free-entry value fix, the journey failed at the seed-tag sql step with General stored instead of PickerTag. With the stored tag expected to be WrongTag after picking PickerTag, the journey failed at that sql step. With the due-date expectation set to -99 before this change, the journey failed at the due-date step. On a reused stack the sheet journey failed at the seed-tag sql step with the tag returned twice for the duplicated seed title, so saw-fail runs use a fresh stack. The web adaptive sweep measured the Priority sheet at 132px wide on a 390px viewport before the sheet width fix.",
   },
 ];

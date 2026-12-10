@@ -76,7 +76,7 @@ export const PickerCombobox = <Msg>(
       .attr("placeholder", options.placeholder ?? "")
       .attr("aria-label", `${options.label} search`)
       .class(
-        "min-w-0 flex-1 border-0 bg-transparent px-2 py-2.5 text-sm text-foreground shadow-none outline-none focus-visible:ring-0"
+        "min-w-0 flex-1 border-0 bg-transparent px-2 py-2.5 text-sm text-foreground shadow-none outline-none focus-visible:ring-0 min-h-11"
       )
       .value(options.text)
       .on("input", ({ value }) => options.onInputValue(value));
@@ -97,7 +97,9 @@ export const PickerCombobox = <Msg>(
 
     const done = h.button
       .attr("type", "button")
-      .class("rounded-lg px-3 py-2 text-sm font-semibold text-foreground")
+      .class(
+        "rounded-lg px-3 py-2 text-sm font-semibold text-foreground min-h-11"
+      )
       .on("click", options.onOpenChange(false))
       .children("Done");
 
@@ -121,7 +123,7 @@ export const PickerCombobox = <Msg>(
       .attr("data-corner-radius", "28")
       .modal(options.open)
       .class(
-        "ep-sheet rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
+        "ep-sheet mx-auto w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
       )
       .style(
         options.edgeToEdge === true
