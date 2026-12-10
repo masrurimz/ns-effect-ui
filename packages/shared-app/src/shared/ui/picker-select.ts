@@ -82,14 +82,10 @@ export const PickerSelect = <Msg>(
         .class("flex flex-col")
         .children(
           SelectLabel(h, select).children(options.label),
-          h.div
-            .on("click", options.onOpenChange(true))
-            .children(
-              SelectTrigger(h, select).children(
-                SelectValue(h, select),
-                SelectIcon(h, select)
-              )
-            ),
+          SelectTrigger(h, select).children(
+            SelectValue(h, select),
+            SelectIcon(h, select)
+          ),
           popupNode
         );
     },
