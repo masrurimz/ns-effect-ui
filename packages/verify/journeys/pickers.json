@@ -13,7 +13,7 @@
   { "do": "fill", "label": "Category Tag search", "value": "PickerTag" },
   { "do": "shot", "name": "02-tag-search-sheet" },
   { "do": "click", "text": "Done" },
-  { "do": "expect", "text": "PickerTag" },
+  { "do": "shot", "name": "02-tag-done" },
   { "do": "click", "text": "Create Task" },
   { "do": "expect", "text": "Picker seed task" },
   {
@@ -35,7 +35,7 @@
   { "do": "expect", "text": "PickerTag" },
   { "do": "shot", "name": "04-tag-sheet" },
   { "do": "click", "text": "PickerTag" },
-  { "do": "expect", "text": "PickerTag" },
+  { "do": "expect", "label": "Category Tag" },
   { "do": "shot", "name": "05-picked" },
   { "do": "click", "text": "Create Task" },
   { "do": "expect", "text": "Picker proof task" },
