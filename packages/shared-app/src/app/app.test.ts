@@ -16,6 +16,7 @@ import { ApiClient, TasksQuery } from "../shared/api/index.ts";
 import { AuthClient, SessionQuery, TokenStore } from "../shared/auth/index.ts";
 import {
   FetchSnapshot,
+  Insets,
   makeTestKeyboard,
   TriggerHaptic,
 } from "../shared/device/index.ts";
@@ -81,6 +82,7 @@ const makeAppTestLayer = () => {
     ),
     TriggerHaptic.layer,
     keyboard.layer,
+    Insets.layerTest,
     SessionQuery.layer,
     TasksQuery.layer,
     Authenticate.layer,
@@ -200,28 +202,33 @@ layer(makeAppTestLayer(), { buildPerTest: true })(
       })
     );
 
-    it.effect("pads the composer footer by the keyboard height", () =>
-      Effect.gen(function* test() {
-        hapticsLog.length = 0;
-        keyboard.emit({ height: 0, visible: false });
-        const play = yield* Play.make(App, {});
+    it.effect(
+      "keeps Create in the header and pads sheets by the keyboard height",
+      () =>
+        Effect.gen(function* test() {
+          hapticsLog.length = 0;
+          keyboard.emit({ height: 0, visible: false });
+          const play = yield* Play.make(App, {});
 
-        yield* signIn(play);
-        yield* play.click(byId("new-task-btn"));
-        yield* play
-          .expect(byId("composer-footer"))
-          .toHaveAttribute("style", /padding-bottom:16px/u);
+          yield* signIn(play);
+          yield* play.click(byId("new-task-btn"));
+          yield* play.expect(byId("submit-task-btn")).toHaveText("Create");
+          yield* play.expect(byId("composer-footer")).toBeAbsent();
+          yield* play.click(byId("draft-tag-combobox"));
+          yield* play
+            .expect(Locator.attr("data-detents", "large"))
+            .toHaveAttribute("style", /padding-bottom:32px/u);
 
-        keyboard.emit({ height: 300, visible: true });
-        yield* play
-          .expect(byId("composer-footer"))
-          .toHaveAttribute("style", /316px/u);
+          keyboard.emit({ height: 300, visible: true });
+          yield* play
+            .expect(Locator.attr("data-detents", "large"))
+            .toHaveAttribute("style", /padding-bottom:332px/u);
 
-        keyboard.emit({ height: 0, visible: false });
-        yield* play
-          .expect(byId("composer-footer"))
-          .toHaveAttribute("style", /padding-bottom:16px/u);
-      })
+          keyboard.emit({ height: 0, visible: false });
+          yield* play
+            .expect(Locator.attr("data-detents", "large"))
+            .toHaveAttribute("style", /padding-bottom:32px/u);
+        })
     );
 
     it.effect(

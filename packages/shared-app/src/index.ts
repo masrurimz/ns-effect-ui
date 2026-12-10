@@ -18,6 +18,10 @@ export { FetchSnapshot } from "./shared/device/snapshot.ts";
 
 export { TriggerHaptic } from "./shared/device/haptic.ts";
 
+export { Insets } from "./shared/device/insets.ts";
+
+export type { WindowInsetsState } from "./shared/device/insets.ts";
+
 export {
   Keyboard,
   keyboardLayerWeb,

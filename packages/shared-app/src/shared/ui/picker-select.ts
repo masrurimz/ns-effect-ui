@@ -67,8 +67,12 @@ export const PickerSelect = <Msg>(
       .style(
         options.edgeToEdge === true
           ? {
-              margin: "-16px",
-              paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,
+              marginBottom: "-32px",
+              marginLeft: "-16px",
+              marginRight: "-16px",
+              marginTop: "-16px",
+              paddingBottom: `${32 + (options.keyboardHeight ?? 0)}px`,
+              width: "calc(100% + 32px)",
             }
           : {
               paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,

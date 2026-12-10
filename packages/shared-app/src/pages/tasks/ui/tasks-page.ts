@@ -9,8 +9,15 @@ import { Switch } from "effect/ui/kit";
 import { ChevronLeft } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
-import { FetchSnapshot, watchKeyboard } from "../../../shared/device/index.ts";
-import type { Snapshot } from "../../../shared/device/index.ts";
+import {
+  FetchSnapshot,
+  watchInsets,
+  watchKeyboard,
+} from "../../../shared/device/index.ts";
+import type {
+  Snapshot,
+  WindowInsetsState,
+} from "../../../shared/device/index.ts";
 import {
   APP_TITLE,
   Chart,
@@ -41,6 +48,8 @@ export const TasksPagePropsSchema = Schema.Struct({
 export type TasksPageProps = typeof TasksPagePropsSchema.Type;
 
 export const TasksPageModelSchema = Schema.Struct({
+  insetBottom: Schema.Finite,
+  insetTop: Schema.Finite,
   keyboardHeight: Schema.Finite,
 });
 
@@ -78,6 +87,7 @@ export const TasksPageMessageSchema = UiSchema.TaggedEnum({
   DeletedTask: { id: Schema.String },
   DeletedTaskSucceeded: {},
   FailedTask: { reason: Schema.String },
+  InsetsChanged: { bottom: Schema.Finite, top: Schema.Finite },
   KeyboardChanged: { height: Schema.Finite, visible: Schema.Boolean },
   PickedDraftTag: { value: Schema.String },
   RequestedCloseComposer: {},
@@ -118,7 +128,7 @@ const filterLabels: readonly (readonly [Filter, string])[] = [
 
 const presentationForSnapshot = (
   snapshot: Snapshot | undefined,
-  keyboardHeight: number
+  insets: WindowInsetsState
 ) => {
   const isNative = snapshot?.isNative === true;
 
@@ -127,15 +137,18 @@ const presentationForSnapshot = (
   const phoneComposer = isNative || width < 768;
 
   return {
-    composerFooterClass: phoneComposer
-      ? "flex shrink-0 flex-row items-center gap-2 pt-2"
-      : "mt-1 flex shrink-0 flex-row items-center justify-end gap-2",
-    composerFooterStyle: phoneComposer
-      ? { paddingBottom: `${16 + keyboardHeight}px` }
-      : {},
     composerFormClass: phoneComposer
-      ? "flex min-h-0 flex-1 flex-col gap-4"
+      ? "flex flex-col gap-4"
       : "flex min-h-0 flex-1 flex-col gap-4 p-5",
+    composerInsetsStyle:
+      insets.top > 0 ? { paddingTop: `${16 + insets.top}px` } : {},
+    dashboardInsetsStyle:
+      insets.bottom > 0 || insets.top > 0
+        ? {
+            paddingBottom: `${96 + insets.bottom}px`,
+            paddingTop: `${16 + insets.top}px`,
+          }
+        : {},
     phoneComposer,
     sheetEdgeToEdge: isNative,
     surface: pickerSurface({
@@ -177,12 +190,18 @@ export const TasksPageNoDeps = Html.component({
 
     return [Head.title(APP_TITLE)];
   },
-  init: () => ({ keyboardHeight: 0 }),
+  init: () => ({ insetBottom: 0, insetTop: 0, keyboardHeight: 0 }),
   subscriptions: () => [
     watchKeyboard((state) =>
       TasksPageMessageSchema.KeyboardChanged({
         height: state.height,
         visible: state.visible,
+      })
+    ),
+    watchInsets((state) =>
+      TasksPageMessageSchema.InsetsChanged({
+        bottom: state.bottom,
+        top: state.top,
       })
     ),
   ],
@@ -208,6 +227,8 @@ export const TasksPageNoDeps = Html.component({
       $.emit(TasksPageEventsSchema.DeletedTaskSucceeded()),
     FailedTask: ($, { reason }) =>
       $.emit(TasksPageEventsSchema.FailedTask({ reason })),
+    InsetsChanged: ($, { bottom, top }) =>
+      $.evolve({ insetBottom: bottom, insetTop: top }),
     KeyboardChanged: ($, { height, visible }) =>
       $.evolve({ keyboardHeight: visible ? height : 0 }),
     PickedDraftTag: ($, { value }) =>
@@ -298,13 +319,16 @@ export const TasksPageNoDeps = Html.component({
       : undefined;
 
     const {
-      composerFooterClass,
-      composerFooterStyle,
       composerFormClass,
+      composerInsetsStyle,
+      dashboardInsetsStyle,
       phoneComposer,
       sheetEdgeToEdge,
       surface,
-    } = presentationForSnapshot(snapshot, model.keyboardHeight);
+    } = presentationForSnapshot(snapshot, {
+      bottom: model.insetBottom,
+      top: model.insetTop,
+    });
 
     const syncing = AsyncResult.isWaiting(h.queries.snapshot);
     const tasksLoading = AsyncResult.isWaiting(h.queries.tasks);
@@ -352,122 +376,116 @@ export const TasksPageNoDeps = Html.component({
       .class(composerFormClass)
       .on("submit", TasksPageMessageSchema.SubmittedComposer())
       .children(
-        h.div
-          .class("flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto")
-          .children(
-            phoneComposer
-              ? h.div.class("flex h-14 flex-row items-center gap-2").children(
+        h.div.class("flex flex-col gap-4").children(
+          phoneComposer
+            ? h.div.class("flex h-14 flex-row items-center gap-2").children(
+                h.button
+                  .id("back-composer-btn")
+                  .attr("type", "button")
+                  .class(
+                    "flex h-11 min-h-11 w-11 shrink-0 items-center justify-center text-foreground"
+                  )
+                  .on("click", TasksPageMessageSchema.RequestedCloseComposer())
+                  .attr("aria-label", "Back")
+                  .children(LucideIcon(h, ChevronLeft, "size-5 shrink-0")),
+                h.h2
+                  .class("min-w-0 flex-1 text-lg font-bold text-foreground")
+                  .children("New Milestone"),
+                h.button
+                  .id("submit-task-btn")
+                  .attr("type", "submit")
+                  .class(
+                    "h-11 shrink-0 px-2 text-sm font-semibold text-primary"
+                  )
+                  .disabled(h.props.draftTitle.trim().length === 0)
+                  .children("Create")
+              )
+            : h.div
+                .class("flex flex-row items-center justify-between")
+                .children(
+                  h.h2
+                    .class("text-lg font-bold text-foreground")
+                    .children("New Milestone"),
                   h.button
-                    .id("back-composer-btn")
+                    .id("close-composer-btn")
                     .attr("type", "button")
                     .class(
-                      "flex h-11 min-h-11 flex-row items-center gap-1 px-2 text-sm font-medium text-foreground"
+                      "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
                     )
                     .on(
                       "click",
                       TasksPageMessageSchema.RequestedCloseComposer()
                     )
-                    .children(
-                      LucideIcon(h, ChevronLeft, "size-4 shrink-0"),
-                      "Back"
-                    ),
-                  h.h2
-                    .class("text-lg font-bold text-foreground")
-                    .children("New Milestone")
-                )
-              : h.div
-                  .class("flex flex-row items-center justify-between")
-                  .children(
-                    h.h2
-                      .class("text-lg font-bold text-foreground")
-                      .children("New Milestone"),
-                    h.button
-                      .id("close-composer-btn")
-                      .attr("type", "button")
-                      .class(
-                        "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
-                      )
-                      .on(
-                        "click",
-                        TasksPageMessageSchema.RequestedCloseComposer()
-                      )
-                      .children("Close")
-                  ),
-            h.div.class("flex flex-col gap-1.5").children(
-              h.label
-                .class("text-[13px] font-semibold text-muted-foreground")
-                .children("Milestone Title"),
-              h.input
-                .id("draft-title-input")
-                .attr("name", "title")
-                .attr("placeholder", "e.g. Ship Effect UI on iOS")
-                .class(
-                  "h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
-                )
-                .value(h.props.draftTitle)
-                .on("input", ({ value }) =>
-                  TasksPageMessageSchema.UpdatedDraftTitle({ value })
-                )
-            ),
-            PickerCombobox(h, {
-              edgeToEdge: sheetEdgeToEdge,
-              id: "draft-tag-combobox",
-              items: tagItems,
-              keyboardHeight: model.keyboardHeight,
-              label: "Category Tag",
-              onInputValue: (value) =>
-                TasksPageMessageSchema.UpdatedDraftTag({ value }),
-              onOpenChange: (open) =>
-                open
-                  ? TasksPageMessageSchema.RequestedOpenTag()
-                  : TasksPageMessageSchema.RequestedCloseTag(),
-              onPicked: (value) =>
-                TasksPageMessageSchema.PickedDraftTag({ value }),
-              open: h.props.tagOpen,
-              placeholder: "Core, Layout, Platform...",
-              surface,
-              text: h.props.draftTag,
-              value: h.props.draftTag,
-            }),
-            PickerSelect(h, {
-              edgeToEdge: sheetEdgeToEdge,
-              id: "draft-priority-select",
-              items: priorities.map((priority) => ({
-                label: priorityLabel[priority],
-                value: priority,
-              })),
-              keyboardHeight: model.keyboardHeight,
-              label: "Priority",
-              onOpenChange: (open) =>
-                open
-                  ? TasksPageMessageSchema.RequestedOpenPriority()
-                  : TasksPageMessageSchema.RequestedClosePriority(),
-              onPicked: (value) =>
-                TasksPageMessageSchema.SelectedDraftPriority({
-                  priority: Schema.decodeUnknownSync(PrioritySchema)(value),
-                }),
-              open: h.props.priorityOpen,
-              placeholder: "Select priority",
-              surface,
-              value: h.props.draftPriority,
-            })
+                    .children("Close")
+                ),
+          h.div.class("flex flex-col gap-1.5").children(
+            h.label
+              .class("text-[13px] font-semibold text-muted-foreground")
+              .children("Milestone Title"),
+            h.input
+              .id("draft-title-input")
+              .attr("name", "title")
+              .attr("placeholder", "e.g. Ship Effect UI on iOS")
+              .class(
+                "h-11 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground"
+              )
+              .value(h.props.draftTitle)
+              .on("input", ({ value }) =>
+                TasksPageMessageSchema.UpdatedDraftTitle({ value })
+              )
           ),
-        h.div
-          .id("composer-footer")
-          .class(composerFooterClass)
-          .style(composerFooterStyle)
-          .children(
-            ...(phoneComposer
-              ? [
-                  h.button
-                    .id("submit-task-btn")
-                    .attr("type", "submit")
-                    .class(
-                      "flex h-12 w-full flex-1 items-center justify-center rounded-xl bg-primary px-4 text-center text-sm font-semibold text-primary-foreground"
-                    )
-                    .children("Create Task"),
-                ]
-              : [
+          PickerCombobox(h, {
+            edgeToEdge: sheetEdgeToEdge,
+            id: "draft-tag-combobox",
+            items: tagItems,
+            keyboardHeight: model.keyboardHeight,
+            label: "Category Tag",
+            onInputValue: (value) =>
+              TasksPageMessageSchema.UpdatedDraftTag({ value }),
+            onOpenChange: (open) =>
+              open
+                ? TasksPageMessageSchema.RequestedOpenTag()
+                : TasksPageMessageSchema.RequestedCloseTag(),
+            onPicked: (value) =>
+              TasksPageMessageSchema.PickedDraftTag({ value }),
+            open: h.props.tagOpen,
+            placeholder: "Core, Layout, Platform...",
+            surface,
+            text: h.props.draftTag,
+            value: h.props.draftTag,
+          }),
+          PickerSelect(h, {
+            edgeToEdge: sheetEdgeToEdge,
+            id: "draft-priority-select",
+            items: priorities.map((priority) => ({
+              label: priorityLabel[priority],
+              value: priority,
+            })),
+            keyboardHeight: model.keyboardHeight,
+            label: "Priority",
+            onOpenChange: (open) =>
+              open
+                ? TasksPageMessageSchema.RequestedOpenPriority()
+                : TasksPageMessageSchema.RequestedClosePriority(),
+            onPicked: (value) =>
+              TasksPageMessageSchema.SelectedDraftPriority({
+                priority: Schema.decodeUnknownSync(PrioritySchema)(value),
+              }),
+            open: h.props.priorityOpen,
+            placeholder: "Select priority",
+            surface,
+            value: h.props.draftPriority,
+          })
+        ),
+        ...(phoneComposer
+          ? []
+          : [
+              h.div
+                .id("composer-footer")
+                .class(
+                  "mt-1 flex shrink-0 flex-row items-center justify-end gap-2"
+                )
+                .children(
                   h.button
                     .attr("type", "button")
                     .class(
@@ -484,19 +502,16 @@ export const TasksPageNoDeps = Html.component({
                     .class(
                       "px-4 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-semibold"
                     )
-                    .children("Create Task"),
-                ])
-          )
+                    .children("Create Task")
+                ),
+            ])
       );
 
     let composerNode;
 
     if (phoneComposer) {
       composerNode = h.props.composerOpen
-        ? h.section
-            .id("task-composer")
-            .class("flex min-h-0 w-full flex-1 flex-col")
-            .children(composerForm)
+        ? h.section.id("task-composer").class("w-full").children(composerForm)
         : undefined;
     } else {
       composerNode = h.dialog
@@ -511,9 +526,8 @@ export const TasksPageNoDeps = Html.component({
 
     if (phoneComposer && h.props.composerOpen) {
       return h.main
-        .class(
-          "mx-auto flex h-full min-h-0 w-full max-w-7xl flex-col bg-background px-4 text-foreground"
-        )
+        .class("mx-auto w-full max-w-7xl bg-background px-4 text-foreground")
+        .style(composerInsetsStyle)
         .children(composerNode);
     }
 
@@ -521,6 +535,7 @@ export const TasksPageNoDeps = Html.component({
       .class(
         "flex flex-col gap-4 w-full max-w-7xl mx-auto p-4 pb-24 md:p-6 md:pb-24 lg:p-8 landscape:pb-6 bg-background text-foreground"
       )
+      .style(dashboardInsetsStyle)
       .children(
         h.section
           .class(
@@ -641,22 +656,27 @@ export const TasksPageNoDeps = Html.component({
                     .id("new-task-btn")
                     .attr("type", "button")
                     .class(
-                      "shrink-0 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                      "min-w-[112px] shrink-0 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
                     )
+                    .style({ minWidth: "112px" })
                     .on("click", TasksPageMessageSchema.ClickedOpenComposer())
                     .children("+ New Task")
                 ),
 
               h.section
                 .class(
-                  "flex flex-col gap-2 p-4 rounded-2xl bg-card border border-border"
+                  "flex min-w-0 flex-col gap-2 p-4 rounded-2xl bg-card border border-border"
                 )
                 .children(
                   h.div
-                    .class("flex flex-row items-center justify-between mb-1")
+                    .class(
+                      "flex min-w-0 flex-row flex-wrap items-center justify-between gap-2 mb-1"
+                    )
                     .children(
                       h.h2
-                        .class("text-base font-bold text-foreground")
+                        .class(
+                          "min-w-0 flex-1 text-base font-bold text-foreground"
+                        )
                         .children("Active Milestones"),
                       h.span
                         .class(
