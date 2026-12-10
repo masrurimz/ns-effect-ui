@@ -26,6 +26,7 @@ export interface PickerSelectItem {
 export interface PickerSelectOptions<Msg> {
   readonly edgeToEdge?: boolean | undefined;
   readonly id?: string | undefined;
+  readonly insetBottom?: number | undefined;
   readonly items: readonly PickerSelectItem[];
   readonly keyboardHeight?: number | undefined;
   readonly label: string;
@@ -67,10 +68,10 @@ export const PickerSelect = <Msg>(
       .style(
         options.edgeToEdge === true
           ? {
-              marginBottom: "-16px",
+              marginBottom: `-${16 + (options.insetBottom ?? 0)}px`,
               marginLeft: "-16px",
               marginRight: "-16px",
-              paddingBottom: `${32 + (options.keyboardHeight ?? 0)}px`,
+              paddingBottom: `${32 + (options.insetBottom ?? 0) + (options.keyboardHeight ?? 0)}px`,
             }
           : {
               paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,

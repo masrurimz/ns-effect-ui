@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { Command, Component, Head, UiSchema } from "effect/ui";
 import { Html } from "effect/ui/html";
 import { Switch } from "effect/ui/kit";
-import { ChevronLeft } from "lucide";
+import { ChevronLeft, Plus } from "lucide";
 
 import { TasksQuery } from "../../../shared/api/index.ts";
 import {
@@ -437,6 +437,7 @@ export const TasksPageNoDeps = Html.component({
           PickerCombobox(h, {
             edgeToEdge: sheetEdgeToEdge,
             id: "draft-tag-combobox",
+            insetBottom: model.insetBottom,
             items: tagItems,
             keyboardHeight: model.keyboardHeight,
             label: "Category Tag",
@@ -457,6 +458,7 @@ export const TasksPageNoDeps = Html.component({
           PickerSelect(h, {
             edgeToEdge: sheetEdgeToEdge,
             id: "draft-priority-select",
+            insetBottom: model.insetBottom,
             items: priorities.map((priority) => ({
               label: priorityLabel[priority],
               value: priority,
@@ -652,14 +654,29 @@ export const TasksPageNoDeps = Html.component({
                           .children(label)
                       )
                     ),
-                  h.button
-                    .id("new-task-btn")
-                    .attr("type", "button")
+                  h.div
                     .class(
-                      "basis-full min-[360px]:basis-auto shrink-0 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                      "basis-full min-[360px]:basis-auto shrink-0 overflow-hidden rounded-lg"
                     )
-                    .on("click", TasksPageMessageSchema.ClickedOpenComposer())
-                    .children("+ New Task")
+                    .children(
+                      h.button
+                        .id("new-task-btn")
+                        .attr("type", "button")
+                        .attr("aria-label", "New task")
+                        .class(
+                          "flex size-11 items-center justify-center min-[360px]:size-auto min-[360px]:px-4 min-[360px]:py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                        )
+                        .on(
+                          "click",
+                          TasksPageMessageSchema.ClickedOpenComposer()
+                        )
+                        .children(
+                          LucideIcon(h, Plus, "size-5 min-[360px]:hidden"),
+                          h.span
+                            .class("hidden min-[360px]:inline")
+                            .children("+ New Task")
+                        )
+                    )
                 ),
 
               h.section
@@ -673,15 +690,10 @@ export const TasksPageNoDeps = Html.component({
                     )
                     .children(
                       h.h2
-                        .class(
-                          "min-w-0 flex-1 truncate text-base font-bold text-foreground"
+                        .class("text-base font-bold text-foreground")
+                        .children(
+                          `Active Milestones · ${visibleTasks.length} shown`
                         )
-                        .children("Active Milestones"),
-                      h.span
-                        .class(
-                          "shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground"
-                        )
-                        .children(`${visibleTasks.length} shown`)
                     ),
                   taskStatus ??
                     (visibleTasks.length === 0

@@ -18,6 +18,7 @@ export const hiddenWindowInsets: WindowInsetsState = {
 };
 
 export interface InsetsService {
+  readonly changes: Stream.Stream<WindowInsetsState>;
   readonly current: Effect.Effect<WindowInsetsState>;
 }
 
@@ -25,10 +26,12 @@ export class Insets extends Context.Service<Insets, InsetsService>()(
   "app/Insets"
 ) {
   static readonly layerTest: Layer.Layer<Insets> = Layer.succeed(Insets, {
+    changes: Stream.never,
     current: Effect.succeed(hiddenWindowInsets),
   });
 
   static readonly layerWeb: Layer.Layer<Insets> = Layer.succeed(Insets, {
+    changes: Stream.never,
     current: Effect.succeed(hiddenWindowInsets),
   });
 }
@@ -43,7 +46,10 @@ export const watchInsets = <Msg>(
         const insets = yield* Insets;
         const current = yield* insets.current;
 
-        return Stream.make(current).pipe(Stream.map(toMessage));
+        return insets.changes.pipe(
+          Stream.prepend([current]),
+          Stream.map(toMessage)
+        );
       })
     )
   );
