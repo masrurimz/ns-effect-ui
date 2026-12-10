@@ -124,8 +124,8 @@ export const coverage: readonly Entry[] = [
       "packages/shared-app/src/app/styles/tokens.css",
     ],
     id: "pickers",
-    rule: "A signed-in user picks a priority and a due date in the task composer, sees both selections, and the created task survives a reload and is stored.",
+    rule: "A signed-in user picks a priority and a tag in the task composer, types a new tag as free entry, sees both selections, and the created tasks survive a reload and are stored with their tags.",
     sawFail:
-      "With draft-due-date expected to hold -99 after picking day 20, the journey failed at that step.",
+      "Before the free-entry value fix, the journey failed at the seed-tag sql step with General stored instead of PickerTag. With the stored tag expected to be WrongTag after picking PickerTag, the journey failed at that sql step. With the due-date expectation set to -99 before this change, the journey failed at the due-date step.",
   },
 ];

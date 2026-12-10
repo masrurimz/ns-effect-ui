@@ -191,7 +191,7 @@ A journey file is a JSON array of steps, run in a fresh browser or a freshly ins
 | `reload` | | Reload the page |
 | `click` | `label` or `text` | Click by accessible name or exact visible text |
 | `fill` | target, `value` | Type into an input |
-| `expect` | target, optional `has`, optional `gone` | Wait until visible, until it holds text, or until it disappears |
+| `expect` | target, optional `has`, optional `value`, optional `gone` | Wait until visible, until it holds text, until an input holds the value, or until it disappears |
 | `sql` | `query`, `equals` | Read Postgres as the owner and compare the single value |
 | `shot` | `name` | Save a full-page screenshot |
 
@@ -202,6 +202,7 @@ The driver writes `artifacts/verify/<run>/<journey>/` with `steps.log`, one PNG 
 | `create-task` | Sign-up of `verify@example.com`, an empty list, a created task that survives a reload and exists in Postgres | nothing |
 | `tenant-isolation` | A second user sees an empty list while the first user's task exists in the database | `create-task`, task not yet deleted |
 | `toggle-delete-task` | Sign-in, toggling done, the `Done` filter, deleting the task | `create-task` |
+| `pickers` | Sign-in, a free-entry tag stored on a seed task, then picking priority High and that tag from the combobox list on a second task, both stored tags read from Postgres after reload | `create-task` |
 
 - Target what a person sees or hears, never an element id. Ids do not reach the Android accessibility tree. Visible text takes `text`, such as `Sign up`, `Continue`, `+ New Task`, `Create Task`, `Done`. A field or a value takes `label`, such as `Email`, `Password`, `Milestone Title`, `Total tasks`, `Completed tasks`, `Delete Verify the web journey`.
 - A target must match one element on every platform. When two elements share a name, change the copy or add an `aria-label` that contains the visible text. Never put an `aria-label` on a password field, because Android copies the field's text into the label.

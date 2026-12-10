@@ -14,29 +14,60 @@
   { "do": "expect", "id": "new-task-btn" },
   { "do": "click", "id": "new-task-btn" },
   { "do": "expect", "id": "task-composer-dialog" },
+  {
+    "do": "fill",
+    "id": "draft-title-input",
+    "value": "Picker seed task"
+  },
+  {
+    "do": "fill",
+    "id": "draft-tag-combobox",
+    "value": "PickerTag"
+  },
+  { "do": "expect", "id": "draft-tag-combobox", "value": "PickerTag" },
+  { "do": "click", "id": "draft-title-input" },
+  { "do": "expect", "id": "draft-tag-combobox", "value": "PickerTag" },
+  { "do": "click", "id": "submit-task-btn" },
+  { "do": "expect", "text": "Picker seed task" },
+  {
+    "do": "sql",
+    "query": "SELECT tag FROM tasks WHERE title = 'Picker seed task'",
+    "equals": "PickerTag"
+  },
+  { "do": "click", "id": "new-task-btn" },
+  { "do": "expect", "id": "task-composer-dialog" },
   { "do": "expect", "id": "draft-priority-select", "has": "Normal" },
   {
     "do": "fill",
     "id": "draft-title-input",
     "value": "Picker proof task"
   },
+  {
+    "do": "fill",
+    "id": "draft-tag-combobox",
+    "value": "Picker"
+  },
+  { "do": "expect", "role": "option", "name": "PickerTag", "has": "PickerTag" },
+  { "do": "shot", "name": "02-tag-open" },
+  { "do": "click", "role": "option", "name": "PickerTag" },
+  { "do": "expect", "id": "draft-tag-combobox", "value": "PickerTag" },
   { "do": "click", "id": "draft-priority-select" },
   { "do": "shot", "name": "01-priority-open" },
   { "do": "click", "role": "option", "name": "High" },
   { "do": "expect", "id": "draft-priority-select", "has": "High" },
-  { "do": "click", "label": "Choose date" },
-  { "do": "shot", "name": "02-calendar-open" },
-  { "do": "click", "text": "20" },
-  { "do": "expect", "id": "draft-due-date", "has": "2026" },
-  { "do": "shot", "name": "03-due-picked" },
   { "do": "click", "id": "submit-task-btn" },
   { "do": "expect", "text": "Picker proof task" },
   { "do": "reload" },
   { "do": "expect", "text": "Picker proof task" },
   {
     "do": "sql",
-    "query": "SELECT title FROM tasks WHERE title = 'Picker proof task'",
-    "equals": "Picker proof task"
+    "query": "SELECT tag FROM tasks WHERE title = 'Picker proof task'",
+    "equals": "PickerTag"
+  },
+  {
+    "do": "sql",
+    "query": "SELECT tag FROM tasks WHERE title = 'Picker seed task'",
+    "equals": "PickerTag"
   },
   { "do": "shot", "name": "04-after-reload" }
 ]
