@@ -137,6 +137,7 @@ const presentationForSnapshot = (
       ? "flex min-h-0 flex-1 flex-col gap-4"
       : "flex min-h-0 flex-1 flex-col gap-4 p-5",
     phoneComposer,
+    sheetEdgeToEdge: isNative,
     surface: pickerSurface({
       host: isNative ? "device" : "web",
       overlayOpen: !phoneComposer,
@@ -301,6 +302,7 @@ export const TasksPageNoDeps = Html.component({
       composerFooterStyle,
       composerFormClass,
       phoneComposer,
+      sheetEdgeToEdge,
       surface,
     } = presentationForSnapshot(snapshot, model.keyboardHeight);
 
@@ -408,6 +410,7 @@ export const TasksPageNoDeps = Html.component({
                 )
             ),
             PickerCombobox(h, {
+              edgeToEdge: sheetEdgeToEdge,
               id: "draft-tag-combobox",
               items: tagItems,
               keyboardHeight: model.keyboardHeight,
@@ -427,6 +430,7 @@ export const TasksPageNoDeps = Html.component({
               value: h.props.draftTag,
             }),
             PickerSelect(h, {
+              edgeToEdge: sheetEdgeToEdge,
               id: "draft-priority-select",
               items: priorities.map((priority) => ({
                 label: priorityLabel[priority],
@@ -612,28 +616,32 @@ export const TasksPageNoDeps = Html.component({
                   "flex flex-row flex-wrap items-center justify-between gap-2"
                 )
                 .children(
-                  h.div.class("flex flex-row items-center gap-2").children(
-                    ...filterLabels.map(([key, label]) =>
-                      h.button
-                        .key(key)
-                        .id(`filter-${key}`)
-                        .attr("type", "button")
-                        .attr("data-active", String(h.props.filter === key))
-                        .class(
-                          "ep-filter-btn px-3 py-2 rounded-lg text-xs font-semibold"
-                        )
-                        .on(
-                          "click",
-                          TasksPageMessageSchema.SelectedFilter({ filter: key })
-                        )
-                        .children(label)
-                    )
-                  ),
+                  h.div
+                    .class("flex flex-row flex-wrap items-center gap-2")
+                    .children(
+                      ...filterLabels.map(([key, label]) =>
+                        h.button
+                          .key(key)
+                          .id(`filter-${key}`)
+                          .attr("type", "button")
+                          .attr("data-active", String(h.props.filter === key))
+                          .class(
+                            "ep-filter-btn shrink-0 whitespace-nowrap px-3 py-2 rounded-lg text-xs font-semibold"
+                          )
+                          .on(
+                            "click",
+                            TasksPageMessageSchema.SelectedFilter({
+                              filter: key,
+                            })
+                          )
+                          .children(label)
+                      )
+                    ),
                   h.button
                     .id("new-task-btn")
                     .attr("type", "button")
                     .class(
-                      "px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
+                      "shrink-0 whitespace-nowrap px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-semibold"
                     )
                     .on("click", TasksPageMessageSchema.ClickedOpenComposer())
                     .children("+ New Task")
@@ -651,7 +659,9 @@ export const TasksPageNoDeps = Html.component({
                         .class("text-base font-bold text-foreground")
                         .children("Active Milestones"),
                       h.span
-                        .class("text-xs font-medium text-muted-foreground")
+                        .class(
+                          "shrink-0 whitespace-nowrap text-xs font-medium text-muted-foreground"
+                        )
                         .children(`${visibleTasks.length} shown`)
                     ),
                   taskStatus ??
@@ -723,7 +733,7 @@ export const TasksPageNoDeps = Html.component({
                                 .attr("type", "button")
                                 .attr("aria-label", `Delete ${task.title}`)
                                 .class(
-                                  "px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
+                                  "shrink-0 px-2 py-1 rounded-lg bg-secondary text-muted-foreground text-xs font-semibold"
                                 )
                                 .on(
                                   "click",

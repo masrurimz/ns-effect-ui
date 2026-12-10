@@ -24,6 +24,7 @@ export interface PickerSelectItem {
 }
 
 export interface PickerSelectOptions<Msg> {
+  readonly edgeToEdge?: boolean | undefined;
   readonly id?: string | undefined;
   readonly items: readonly PickerSelectItem[];
   readonly keyboardHeight?: number | undefined;
@@ -63,9 +64,16 @@ export const PickerSelect = <Msg>(
       .class(
         "ep-sheet w-full max-w-[640px] rounded-t-[28px] bg-popover p-4 text-popover-foreground shadow-sm"
       )
-      .style({
-        paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,
-      })
+      .style(
+        options.edgeToEdge === true
+          ? {
+              margin: "-16px",
+              paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,
+            }
+          : {
+              paddingBottom: `${16 + (options.keyboardHeight ?? 0)}px`,
+            }
+      )
       .on("cancel", options.onOpenChange(false))
       .children(
         h.div
