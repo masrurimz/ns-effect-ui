@@ -400,7 +400,7 @@ export const TasksPageNoDeps = Html.component({
                     "flex h-11 shrink-0 items-center justify-center px-2 text-sm font-semibold text-primary"
                   )
                   .disabled(h.props.draftTitle.trim().length === 0)
-                  .children("Create")
+                  .children("Create Task")
               )
             : h.div
                 .class("flex flex-row items-center justify-between")

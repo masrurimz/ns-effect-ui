@@ -167,13 +167,55 @@ export const createAndroidDriver = async ({
 
     const chosen = suitable.length > 0 ? suitable : candidates;
 
+    const editableDescendant = (node: SnapshotNode): SnapshotNode[] =>
+      snapshot.nodes.filter((child) => {
+        if (child.editable !== true) {
+          return false;
+        }
+
+        let parent = child.parentIndex;
+
+        while (parent !== undefined && parent !== node.index) {
+          parent = byIndex.get(parent)?.parentIndex;
+        }
+
+        return parent === node.index;
+      });
+
+    const nearestEditableBelow = (node: SnapshotNode): SnapshotNode | undefined => {
+      const below = snapshot.nodes
+        .filter(
+          (child) =>
+            child.editable === true &&
+            child.rect !== undefined &&
+            node.rect !== undefined &&
+            child.rect.y >= node.rect.y
+        )
+        .sort(
+          (a, b) =>
+            ((a.rect?.y ?? 0) - (node.rect?.y ?? 0)) -
+            ((b.rect?.y ?? 0) - (node.rect?.y ?? 0))
+        );
+
+      return below[0];
+    };
+
+    const fillTarget =
+      action === "fill" && chosen.length === 1 && chosen[0] !== undefined
+        ? (editableDescendant(chosen[0])[0] ??
+          nearestEditableBelow(chosen[0]) ??
+          chosen[0])
+        : undefined;
+
+    const finalChosen = fillTarget === undefined ? chosen : [fillTarget];
+
     if (chosen.length !== 1 && action !== "expect") {
       throw new Error(
         `Ambiguous target ${JSON.stringify(target)}: ${JSON.stringify(chosen)}`
       );
     }
 
-    const [node] = chosen;
+    const [node] = finalChosen;
 
     if (node?.ref === undefined || snapshot.refsGeneration === undefined) {
       throw new Error(
@@ -230,15 +272,27 @@ export const createAndroidDriver = async ({
       await client.command.wait({ absent: selector(target), timeoutMs });
     },
     fill: async (target, text) => {
-      const { ref } = await resolve(target, "fill");
-
-      await client.interactions.press({ ref, settle: true });
-
-      const resolved = await resolve(target, "fill");
-
       const { fill } = client.interactions;
 
-      await fill({ ref: resolved.ref, settle: true, text });
+      let lastError: unknown;
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        try {
+          const { ref } = await resolve(target, "fill");
+
+          await client.interactions.press({ ref, settle: true });
+
+          const resolved = await resolve(target, "fill");
+
+          await fill({ ref: resolved.ref, settle: true, text });
+
+          return;
+        } catch (error) {
+          lastError = error;
+        }
+      }
+
+      throw lastError;
     },
     goto: async (path) => {
       if (path !== "/") {
