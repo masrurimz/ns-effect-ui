@@ -10,6 +10,18 @@ const fail = (message: string): never => {
   process.exit(1);
 };
 
+const locatorCentres = async (locator: Locator): Promise<number[]> => {
+  const boxes = await Promise.all(
+    Array.from({ length: await locator.count() }, async (_, index) => {
+      const box = await locator.nth(index).boundingBox();
+
+      return box === null ? null : box.x + box.width / 2;
+    })
+  );
+
+  return boxes.filter((centre): centre is number => centre !== null);
+};
+
 export const createWebDriver = async ({
   webPort,
 }: RunPorts): Promise<Driver> => {
@@ -74,6 +86,39 @@ export const createWebDriver = async ({
       }
 
       return "visible";
+    },
+    expectCalendarColumns: async () => {
+      const headers = page.locator('table[role="grid"] thead th');
+
+      await headers.first().waitFor({ state: "visible", timeout: 10_000 });
+
+      const days = page
+        .locator('table[role="grid"] tbody tr')
+        .first()
+        .locator("button");
+
+      const headerCentres = await locatorCentres(headers);
+      const dayCentres = await locatorCentres(days);
+
+      if (headerCentres.length !== 7 || dayCentres.length !== 7) {
+        throw new Error(
+          `Calendar columns ${headerCentres.length} weekdays and ${dayCentres.length} days, want 7 each`
+        );
+      }
+
+      const offsets = headerCentres.map((centre, index) =>
+        Math.abs(centre - (dayCentres[index] ?? centre))
+      );
+
+      const maxOffset = Math.max(...offsets);
+
+      if (maxOffset > 4) {
+        throw new Error(
+          `Calendar column offsets ${offsets.map((offset) => offset.toFixed(1)).join(",")}px, want at most 4px`
+        );
+      }
+
+      return `calendar columns max offset ${maxOffset.toFixed(1)}px`;
     },
     expectCentered: async (target) => {
       const locator = locate(target).first();

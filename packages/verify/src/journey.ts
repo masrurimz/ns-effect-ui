@@ -22,6 +22,7 @@ export const Step = Schema.Union([
   }),
   Schema.Struct({ ...Target.fields, do: Schema.Literal("expectFullWidth") }),
   Schema.Struct({ ...Target.fields, do: Schema.Literal("expectCentered") }),
+  Schema.Struct({ do: Schema.Literal("expectCalendarColumns") }),
   Schema.Struct({
     do: Schema.Literal("sql"),
     equals: Schema.String,
@@ -51,6 +52,7 @@ export interface Driver {
   readonly expectGone: (target: TargetValue) => Promise<void>;
   readonly expectFullWidth: (target: TargetValue) => Promise<string>;
   readonly expectCentered: (target: TargetValue) => Promise<string>;
+  readonly expectCalendarColumns: () => Promise<string>;
   readonly shot: (file: string) => Promise<void>;
   readonly errors: () => Promise<readonly string[]>;
   readonly close: () => Promise<void>;

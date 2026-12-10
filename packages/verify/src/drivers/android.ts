@@ -36,6 +36,53 @@ const selector = (target: TargetValue): string =>
 const normalizeSpace = (value: string): string =>
   value.replaceAll(/[  ]/gu, " ");
 
+const weekdayNames = new Set([
+  "Fr",
+  "Fri",
+  "Mo",
+  "Mon",
+  "Sa",
+  "Sat",
+  "Su",
+  "Sun",
+  "Th",
+  "Thu",
+  "Tu",
+  "Tue",
+  "We",
+  "Wed",
+]);
+
+const textOf = (node: SnapshotNode): string =>
+  normalizeSpace(
+    node.label ??
+      node.value ??
+      node.text ??
+      node.contentDescription ??
+      node.identifier ??
+      ""
+  );
+
+const centresOf = (nodes: readonly SnapshotNode[]) =>
+  nodes
+    .flatMap((node) =>
+      node.rect === undefined
+        ? []
+        : [
+            {
+              bottom: node.rect.y + node.rect.height,
+              cx: node.rect.x + node.rect.width / 2,
+              cy: node.rect.y + node.rect.height / 2,
+            },
+          ]
+    )
+    .toSorted((a, b) => a.cx - b.cx)
+    .filter(
+      (centre, index, sorted) =>
+        index === 0 ||
+        Math.abs(centre.cx - (sorted[index - 1]?.cx ?? centre.cx)) > 8
+    );
+
 interface InkPixel {
   readonly row: number;
   readonly value: number;
@@ -373,6 +420,74 @@ export const createAndroidDriver = async ({
       }
 
       return has === undefined ? "visible" : `text ${JSON.stringify(value)}`;
+    },
+    expectCalendarColumns: async () => {
+      const pollCalendar = async (
+        deadline: number
+      ): Promise<CaptureSnapshotResult> => {
+        const current = await client.capture.snapshot();
+
+        const weekdays = centresOf(
+          current.nodes.filter((node) => weekdayNames.has(textOf(node)))
+        );
+
+        if (weekdays.length >= 7 || Date.now() >= deadline) {
+          return current;
+        }
+
+        await delay(250);
+
+        return await pollCalendar(deadline);
+      };
+
+      const snapshot = await pollCalendar(Date.now() + timeoutMs);
+
+      const weekdays = centresOf(
+        snapshot.nodes.filter((node) => weekdayNames.has(textOf(node)))
+      );
+
+      const headerBottom = Math.max(
+        ...weekdays.map((weekday) => weekday.bottom)
+      );
+
+      const days = centresOf(
+        snapshot.nodes.filter(
+          (node) =>
+            node.hittable === true &&
+            (/^\d{1,2}$/u.test(textOf(node)) ||
+              /^[A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4}$/u.test(
+                textOf(node)
+              ))
+        )
+      ).filter((day) => day.cy > headerBottom);
+
+      const [firstRow] = days;
+
+      const dayRow =
+        firstRow === undefined
+          ? []
+          : days.filter((day) => Math.abs(day.cy - firstRow.cy) <= 24);
+
+      if (weekdays.length !== 7 || dayRow.length !== 7) {
+        throw new Error(
+          `Calendar columns ${weekdays.length} weekdays and ${dayRow.length} days, want 7 each`
+        );
+      }
+
+      const offsetsDp = weekdays.map(
+        (weekday, index) =>
+          Math.abs(weekday.cx - (dayRow[index]?.cx ?? weekday.cx)) * (160 / 420)
+      );
+
+      const maxOffset = Math.max(...offsetsDp);
+
+      if (maxOffset > 4) {
+        throw new Error(
+          `Calendar column offsets ${offsetsDp.map((offset) => offset.toFixed(1)).join(",")}dp, want at most 4dp`
+        );
+      }
+
+      return `calendar columns max offset ${maxOffset.toFixed(1)}dp`;
     },
     expectCentered: async (target) => {
       const { node } = await resolve(target, "expect");

@@ -177,19 +177,39 @@ describe("dueDraftForValue", () => {
 });
 
 describe("formatDueAt and dueRowText", () => {
-  it("formats the instant in the given zone and locale", () => {
+  it("omits the year only when it is current in the user's zone", () => {
+    const now = utc("2026-12-31T18:00:00Z");
+
     expect(
-      formatDueAt(utc("2026-12-25T02:05:00Z"), "Asia/Jakarta", "en-US")
+      formatDueAt(utc("2027-01-01T02:05:00Z"), "Asia/Jakarta", "en-US", now)
+    ).toBe("Jan 1, 9:05 AM");
+    expect(
+      formatDueAt(utc("2026-12-25T02:05:00Z"), "Asia/Jakarta", "en-US", now)
+    ).toBe("Dec 25, 2026, 9:05 AM");
+  });
+
+  it("formats the instant in the given zone and locale", () => {
+    const in2025 = utc("2025-06-15T00:00:00Z");
+
+    expect(
+      formatDueAt(utc("2026-12-25T02:05:00Z"), "Asia/Jakarta", "en-US", in2025)
     ).toBe("Dec 25, 2026, 9:05 AM");
     expect(
-      formatDueAt(utc("2026-12-25T02:05:00Z"), "Europe/Berlin", "en-US")
+      formatDueAt(utc("2026-12-25T02:05:00Z"), "Europe/Berlin", "en-US", in2025)
     ).toBe("Dec 25, 2026, 3:05 AM");
   });
 
   it("prefixes the row text and stays empty without a due date", () => {
-    expect(
-      dueRowText(utc("2026-12-25T02:05:00Z"), "Asia/Jakarta", "en-US")
-    ).toBe("Due Dec 25, 2026, 9:05 AM");
+    const in2025 = utc("2025-06-15T00:00:00Z");
+    const in2026 = utc("2026-06-15T00:00:00Z");
+    const due = utc("2026-12-25T02:05:00Z");
+
+    expect(dueRowText(due, "Asia/Jakarta", "en-US", in2025)).toBe(
+      "Due Dec 25, 2026, 9:05 AM"
+    );
+    expect(dueRowText(due, "Asia/Jakarta", "en-US", in2026)).toBe(
+      "Due Dec 25, 9:05 AM"
+    );
     expect(dueRowText(null, "Asia/Jakarta", "en-US")).toBeNull();
     expect(dueRowText(undefined, "Asia/Jakarta", "en-US")).toBeNull();
   });

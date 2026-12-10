@@ -2,7 +2,9 @@ import { DateTime } from "effect";
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Calendar } from "effect/ui/kit";
+import { ChevronLeft, ChevronRight } from "lucide";
 
+import { LucideIcon } from "../lucide-icon.ts";
 import { cn } from "./cn.ts";
 
 export type CalendarParts = Pick<
@@ -34,18 +36,6 @@ const dayClass =
   "data-[unavailable]:hover:bg-transparent " +
   "data-[disabled]:cursor-not-allowed data-[disabled]:text-muted-foreground data-[disabled]:opacity-35! " +
   "data-[disabled]:hover:bg-transparent";
-
-const Chevron = <Msg>(h: Html.H<Msg>, d: string) =>
-  h
-    .el("svg")
-    .attrs({
-      "aria-hidden": "true",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-width": "2",
-      viewBox: "0 0 24 24",
-    })
-    .children(h.el("path").attr("d", d));
 
 export const CalendarRoot = <Msg>(
   h: Html.H<Msg>,
@@ -91,7 +81,7 @@ export const CalendarPrevious = <Msg>(
 ) =>
   calendar
     .previous(h.button.class(cn(navClass, options.class)))
-    .children(Chevron(h, "M15 6l-6 6 6 6"));
+    .children(LucideIcon(h, ChevronLeft));
 
 export const CalendarNext = <Msg>(
   h: Html.H<Msg>,
@@ -100,7 +90,7 @@ export const CalendarNext = <Msg>(
 ) =>
   calendar
     .next(h.button.class(cn(navClass, options.class)))
-    .children(Chevron(h, "M9 6l6 6-6 6"));
+    .children(LucideIcon(h, ChevronRight));
 
 export const CalendarHeader = <Msg>(
   h: Html.H<Msg>,

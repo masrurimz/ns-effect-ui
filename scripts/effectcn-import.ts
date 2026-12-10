@@ -441,6 +441,24 @@ const applyLocalFixes = (name: string, content: string): string => {
       );
   }
 
+  if (name === "calendar.ts") {
+    result = result
+      .replace(
+        /import type \{ Calendar \} from "effect\/ui\/kit";?/u,
+        'import type { Calendar } from "effect/ui/kit";\nimport { ChevronLeft, ChevronRight } from "lucide";'
+      )
+      .replace(
+        /import \{ cn \} from "\.\/cn\.ts";?/u,
+        'import { cn } from "./cn.ts";\nimport { LucideIcon } from "../lucide-icon.ts";'
+      )
+      .replace(
+        /const Chevron =[\s\S]*?\.children\(h\.el\("path"\)\.attr\("d", d\)\);?/u,
+        ""
+      )
+      .replaceAll('Chevron(h, "M15 6l-6 6 6 6")', "LucideIcon(h, ChevronLeft)")
+      .replaceAll('Chevron(h, "M9 6l6 6-6 6")', "LucideIcon(h, ChevronRight)");
+  }
+
   if (name === "tabs.ts") {
     result = result
       .replaceAll(

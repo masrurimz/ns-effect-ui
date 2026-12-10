@@ -136,25 +136,46 @@ export const commitDueDraft = (
   return DateTime.makeUnsafe(zoned.epochMilliseconds);
 };
 
+const yearInZone = (date: Date, timeZone: string, locale?: string): string =>
+  new Intl.DateTimeFormat(locale, { timeZone, year: "numeric" })
+    .formatToParts(date)
+    .find((part) => part.type === "year")?.value ?? "";
+
 export const formatDueAt = (
   value: DateTime.Utc,
   timeZone: string,
-  locale?: string
-): string =>
-  new Intl.DateTimeFormat(locale, {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone,
-  }).format(DateTime.toDateUtc(value));
+  locale?: string,
+  now: DateTime.Utc = DateTime.nowUnsafe()
+): string => {
+  const date = DateTime.toDateUtc(value);
+
+  const sameYear =
+    yearInZone(date, timeZone, locale) ===
+    yearInZone(DateTime.toDateUtc(now), timeZone, locale);
+
+  return new Intl.DateTimeFormat(
+    locale,
+    sameYear
+      ? {
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          month: "short",
+          timeZone,
+        }
+      : { dateStyle: "medium", timeStyle: "short", timeZone }
+  ).format(date);
+};
 
 export const dueRowText = (
   dueAt: DateTime.Utc | null | undefined,
   timeZone: string,
-  locale?: string
+  locale?: string,
+  now?: DateTime.Utc
 ): string | null =>
   dueAt === null || dueAt === undefined
     ? null
-    : `Due ${formatDueAt(dueAt, timeZone, locale)}`;
+    : `Due ${formatDueAt(dueAt, timeZone, locale, now)}`;
 
 export const DueRowSpan = <Msg>(
   h: Html.H<Msg>,

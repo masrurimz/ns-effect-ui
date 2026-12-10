@@ -146,3 +146,18 @@ table[role="grid"] tr {
   display: flex;
   flex-direction: row;
 }
+
+table[role="grid"] th {
+  flex-basis: 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  min-width: 0;
+  text-align: center;
+}
+
+table[role="grid"] td {
+  flex-basis: 0;
+  flex-grow: 1;
+  flex-shrink: 1;
+  text-align: center;
+}
