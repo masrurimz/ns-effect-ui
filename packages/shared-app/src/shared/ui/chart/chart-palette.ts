@@ -24,11 +24,11 @@ const darkPalette: ChartPalette = {
   axis: "#b4b4b4",
   grid: "#313131",
   series: {
-    "chart-1": "#6366f1",
-    "chart-2": "#fcd34d",
-    "chart-3": "#5eead4",
-    "chart-4": "#f43f5e",
-    "chart-5": "#38bdf8",
+    "chart-1": "#6467d1",
+    "chart-2": "#d8b953",
+    "chart-3": "#60cab9",
+    "chart-4": "#ce475e",
+    "chart-5": "#41a4d0",
   },
 };
 
