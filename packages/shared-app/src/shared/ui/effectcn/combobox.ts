@@ -1,7 +1,9 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Combobox } from "effect/ui/kit";
+import { ChevronDown, ChevronsUpDown, Search, X } from "lucide";
 
+import { LucideIcon } from "../lucide-icon.ts";
 import { cn } from "./cn.ts";
 
 export type ComboboxParts = Component.Headless.Parts<typeof Combobox>;
@@ -9,20 +11,6 @@ export type ComboboxParts = Component.Headless.Parts<typeof Combobox>;
 interface ClassOption {
   readonly class?: string | undefined;
 }
-
-const icon = <Msg>(h: Html.H<Msg>, path: string) =>
-  h
-    .el("svg")
-    .attrs({
-      "aria-hidden": "true",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-      "stroke-width": "2",
-      viewBox: "0 0 24 24",
-    })
-    .children(h.el("path").attr("d", path));
 
 const iconButton =
   "grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors duration-150 " +
@@ -83,7 +71,7 @@ export const ComboboxClear = <Msg>(
 ) =>
   combobox
     .clear({ element: h.button.class(cn(iconButton, options.class)) })
-    ?.children(icon(h, "M18 6L6 18M6 6l12 12"));
+    ?.children(LucideIcon(h, X));
 
 export const ComboboxTrigger = <Msg>(
   h: Html.H<Msg>,
@@ -95,7 +83,7 @@ export const ComboboxTrigger = <Msg>(
     .children(
       combobox
         .icon(h.span.class("grid place-items-center"))
-        .children(icon(h, "M6 9l6 6 6-6"))
+        .children(LucideIcon(h, ChevronDown))
     );
 
 export const ComboboxButton = <Msg>(
@@ -125,7 +113,7 @@ export const ComboboxButton = <Msg>(
         .icon(
           h.span.class("grid shrink-0 place-items-center text-muted-foreground")
         )
-        .children(icon(h, "M7 15l5 5 5-5M7 9l5-5 5 5"))
+        .children(LucideIcon(h, ChevronsUpDown))
     );
 
 export const ComboboxChips = <Msg>(
@@ -182,7 +170,7 @@ export const ComboboxChipRemove = <Msg>(
         ),
       value: options.value,
     })
-    .children(icon(h, "M18 6L6 18M6 6l12 12"));
+    .children(LucideIcon(h, X));
 
 export const ComboboxPositioner = <Msg>(
   h: Html.H<Msg>,
@@ -222,7 +210,7 @@ export const ComboboxSearchInput = <Msg>(
       )
     )
     .children(
-      icon(h, "M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z"),
+      LucideIcon(h, Search),
       combobox.input(
         h.input
           .attrs({

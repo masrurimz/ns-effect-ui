@@ -1,7 +1,9 @@
 import type { Component } from "effect/ui";
 import type { Html } from "effect/ui/html";
 import type { Autocomplete } from "effect/ui/kit";
+import { ChevronDown, Search, X } from "lucide";
 
+import { LucideIcon } from "../lucide-icon.ts";
 import { cn } from "./cn.ts";
 
 export type AutocompleteParts = Component.Headless.Parts<typeof Autocomplete>;
@@ -9,20 +11,6 @@ export type AutocompleteParts = Component.Headless.Parts<typeof Autocomplete>;
 interface ClassOption {
   readonly class?: string | undefined;
 }
-
-const icon = <Msg>(h: Html.H<Msg>, path: string) =>
-  h
-    .el("svg")
-    .attrs({
-      "aria-hidden": "true",
-      fill: "none",
-      stroke: "currentColor",
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-      "stroke-width": "2",
-      viewBox: "0 0 24 24",
-    })
-    .children(h.el("path").attr("d", path));
 
 const iconButton =
   "grid size-6 shrink-0 place-items-center rounded-sm text-muted-foreground transition-colors duration-150 " +
@@ -79,7 +67,7 @@ export const AutocompleteSearchIcon = <Msg>(
         options.class
       )
     )
-    .children(icon(h, "M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z"));
+    .children(LucideIcon(h, Search));
 
 export const AutocompleteInput = <Msg>(
   h: Html.H<Msg>,
@@ -104,7 +92,7 @@ export const AutocompleteClear = <Msg>(
 ) =>
   autocomplete
     .clear({ element: h.button.class(cn(iconButton, options.class)) })
-    ?.children(icon(h, "M18 6L6 18M6 6l12 12"));
+    ?.children(LucideIcon(h, X));
 
 export const AutocompleteTrigger = <Msg>(
   h: Html.H<Msg>,
@@ -116,7 +104,7 @@ export const AutocompleteTrigger = <Msg>(
     .children(
       autocomplete
         .icon(h.span.class("grid place-items-center"))
-        .children(icon(h, "M6 9l6 6 6-6"))
+        .children(LucideIcon(h, ChevronDown))
     );
 
 export const AutocompletePositioner = <Msg>(

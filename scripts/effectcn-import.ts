@@ -393,6 +393,54 @@ const applyLocalFixes = (name: string, content: string): string => {
       .replaceAll("() => undefined", "ignorePointerEvent");
   }
 
+  if (name === "combobox.ts") {
+    result = result
+      .replaceAll(
+        'import type { Combobox } from "effect/ui/kit";',
+        'import type { Combobox } from "effect/ui/kit";\nimport { ChevronDown, ChevronsUpDown, Search, X } from "lucide";'
+      )
+      .replaceAll(
+        'import { cn } from "./cn.ts";',
+        'import { cn } from "./cn.ts";\nimport { LucideIcon } from "../lucide-icon.ts";'
+      )
+      .replaceAll(
+        'const icon = <Msg>(h: Html.H<Msg>, path: string) =>\n  h\n    .el("svg")\n    .attrs({\n      "aria-hidden": "true",\n      fill: "none",\n      stroke: "currentColor",\n      "stroke-linecap": "round",\n      "stroke-linejoin": "round",\n      "stroke-width": "2",\n      viewBox: "0 0 24 24",\n    })\n    .children(h.el("path").attr("d", path));',
+        ""
+      )
+      .replaceAll('icon(h, "M18 6L6 18M6 6l12 12")', "LucideIcon(h, X)")
+      .replaceAll('icon(h, "M6 9l6 6 6-6")', "LucideIcon(h, ChevronDown)")
+      .replaceAll(
+        'icon(h, "M7 15l5 5 5-5M7 9l5-5 5 5")',
+        "LucideIcon(h, ChevronsUpDown)"
+      )
+      .replaceAll(
+        'icon(h, "M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z")',
+        "LucideIcon(h, Search)"
+      );
+  }
+
+  if (name === "autocomplete.ts") {
+    result = result
+      .replaceAll(
+        'import type { Autocomplete } from "effect/ui/kit";',
+        'import type { Autocomplete } from "effect/ui/kit";\nimport { ChevronDown, Search, X } from "lucide";'
+      )
+      .replaceAll(
+        'import { cn } from "./cn.ts";',
+        'import { cn } from "./cn.ts";\nimport { LucideIcon } from "../lucide-icon.ts";'
+      )
+      .replaceAll(
+        'const icon = <Msg>(h: Html.H<Msg>, path: string) =>\n  h\n    .el("svg")\n    .attrs({\n      "aria-hidden": "true",\n      fill: "none",\n      stroke: "currentColor",\n      "stroke-linecap": "round",\n      "stroke-linejoin": "round",\n      "stroke-width": "2",\n      viewBox: "0 0 24 24",\n    })\n    .children(h.el("path").attr("d", path));',
+        ""
+      )
+      .replaceAll('icon(h, "M18 6L6 18M6 6l12 12")', "LucideIcon(h, X)")
+      .replaceAll('icon(h, "M6 9l6 6 6-6")', "LucideIcon(h, ChevronDown)")
+      .replaceAll(
+        'icon(h, "M21 21l-4.3-4.3M11 18a7 7 0 100-14 7 7 0 000 14z")',
+        "LucideIcon(h, Search)"
+      );
+  }
+
   if (name === "tabs.ts") {
     result = result
       .replaceAll(

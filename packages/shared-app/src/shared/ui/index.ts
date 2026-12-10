@@ -29,3 +29,5 @@ export type {
 export { PickerSelect } from "./picker-select.ts";
 
 export type { PickerSelectItem, PickerSelectOptions } from "./picker-select.ts";
+
+export { LucideIcon } from "./lucide-icon.ts";
