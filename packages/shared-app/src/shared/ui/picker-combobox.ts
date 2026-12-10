@@ -76,7 +76,7 @@ export const PickerCombobox = <Msg>(
       .attr("placeholder", options.placeholder ?? "")
       .attr("aria-label", `${options.label} search`)
       .class(
-        "min-w-0 flex-1 bg-transparent px-2 py-2.5 text-sm text-foreground outline-none"
+        "min-w-0 flex-1 border-0 bg-transparent px-2 py-2.5 text-sm text-foreground shadow-none outline-none focus-visible:ring-0"
       )
       .value(options.text)
       .on("input", ({ value }) => options.onInputValue(value));
@@ -101,12 +101,17 @@ export const PickerCombobox = <Msg>(
       .on("click", options.onOpenChange(false))
       .children("Done");
 
+    const showUseRow =
+      query !== "" &&
+      !options.items.some((item) => item.label.toLowerCase() === query);
+
     const useRow = h.button
       .attr("type", "button")
+      .attr("aria-label", `+ Use “${options.text.trim()}”`)
       .class(
         "mt-1 flex h-12 items-center rounded-lg px-3 text-left text-sm text-muted-foreground"
       )
-      .on("click", options.onOpenChange(false))
+      .on("click", options.onPicked(options.text.trim()))
       .children(`+ Use “${options.text.trim()}”`);
 
     const sheet = h.dialog
@@ -194,13 +199,10 @@ export const PickerCombobox = <Msg>(
                             )
                           : h.span.class("size-4 shrink-0")
                       );
-                    }))
+                    })),
+                ...(showUseRow ? [useRow] : [])
               )
-          ),
-          ...(query !== "" &&
-          !options.items.some((item) => item.label.toLowerCase() === query)
-            ? [useRow]
-            : [])
+          )
         )
       );
 
