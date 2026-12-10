@@ -4,6 +4,7 @@ import {
   ApiBaseUrl,
   ApiClient,
   AuthClient,
+  Insets,
   keyboardLayerWeb,
   decodeStoredToken,
   App,
@@ -58,7 +59,8 @@ const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(apiClientLayer),
   Layer.provideMerge(authClientLayer),
   Layer.provideMerge(layerWeb),
-  Layer.provideMerge(keyboardLayerWeb)
+  Layer.provideMerge(keyboardLayerWeb),
+  Layer.provideMerge(Insets.layerWeb)
 );
 
 const darkScheme = globalThis.matchMedia("(prefers-color-scheme: dark)");

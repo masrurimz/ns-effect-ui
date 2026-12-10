@@ -13,23 +13,27 @@ import {
   ApplicationSettings,
   ContentView,
   Frame,
-  GridLayout,
   Page,
   TouchManager,
   Utils,
 } from "@nativescript/core";
+import type { ViewBase as NSView } from "@nativescript/core";
 import {
   APP_TITLE,
   ApiBaseUrl,
   ApiClient,
   AuthClient,
   Keyboard,
+  Insets,
   decodeStoredToken,
   App,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
-import type { KeyboardState as SharedKeyboardState } from "@ns-effect-ui/shared";
+import type {
+  KeyboardState as SharedKeyboardState,
+  WindowInsetsState,
+} from "@ns-effect-ui/shared";
 import { View as MasonView } from "@triniwiz/nativescript-masonkit";
 import * as Effect from "effect/Effect";
 import {
@@ -115,6 +119,50 @@ const sharedKeyboardLayer = Layer.effect(
   )
 );
 
+const readNativeInsets = (): WindowInsetsState => {
+  try {
+    if (typeof UIApplication !== "undefined") {
+      // oxlint-disable-next-line typescript/no-deprecated -- keyWindow is the only synchronous window accessor available here; iOS is unverified on this host
+      const window = UIApplication.sharedApplication.keyWindow;
+
+      return window === null || window === undefined
+        ? { bottom: 0, top: 0 }
+        : {
+            bottom: Math.max(0, window.safeAreaInsets.bottom),
+            top: Math.max(0, window.safeAreaInsets.top),
+          };
+    }
+
+    const activity = Utils.android.getCurrentActivity();
+
+    if (activity !== null && activity !== undefined) {
+      const raw = activity
+        .getWindowManager()
+        .getCurrentWindowMetrics()
+        .getWindowInsets();
+
+      const bars = raw.getInsets(android.view.WindowInsets.Type.statusBars());
+
+      const nav = raw.getInsets(
+        android.view.WindowInsets.Type.navigationBars()
+      );
+
+      return {
+        bottom: Utils.layout.toDeviceIndependentPixels(nav.bottom),
+        top: Utils.layout.toDeviceIndependentPixels(bars.top),
+      };
+    }
+  } catch {
+    return { bottom: 0, top: 0 };
+  }
+
+  return { bottom: 0, top: 0 };
+};
+
+const insetsLayer = Layer.succeed(Insets, {
+  current: Effect.sync(readNativeInsets),
+});
+
 const tokenStoreLayer = Layer.sync(TokenStore, () =>
   TokenStore.of({
     get: Effect.sync(() =>
@@ -191,6 +239,7 @@ const AppLayer = Layer.mergeAll(
   NativeScriptMotion.layer,
   KeyboardLayer,
   sharedKeyboardLayer,
+  insetsLayer,
   devTools
 );
 
@@ -204,6 +253,50 @@ const copyToNativeClipboard = (text: string) => {
     })
   );
 };
+
+const setOverflowEdge = (view: NSView): void => {
+  Object.assign(view, { androidOverflowEdge: "top,bottom" });
+};
+
+const applyImmersiveOverflow = (): void => {
+  const root = Application.getRootView();
+
+  if (root === undefined || root === null) {
+    return;
+  }
+
+  setOverflowEdge(root);
+
+  const walk = (view: NSView): void => {
+    if (view instanceof Page || view instanceof Frame) {
+      setOverflowEdge(view);
+    }
+
+    view.eachChild((child) => {
+      walk(child);
+
+      return true;
+    });
+  };
+
+  walk(root);
+};
+
+const armImmersiveOverflow = (): void => {
+  const root = Application.getRootView();
+
+  if (root === undefined || root === null) {
+    return;
+  }
+
+  root.on("loaded", applyImmersiveOverflow);
+  applyImmersiveOverflow();
+};
+
+// oxlint-disable-next-line typescript/no-deprecated -- launch fires before the first window content is created, which is when the root view must be configured
+Application.on(Application.launchEvent, armImmersiveOverflow);
+
+Application.on(Application.readyEvent, armImmersiveOverflow);
 
 const readBenchMode = (): BenchMode | null => {
   try {
@@ -225,28 +318,7 @@ if (benchMode === null) {
     App,
     {},
     {
-      createRoot: (mountInto) => {
-        const frame = new Frame();
-
-        frame.navigate({
-          animated: false,
-          create: () => {
-            const page = new Page();
-
-            page.actionBarHidden = true;
-
-            const container = new GridLayout();
-
-            container.className = "mason-root";
-            mountInto(container, page);
-            page.content = container;
-
-            return page;
-          },
-        });
-
-        return frame;
-      },
+      actionBarHidden: true,
       fallback: NativeScriptCrash.makeHtmlCrashFallback({
         componentName: APP_TITLE,
         onCopy: copyToNativeClipboard,

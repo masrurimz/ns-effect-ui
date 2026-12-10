@@ -6,6 +6,7 @@ import {
   AuthClient,
   App,
   Keyboard,
+  Insets,
   SharedDomainLayer,
   TokenStore,
 } from "@ns-effect-ui/shared";
@@ -28,7 +29,8 @@ const AppLayer = SharedDomainLayer.pipe(
   Layer.provideMerge(apiClientLayer),
   Layer.provideMerge(authClientLayer),
   Layer.provideMerge(LinuxPlatform.layer),
-  Layer.provideMerge(Keyboard.layerTest())
+  Layer.provideMerge(Keyboard.layerTest()),
+  Layer.provideMerge(Insets.layerTest)
 );
 
 const darkArg = process.argv.includes("--dark");
